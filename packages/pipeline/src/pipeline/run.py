@@ -2,6 +2,7 @@
 
     pipeline link              keyword-link sources and policies to the laws they name
     pipeline chunk             slice policies, law articles and sources into search chunks
+    pipeline embed             fill chunk.embedding via the embed sidecar (EMBED_ENDPOINT)
     pipeline search <query>    BM25 (Jieba) keyword search over the chunks
 
 Processing stages read the records the crawler stored and never touch the network. More stages
@@ -31,6 +32,16 @@ def _run_chunk() -> dict[str, object]:
 
     with connect() as conn:
         counts = chunk.chunk(conn)
+        conn.commit()
+    return counts
+
+
+def _run_embed() -> dict[str, object]:
+    from crawler.db import connect
+    from pipeline import embed
+
+    with connect() as conn:
+        counts = embed.embed_chunks(conn)
         conn.commit()
     return counts
 
@@ -66,7 +77,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("stage 'search' needs a query, e.g. pipeline search 健保")
         return _run_search(query, args.limit)
 
-    stages = {"link": _run_link, "chunk": _run_chunk}
+    stages = {"link": _run_link, "chunk": _run_chunk, "embed": _run_embed}
     if args.stage not in stages:
         parser.error(f"unknown stage {args.stage!r}")
     print(json.dumps(stages[args.stage](), ensure_ascii=False))
