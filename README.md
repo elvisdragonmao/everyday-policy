@@ -12,21 +12,25 @@ pnpm install --frozen-lockfile
 docker compose -p everyday-policy-dev run --rm --publish 127.0.0.1:5432:5432 db
 ```
 
-等 PostgreSQL 顯示可接受連線後，另開終端機執行以下指令。
+等 PostgreSQL 顯示可接受連線後，另開終端機套用資料庫結構，再啟動開發伺服器。
 
 ```sh
+pnpm db:migrate
 pnpm dev
 ```
 
-開啟 [localhost:5173](http://localhost:5173)。Vite 會將 `/api` 轉發到 Fastify（連接埠 3000）。若 PostgreSQL 的 5432 已被占用，修改 `--publish` 的主機連接埠及 `.env` 的 `PGPORT`。
+開啟 [localhost:5173](http://localhost:5173)。Vite 會將 `/api` 轉發到 Fastify（連接埠 3000）。若 PostgreSQL 的 5432 已被占用，修改 `--publish` 的主機連接埠及 `.env` 的 `PGPORT`。`pnpm db:migrate` 也會讀取同一組 `PGPORT`。
+
+資料庫映像採用 ParadeDB（PostgreSQL 17），內建 `pg_search`（BM25 全文檢索）與 `pgvector`（向量相似度）。`pnpm db:migrate` 以 node-pg-migrate 依序套用 `db/migrations` 的 SQL，建立資料表、Jieba 中文 BM25 索引與 `vector(1024)` 欄位；`pnpm db:migrate:down` 則回滾最後一筆。
 
 ```sh
 pnpm format:check
 pnpm build
+pnpm test
 pnpm crawl:dry-run
 ```
 
-首頁的「試跑爬蟲」與 `pnpm crawl:dry-run` 共用同一個入口。試跑固定回傳空跑結果，不發送外部請求或寫入資料庫。`GET /api/health` 會透過 PostgreSQL 執行 `SELECT 1`，連線異常時回傳 HTTP 503。
+首頁的「試跑爬蟲」與 `pnpm crawl:dry-run` 共用同一個入口。試跑固定回傳空跑結果，不發送外部請求或寫入資料庫。`GET /api/health` 會透過 PostgreSQL 執行 `SELECT 1`，連線異常時回傳 HTTP 503。`pnpm test` 以 Vitest 連線資料庫執行整合測試，需先啟動 `db` 並套用 `pnpm db:migrate`。
 
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
@@ -60,9 +64,13 @@ apps/
 packages/
   contracts/             前後端共用的 Zod schema 與型別
   crawler/               獨立的爬蟲入口，供 CLI 與 API 呼叫
+db/
+  migrations/            依序套用的資料庫結構 SQL
+  migrate.js             node-pg-migrate 進入點（pnpm db:migrate）
+  chunk-search.test.ts   以 Jieba BM25 檢索中文的整合測試
 ```
 
-前端以 Vite 建置，使用 React、TanStack Query、Phosphor Icons、Tailwind CSS、daisyUI 和 TypeScript。已安裝 Zustand，後續有跨元件的介面狀態時可使用。API 採用 Fastify，透過 `pg` 連接 PostgreSQL。
+前端以 Vite 建置，使用 React、TanStack Query、Phosphor Icons、Tailwind CSS、daisyUI 和 TypeScript。已安裝 Zustand，後續有跨元件的介面狀態時可使用。API 採用 Fastify，透過 `pg` 連接 PostgreSQL（ParadeDB，內建 pg_search 與 pgvector）；資料庫結構以 node-pg-migrate 管理。
 
 ### 產品功能的分工
 
