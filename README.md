@@ -4,7 +4,7 @@
 
 ## 本機開發
 
-使用 Node.js 24.15.0、根目錄指定的 pnpm 版本，以及 Docker Compose。
+使用 Node.js 24.15.0、根目錄指定的 pnpm 版本、Docker Compose，以及 uv（執行 Python 爬蟲套件）。
 
 ```sh
 cp .env.example .env
@@ -63,14 +63,16 @@ apps/
     features/            依功能放置 Fastify 路由與服務
 packages/
   contracts/             前後端共用的 Zod schema 與型別
-  crawler/               獨立的爬蟲入口，供 CLI 與 API 呼叫
+  crawler/               Python 爬蟲套件（uv）：HTTP 客戶端、ROC 日期與來源解析
+    src/crawler/         http.py、dates.py、run.py，以及各來源模組
+    tests/               以 pytest 驗證，不連線實際網站
 db/
   migrations/            依序套用的資料庫結構 SQL
   migrate.js             node-pg-migrate 進入點（pnpm db:migrate）
   chunk-search.test.ts   以 Jieba BM25 檢索中文的整合測試
 ```
 
-前端以 Vite 建置，使用 React、TanStack Query、Phosphor Icons、Tailwind CSS、daisyUI 和 TypeScript。已安裝 Zustand，後續有跨元件的介面狀態時可使用。API 採用 Fastify，透過 `pg` 連接 PostgreSQL（ParadeDB，內建 pg_search 與 pgvector）；資料庫結構以 node-pg-migrate 管理。
+前端以 Vite 建置，使用 React、TanStack Query、Phosphor Icons、Tailwind CSS、daisyUI 和 TypeScript。已安裝 Zustand，後續有跨元件的介面狀態時可使用。API 採用 Fastify，透過 `pg` 連接 PostgreSQL（ParadeDB，內建 pg_search 與 pgvector）；資料庫結構以 node-pg-migrate 管理。爬蟲與資料處理以 Python 實作，收錄在 `packages/crawler`，由 uv 管理相依套件，與前後端共用同一個 PostgreSQL。
 
 ### 產品功能的分工
 
