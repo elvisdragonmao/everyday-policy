@@ -12,9 +12,9 @@ one PDF per notice (named by MetaId). The XML is UTF-8, rooted at ``<Gazette>``,
 Dates are ROC (中華民國…年…月…日). Date_Published / Comment_Deadline / Comment_Days appear only on
 法規命令草案預告 (draft pre-announcements); final orders carry only Date_Created.
 
-Each Record becomes one raw_document (the full record is kept as raw_json so nothing is lost) and
-one source. Linking each notice to a law/policy — and the resulting policy_event rows — happens
-in the law-linking task, since a notice has no law_id/policy_id anchor until then.
+Each Record becomes one raw_document (the full record is kept as raw_json so nothing is lost),
+one source (with GazetteId as external_id), and its policy_event rows (發布, or 預告 + 預告截止)
+anchored to that source. Law-linking later attaches a law_id/policy_id to those events.
 """
 
 from __future__ import annotations
@@ -112,27 +112,64 @@ def fetch(client: HttpClient, zip_url: str) -> bytes:
     return read_zip(response.content)
 
 
-def _insert_source(cursor: psycopg.Cursor, raw_document_id: int, record: GazetteRecord) -> bool:
-    """Insert one source for a record; returns False if one already exists (idempotent reload)."""
+def _event_rows(record: GazetteRecord) -> list[tuple[str, date | None]]:
+    """The policy_event (stage, date) rows a notice implies.
+
+    A draft pre-announcement yields 預告 (on the publish date) and 預告截止 (the comment
+    deadline); a final order yields a single 發布 on the publish date.
+    """
+
+    if record.is_draft_notice:
+        rows = [("預告", record.published_at)]
+        if record.comment_deadline is not None:
+            rows.append(("預告截止", record.comment_deadline))
+        return rows
+    return [("發布", record.published_at)]
+
+
+def _insert_source_with_events(
+    cursor: psycopg.Cursor, raw_document_id: int, record: GazetteRecord
+) -> tuple[bool, int]:
+    """Insert one source and its policy_event rows; (False, 0) if the source already exists."""
 
     cursor.execute("SELECT 1 FROM source WHERE raw_document_id = %s", (raw_document_id,))
     if cursor.fetchone() is not None:
-        return False
+        return (False, 0)
+
     cursor.execute(
         """
-        INSERT INTO source (raw_document_id, is_official, link, publisher, published_at, summary)
-        VALUES (%s, true, %s, %s, %s, %s)
+        INSERT INTO source
+            (raw_document_id, is_official, link, publisher, published_at, summary, external_id)
+        VALUES (%s, true, %s, %s, %s, %s, %s)
+        RETURNING id
         """,
-        (raw_document_id, record.gazette_html, record.publisher, record.published_at, record.title),
+        (
+            raw_document_id,
+            record.gazette_html,
+            record.publisher,
+            record.published_at,
+            record.title,
+            record.gazette_id,
+        ),
     )
-    return True
+    source_id = cursor.fetchone()[0]
+
+    # Anchor the events on the source; law-linking fills in law_id/policy_id later.
+    events = _event_rows(record)
+    for stage, when in events:
+        cursor.execute(
+            "INSERT INTO policy_event (source_id, stage, date) VALUES (%s, %s, %s)",
+            (source_id, stage, when),
+        )
+    return (True, len(events))
 
 
 def load(conn: psycopg.Connection, xml_bytes: bytes) -> dict[str, int]:
-    """Save each record as a raw_document and a source. Returns row counts."""
+    """Save each record as a raw_document, a source, and its policy_event rows. Returns counts."""
 
     records = 0
     sources = 0
+    events = 0
     with conn.cursor() as cursor:
         for record in parse_records(xml_bytes):
             url = record.gazette_html or f"gazette://{record.meta_id}"
@@ -145,6 +182,8 @@ def load(conn: psycopg.Connection, xml_bytes: bytes) -> dict[str, int]:
                 mime="application/xml",
             )
             records += 1
-            if _insert_source(cursor, raw_document_id, record):
+            inserted, event_count = _insert_source_with_events(cursor, raw_document_id, record)
+            if inserted:
                 sources += 1
-    return {"records": records, "sources": sources}
+                events += event_count
+    return {"records": records, "sources": sources, "events": events}

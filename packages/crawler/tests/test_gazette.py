@@ -67,19 +67,30 @@ def conn():
         connection.close()
 
 
-def test_load_inserts_eight_sources_with_converted_dates(conn):
+def test_load_inserts_sources_events_and_external_id(conn):
+    # 7 final orders (one 發布 each) + 1 draft (預告 + 預告截止) = 9 events
     counts = gazette.load(conn, _xml_bytes())
-    assert counts == {"records": 8, "sources": 8}
+    assert counts == {"records": 8, "sources": 8, "events": 9}
 
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT count(*), count(*) FILTER (WHERE published_at = %s) FROM source WHERE publisher IS NOT NULL",
+            "SELECT count(*), count(*) FILTER (WHERE published_at = %s) FROM source",
             (datetime.date(2026, 11, 27),),
         )
         total, dated = cur.fetchone()
-        assert total == 8
-        assert dated == 8
+        assert total == 8 and dated == 8
 
-    # re-loading the same day is idempotent: no new sources
+        # GazetteId is stored as external_id
+        cur.execute("SELECT external_id FROM source WHERE summary LIKE '財政部令%'")
+        assert cur.fetchone()[0] == "台財庫字第11503765340號"
+
+        # the draft pre-announcement produced a source-anchored 預告截止 event on the deadline
+        cur.execute(
+            "SELECT count(*) FROM policy_event WHERE stage = %s AND date = %s AND source_id IS NOT NULL",
+            ("預告截止", datetime.date(2027, 1, 26)),
+        )
+        assert cur.fetchone()[0] == 1
+
+    # re-loading the same day is idempotent: no new sources or events
     again = gazette.load(conn, _xml_bytes())
-    assert again == {"records": 8, "sources": 0}
+    assert again == {"records": 8, "sources": 0, "events": 0}
