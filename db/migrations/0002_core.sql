@@ -57,8 +57,12 @@ CREATE TABLE source (
     link            text,
     publisher       text,
     published_at    date,
-    summary         text
+    summary         text,
+    -- the source's native id (公報 GazetteId, a bill number, ...), for citing and
+    -- cross-source dedup (the plan matches on GazetteId / PCode first)
+    external_id     text
 );
+CREATE INDEX source_external_id ON source (external_id);
 
 -- One number with its unit, period and the sentence it came from.
 CREATE TABLE statistic (
@@ -73,6 +77,8 @@ CREATE TABLE statistic (
 );
 
 -- 提案, 預告, 三讀, 公布, 施行 as separate dated events, so 目前階段 is not one progress field.
+-- An event may be anchored to a source alone (e.g. a 公報 notice) before law-linking fills in
+-- its law_id/policy_id, so at least one of the three anchors must be present.
 CREATE TABLE policy_event (
     id        bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     policy_id bigint REFERENCES policy (id) ON DELETE CASCADE,
@@ -80,7 +86,8 @@ CREATE TABLE policy_event (
     stage     text NOT NULL,
     date      date,
     source_id bigint REFERENCES source (id) ON DELETE SET NULL,
-    CONSTRAINT policy_event_owner CHECK (policy_id IS NOT NULL OR law_id IS NOT NULL)
+    CONSTRAINT policy_event_owner
+        CHECK (policy_id IS NOT NULL OR law_id IS NOT NULL OR source_id IS NOT NULL)
 );
 CREATE INDEX policy_event_policy ON policy_event (policy_id);
 CREATE INDEX policy_event_law ON policy_event (law_id);
