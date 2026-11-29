@@ -1,9 +1,11 @@
 """Pipeline CLI entry point.
 
-    pipeline link    keyword-link sources and policies to the laws they name
+    pipeline link              keyword-link sources and policies to the laws they name
+    pipeline chunk             slice policies, law articles and sources into search chunks
+    pipeline search <query>    BM25 (Jieba) keyword search over the chunks
 
 Processing stages read the records the crawler stored and never touch the network. More stages
-(statistics, summaries, chunking, embeddings, search) land here as later tasks.
+(embeddings, hybrid search, summaries, page generation) land here as later tasks.
 """
 
 from __future__ import annotations
@@ -13,30 +15,61 @@ import json
 import sys
 
 
-def run_stage(name: str) -> dict[str, object] | None:
-    """Run a named processing stage, or return None if the name is unknown."""
-
-    from crawler.db import connect  # shared connection helper (crawler/db.py)
+def _run_link() -> dict[str, object]:
+    from crawler.db import connect
     from pipeline import link
 
-    if name == "link":
-        with connect() as conn:
-            counts = link.run(conn)
-            conn.commit()
-        return counts
+    with connect() as conn:
+        counts = link.run(conn)
+        conn.commit()
+    return counts
 
-    return None
+
+def _run_chunk() -> dict[str, object]:
+    from crawler.db import connect
+    from pipeline import chunk
+
+    with connect() as conn:
+        counts = chunk.chunk(conn)
+        conn.commit()
+    return counts
+
+
+def _run_search(query: str, limit: int) -> int:
+    from crawler.db import connect
+    from pipeline import search
+
+    with connect() as conn:
+        hits = search.keyword_search(conn, query, limit=limit)
+
+    if not hits:
+        print(f"no matches for {query!r}")
+        return 0
+    print(f"top {len(hits)} for {query!r}:\n")
+    for rank, hit in enumerate(hits, 1):
+        snippet = hit.text[:70].replace("\n", " ")
+        print(f"{rank:>2}. [{hit.score:5.2f}] {hit.label}  ({hit.owner_type})")
+        print(f"    {snippet}…")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeline", description="日常政策所 processing pipeline")
-    parser.add_argument("stage", help="processing stage (link)")
+    parser.add_argument("stage", help="processing stage (link, chunk, search)")
+    parser.add_argument("query", nargs="*", help="search terms (for the 'search' stage)")
+    parser.add_argument("--limit", type=int, default=10, help="search result count")
     args = parser.parse_args(argv)
 
-    result = run_stage(args.stage)
-    if result is None:
+    if args.stage == "search":
+        query = " ".join(args.query).strip()
+        if not query:
+            parser.error("stage 'search' needs a query, e.g. pipeline search 健保")
+        return _run_search(query, args.limit)
+
+    stages = {"link": _run_link, "chunk": _run_chunk}
+    if args.stage not in stages:
         parser.error(f"unknown stage {args.stage!r}")
-    print(json.dumps(result, ensure_ascii=False))
+    print(json.dumps(stages[args.stage](), ensure_ascii=False))
     return 0
 
 
