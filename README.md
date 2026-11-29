@@ -48,7 +48,21 @@ uv run --project packages/pipeline pipeline search 先導公車
 uv run --project packages/pipeline pipeline search 食品安全
 ```
 
-`pipeline chunk` 將每筆政策、法條與來源切成 300–500 字的片段寫入 `chunk` 資料表；`pipeline search <關鍵字>` 以 ParadeDB 的 BM25 與 Jieba 中文斷詞檢索這些片段，依分數排序並標示命中的法條、來源或政策。此關鍵字檢索只需 PostgreSQL，不需向量模型或 API 金鑰，可在任何已套用 `pnpm db:migrate` 的機器上直接試用；語意（向量）檢索為後續功能。
+`pipeline chunk` 將每筆政策、法條與來源切成 300–500 字的片段寫入 `chunk` 資料表；`pipeline search <關鍵字>` 以 ParadeDB 的 BM25 與 Jieba 中文斷詞檢索這些片段，依分數排序並標示命中的法條、來源或政策。此關鍵字檢索只需 PostgreSQL，不需向量模型或 API 金鑰，可在任何已套用 `pnpm db:migrate` 的機器上直接試用，是最穩定的展示路徑。
+
+#### 進階：語意（向量）檢索
+
+語意檢索再加上向量相似度，並以倒數排名融合（RRF）與關鍵字結果合併，讓查詢不必與片段共用字詞也能命中。向量由 `packages/embed-service` 這個邊車服務產生（`POST /embed`，Qwen3-Embedding-0.6B）。基礎安裝不含模型，預設提供決定性的假向量（`EMBED_FAKE=1`），可用於開發與展示；正式模型以 `uv sync --extra model` 安裝，首次使用會下載約 1.2GB 權重。
+
+```sh
+# 啟動邊車（展示用假向量；正式請去掉 EMBED_FAKE 並先裝 --extra model）
+EMBED_FAKE=1 uv run --project packages/embed-service embed-service &
+
+uv run --project packages/pipeline pipeline embed          # 回填 chunk.embedding
+uv run --project packages/pipeline pipeline search 先導公車 --hybrid
+```
+
+`--hybrid` 需要邊車；若邊車未啟動，`pipeline search --hybrid` 會印出警告並自動退回關鍵字檢索。
 
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
@@ -84,9 +98,12 @@ packages/
   crawler/               Python 爬蟲套件（uv）：HTTP 客戶端、ROC 日期與來源解析
     src/crawler/         http.py、dates.py、run.py，以及各來源模組
     tests/               以 pytest 驗證，不連線實際網站
-  pipeline/              Python 資料處理套件（uv）：對已收錄的紀錄做關聯、切片與檢索
-    src/pipeline/        link.py（關鍵字法規關聯）、chunk.py（切片）、search.py（BM25 檢索）、run.py（pipeline link / chunk / search）
+  pipeline/              Python 資料處理套件（uv）：對已收錄的紀錄做關聯、切片、嵌入與檢索
+    src/pipeline/        link.py（法規關聯）、chunk.py（切片）、embed.py（回填向量）、search.py（BM25 與 hybrid 檢索）、run.py
     tests/               以 pytest 驗證，不連線實際網站
+  embed-service/         Python 嵌入邊車（uv）：POST /embed → vector(1024)，Qwen3 或決定性假向量
+    src/embed_service/   embedder.py、server.py（stdlib HTTP；基礎安裝不含 torch）
+    tests/               以 pytest 驗證，使用假向量不下載模型
 db/
   migrations/            依序套用的資料庫結構 SQL
   migrate.js             node-pg-migrate 進入點（pnpm db:migrate）
