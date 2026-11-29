@@ -5,6 +5,7 @@
     crawler moj-order              load central 命令 from 全國法規資料庫 into law / law_article
     crawler gazette --file F.zip   load a daily 行政院公報 ZIP into raw_document / source
     crawler pilots                 load the curated pilot policies (nhi, hccg) + their sources
+    crawler ly-bills               load 立法院 term-11 議案提案 into source / policy_event
 
 The dry-run is what the homepage "試跑爬蟲" button and ``pnpm crawl:dry-run`` exercise; it returns
 the same shape as the contracts ``crawlerDryRunSchema``. Real sources need a database.
@@ -30,7 +31,7 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
     # Imported lazily so --dry-run works without a database driver or connection.
     from crawler.db import connect
     from crawler.http import HttpClient
-    from crawler.sources import gazette, moj_law, pilots
+    from crawler.sources import gazette, ly_bills, moj_law, pilots
 
     moj_urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
 
@@ -46,6 +47,14 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
         xml_bytes = gazette.read_zip(Path(file).read_bytes())
         with connect() as conn:
             counts = gazette.load(conn, xml_bytes)
+            conn.commit()
+        return {"source": name, **counts}
+
+    if name == "ly-bills":
+        with connect() as conn:
+            with HttpClient() as client:
+                raw_document_id = ly_bills.fetch(client, conn)
+            counts = ly_bills.load(conn, raw_document_id)
             conn.commit()
         return {"source": name, **counts}
 
@@ -67,7 +76,7 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crawler", description="日常政策所 crawler")
     parser.add_argument(
-        "source", nargs="?", help="source loader (moj-law, moj-order, gazette, pilots)"
+        "source", nargs="?", help="source loader (moj-law, moj-order, gazette, pilots, ly-bills)"
     )
     parser.add_argument("--file", help="local ZIP for file-based sources (gazette)")
     parser.add_argument(

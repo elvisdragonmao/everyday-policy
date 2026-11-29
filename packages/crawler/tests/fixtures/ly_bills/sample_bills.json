@@ -1,0 +1,49 @@
+{
+  "dataList": [
+    {
+      "term": "11",
+      "sessionPeriod": "01",
+      "sessionTimes": "01",
+      "meetingTimes": "",
+      "billNo": "202110002450000",
+      "billName": "「立法委員互選院長副院長辦法第一條條文修正草案」，請審議案。",
+      "billOrg": "本院委員羅智強等20人",
+      "billProposer": "羅智強",
+      "billCosignatory": "…",
+      "billStatus": "交付審查",
+      "pdfUrl": "https://ppg.ly.gov.tw/ppg/download/agenda1/02/pdf/11/01/01/LCEWA01_110101_00006.pdf",
+      "docUrl": "https://ppg.ly.gov.tw/ppg/download/agenda1/02/word/11/01/01/LCEWA01_110101_00006.doc",
+      "selectTerm": "all"
+    },
+    {
+      "term": "11",
+      "sessionPeriod": "01",
+      "sessionTimes": "02",
+      "meetingTimes": "",
+      "billNo": "201110005100000",
+      "billName": "「遠洋漁業條例第十四條之一、第三十六條之一及第四十七條條文修正草案」案。",
+      "billOrg": "行政院",
+      "billProposer": "",
+      "billCosignatory": "",
+      "billStatus": "審查完畢",
+      "pdfUrl": "",
+      "docUrl": "https://ppg.ly.gov.tw/ppg/download/agenda1/02/word/11/01/02/LCEWA01_110102_00011.doc",
+      "selectTerm": "all"
+    },
+    {
+      "term": "11",
+      "sessionPeriod": "02",
+      "sessionTimes": "01",
+      "meetingTimes": "",
+      "billNo": "",
+      "billName": "沒有議案編號的提案，應被略過。",
+      "billOrg": "本院委員測試",
+      "billProposer": "",
+      "billCosignatory": "",
+      "billStatus": "排入院會",
+      "pdfUrl": "",
+      "docUrl": "",
+      "selectTerm": "all"
+    }
+  ]
+}
