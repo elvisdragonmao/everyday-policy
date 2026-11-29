@@ -57,10 +57,10 @@ uv run --project packages/pipeline pipeline search 食品安全
 正式（真實語意）流程：
 
 ```sh
-# 1. 安裝模型相依套件（torch 等）；首次嵌入時下載約 1.2GB 權重
+# 1. 安裝模型相依套件（torch 等）；約 1.2GB 權重於步驟 2 啟動時下載
 uv sync --project packages/embed-service --extra model
 
-# 2. 以正式模式啟動 sidecar（預設連接埠 8000；第一次呼叫 /embed 時載入模型）
+# 2. 以正式模式啟動 sidecar（預設連接埠 8000；啟動時即載入模型，待印出 ready 再做步驟 3）
 uv run --project packages/embed-service embed-service &
 
 # 3. 回填所有片段的向量（一次性，量大時較久；只處理尚未嵌入的片段，可中斷續跑）
