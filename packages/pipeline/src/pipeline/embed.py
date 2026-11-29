@@ -40,7 +40,8 @@ def embed_chunks(
         rows = cursor.fetchall()
 
     owns_client = client is None
-    client = client or httpx.Client(timeout=120.0)
+    # generous timeout: a CPU encode of one batch can be slow (the model is already loaded)
+    client = client or httpx.Client(timeout=600.0)
     embedded = 0
     try:
         with conn.cursor() as cursor:
