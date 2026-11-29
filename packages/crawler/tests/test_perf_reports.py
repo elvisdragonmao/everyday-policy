@@ -1,5 +1,5 @@
-import fitz  # PyMuPDF
 import psycopg
+import pymupdf
 import pytest
 
 from crawler import pdf
@@ -16,7 +16,7 @@ REPORT = perf_reports.Report(
 
 
 def _make_pdf(text: str) -> bytes:
-    with fitz.open() as doc:
+    with pymupdf.open() as doc:
         page = doc.new_page()
         page.insert_text((72, 72), text)
         return doc.tobytes()
