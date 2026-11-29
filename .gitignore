@@ -13,6 +13,13 @@ bun.lockb
 !.env.example
 *.log
 
+# Python (crawler, pipeline, embed-service)
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
 # Editor and operating system
 .vscode/
 .idea/

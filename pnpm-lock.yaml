@@ -215,9 +215,6 @@ importers:
       '@everyday-policy/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@everyday-policy/crawler':
-        specifier: workspace:*
-        version: link:../../packages/crawler
       '@fastify/static':
         specifier: ^10
         version: 10.1.12
@@ -292,16 +289,6 @@ importers:
       zod:
         specifier: ^4
         version: 4.6.7
-
-  packages/crawler:
-    dependencies:
-      '@everyday-policy/contracts':
-        specifier: workspace:*
-        version: link:../contracts
-    devDependencies:
-      '@types/node':
-        specifier: ^24
-        version: 24.19.2
 
 packages:
 

@@ -5,7 +5,7 @@
 	"scripts": {
 		"build": "pnpm -r run build",
 		"build:packages": "pnpm --filter \"./packages/*\" run build",
-		"crawl:dry-run": "pnpm --filter @everyday-policy/crawler... run build && pnpm --filter @everyday-policy/crawler run dry-run",
+		"crawl:dry-run": "uv run --project packages/crawler crawler --dry-run",
 		"db:migrate": "node --env-file-if-exists=.env db/migrate.js up",
 		"db:migrate:down": "node --env-file-if-exists=.env db/migrate.js down",
 		"dev": "pnpm run build:packages && pnpm -r --parallel run dev",
