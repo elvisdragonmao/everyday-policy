@@ -52,17 +52,27 @@ uv run --project packages/pipeline pipeline search 食品安全
 
 #### 進階：語意（向量）檢索
 
-語意檢索再加上向量相似度，並以倒數排名融合（RRF）與關鍵字結果合併，讓查詢不必與片段共用字詞也能命中。向量由 `packages/embed-service` 這個邊車服務產生（`POST /embed`，Qwen3-Embedding-0.6B）。基礎安裝不含模型，預設提供決定性的假向量（`EMBED_FAKE=1`），可用於開發與展示；正式模型以 `uv sync --extra model` 安裝，首次使用會下載約 1.2GB 權重。
+語意檢索再加上向量相似度，並以倒數排名融合（RRF）與關鍵字結果合併，讓查詢不必與片段共用字詞也能命中。向量由 `packages/embed-service` 這個邊車服務產生（`POST /embed`，Qwen3-Embedding-0.6B）。
+
+正式（真實語意）流程：
 
 ```sh
-# 啟動邊車（展示用假向量；正式請去掉 EMBED_FAKE 並先裝 --extra model）
-EMBED_FAKE=1 uv run --project packages/embed-service embed-service &
+# 1. 安裝模型相依套件（torch 等）；首次嵌入時下載約 1.2GB 權重
+uv sync --project packages/embed-service --extra model
 
-uv run --project packages/pipeline pipeline embed          # 回填 chunk.embedding
+# 2. 以正式模式啟動邊車（預設連接埠 8000；第一次呼叫 /embed 時載入模型）
+uv run --project packages/embed-service embed-service &
+
+# 3. 回填所有片段的向量（一次性，量大時較久；只處理尚未嵌入的片段，可中斷續跑）
+uv run --project packages/pipeline pipeline embed
+
+# 4. 語意 + 關鍵字混合檢索
 uv run --project packages/pipeline pipeline search 先導公車 --hybrid
 ```
 
-`--hybrid` 需要邊車；若邊車未啟動，`pipeline search --hybrid` 會印出警告並自動退回關鍵字檢索。
+不想下載模型時，可改用決定性假向量快速驗證流程（語意結果無意義，僅供串接測試）：以 `EMBED_FAKE=1 uv run --project packages/embed-service embed-service &` 取代步驟 1、2。
+
+`--hybrid` 需要邊車；若邊車未啟動，`pipeline search --hybrid` 會印出警告並自動退回關鍵字檢索。`pipeline embed` 與 `pipeline search` 以 `EMBED_ENDPOINT`（預設 `http://127.0.0.1:8000`）連到邊車。
 
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
