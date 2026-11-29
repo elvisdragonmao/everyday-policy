@@ -66,13 +66,16 @@ packages/
   crawler/               Python 爬蟲套件（uv）：HTTP 客戶端、ROC 日期與來源解析
     src/crawler/         http.py、dates.py、run.py，以及各來源模組
     tests/               以 pytest 驗證，不連線實際網站
+  pipeline/              Python 資料處理套件（uv）：對已收錄的紀錄做關聯、擷取與檢索
+    src/pipeline/        link.py（關鍵字法規關聯）、run.py（pipeline link）
+    tests/               以 pytest 驗證，不連線實際網站
 db/
   migrations/            依序套用的資料庫結構 SQL
   migrate.js             node-pg-migrate 進入點（pnpm db:migrate）
   chunk-search.test.ts   以 Jieba BM25 檢索中文的整合測試
 ```
 
-前端以 Vite 建置，使用 React、TanStack Query、Phosphor Icons、Tailwind CSS、daisyUI 和 TypeScript。已安裝 Zustand，後續有跨元件的介面狀態時可使用。API 採用 Fastify，透過 `pg` 連接 PostgreSQL（ParadeDB，內建 pg_search 與 pgvector）；資料庫結構以 node-pg-migrate 管理。爬蟲與資料處理以 Python 實作，收錄在 `packages/crawler`，由 uv 管理相依套件，與前後端共用同一個 PostgreSQL。
+前端以 Vite 建置，使用 React、TanStack Query、Phosphor Icons、Tailwind CSS、daisyUI 和 TypeScript。已安裝 Zustand，後續有跨元件的介面狀態時可使用。API 採用 Fastify，透過 `pg` 連接 PostgreSQL（ParadeDB，內建 pg_search 與 pgvector）；資料庫結構以 node-pg-migrate 管理。爬蟲與資料處理以 Python 實作：`packages/crawler` 負責擷取與各來源解析，`packages/pipeline` 負責對已收錄紀錄做關聯、擷取與檢索（例如 `pipeline link` 以關鍵字把議案、來源與政策關聯到其引用的法規）；兩者皆由 uv 管理相依套件，與前後端共用同一個 PostgreSQL。
 
 ### 產品功能的分工
 
