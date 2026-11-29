@@ -24,6 +24,10 @@ services:
       POSTGRES_DB: everyday_policy
       POSTGRES_USER: everyday_policy
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+    # Publish to the host (loopback only) so host-run tools — pnpm db:migrate, pnpm test, the
+    # Python crawler/pipeline — can reach it. Set PGPORT in .env if 5432 is taken locally.
+    ports:
+      - "127.0.0.1:${PGPORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
