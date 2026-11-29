@@ -70,3 +70,16 @@ def test_embed_is_idempotent(conn):
             cur.execute("SELECT embedding FROM chunk WHERE id = %s", (chunk_id,))
             after_second = cur.fetchone()[0]
     assert after_first == after_second
+
+
+def test_rebuild_index_drops_and_recreates_the_hnsw_index(conn):
+    def index_exists() -> bool:
+        with conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM pg_indexes WHERE indexname = %s", (embed.VECTOR_INDEX,))
+            return cur.fetchone() is not None
+
+    assert index_exists()  # created by migration 0004
+    embed.drop_vector_index(conn)
+    assert not index_exists()
+    embed.create_vector_index(conn)
+    assert index_exists()  # restored, so the table is left as the migration intends

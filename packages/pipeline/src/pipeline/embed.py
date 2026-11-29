@@ -16,12 +16,32 @@ import httpx
 import psycopg
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:8000"
+VECTOR_INDEX = "chunk_embedding"  # the HNSW index from migration 0004
 
 
 def _vector_literal(vector: list[float]) -> str:
     """pgvector input form: '[0.1,0.2,...]' (cast with ::vector on insert)."""
 
     return "[" + ",".join(f"{x:.8f}" for x in vector) + "]"
+
+
+def drop_vector_index(conn: psycopg.Connection) -> None:
+    """Drop the HNSW index so a bulk backfill does not pay per-row index maintenance."""
+
+    with conn.cursor() as cursor:
+        cursor.execute(f"DROP INDEX IF EXISTS {VECTOR_INDEX}")
+    conn.commit()
+
+
+def create_vector_index(conn: psycopg.Connection) -> None:
+    """(Re)create the HNSW index in one bulk build — matches migration 0004."""
+
+    with conn.cursor() as cursor:
+        cursor.execute(
+            f"CREATE INDEX IF NOT EXISTS {VECTOR_INDEX} "
+            "ON chunk USING hnsw (embedding vector_cosine_ops)"
+        )
+    conn.commit()
 
 
 def embed_chunks(
