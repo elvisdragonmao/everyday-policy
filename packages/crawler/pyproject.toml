@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Fetching layer for the 日常政策所 data pipeline: a polite HTTP client, ROC date parsing, and per-source loaders."
 requires-python = ">=3.12"
 dependencies = [
+    "beautifulsoup4>=4.12",
     "httpx>=0.28",
+    "lxml>=5.3",
     "psycopg[binary]>=3.2",
 ]
 
