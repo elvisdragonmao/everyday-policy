@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<DataSet Sender_NAME="行政院主計總處">
+  <Obs>
+    <Item>期中人口(人)</Item>
+    <TIME_PERIOD>1951</TIME_PERIOD>
+    <FREQ>Y</FREQ>
+    <TYPE>原始值</TYPE>
+    <Item_VALUE>7758202</Item_VALUE>
+  </Obs>
+  <Obs>
+    <Item>期中人口(人)</Item>
+    <TIME_PERIOD>1951</TIME_PERIOD>
+    <FREQ>Y</FREQ>
+    <TYPE>年增率(%)</TYPE>
+    <Item_VALUE></Item_VALUE>
+  </Obs>
+  <Obs>
+    <Item>經濟成長率(%)</Item>
+    <TIME_PERIOD>2024</TIME_PERIOD>
+    <FREQ>Y</FREQ>
+    <TYPE>原始值</TYPE>
+    <Item_VALUE>4.59</Item_VALUE>
+  </Obs>
+  <Obs>
+    <Item>平均每人GDP(美元)</Item>
+    <TIME_PERIOD>2024</TIME_PERIOD>
+    <FREQ>Y</FREQ>
+    <TYPE>年增率(%)</TYPE>
+    <Item_VALUE>12.3</Item_VALUE>
+  </Obs>
+</DataSet>

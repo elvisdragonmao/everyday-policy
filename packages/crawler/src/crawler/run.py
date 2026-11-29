@@ -7,6 +7,7 @@
     crawler pilots                 load the curated pilot policies (nhi, hccg) + their sources
     crawler ly-bills               load 立法院 term-11 議案提案 into source / policy_event
     crawler ey-policies            load 行政院重要政策 listing into policy / source
+    crawler dgbas-stats            load 主計總處 key-indicator tables into statistic
 
 The dry-run is what the homepage "試跑爬蟲" button and ``pnpm crawl:dry-run`` exercise; it returns
 the same shape as the contracts ``crawlerDryRunSchema``. Real sources need a database.
@@ -32,7 +33,7 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
     # Imported lazily so --dry-run works without a database driver or connection.
     from crawler.db import connect
     from crawler.http import HttpClient
-    from crawler.sources import ey_policies, gazette, ly_bills, moj_law, pilots
+    from crawler.sources import dgbas_stats, ey_policies, gazette, ly_bills, moj_law, pilots
 
     moj_urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
 
@@ -58,6 +59,18 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
             counts = ly_bills.load(conn, raw_document_id)
             conn.commit()
         return {"source": name, **counts}
+
+    if name == "dgbas-stats":
+        totals = {"observations": 0, "statistics": 0}
+        with connect() as conn:
+            with HttpClient() as client:
+                for dataset in dgbas_stats.DATASETS:
+                    raw_document_id = dgbas_stats.fetch(client, conn, dataset)
+                    counts = dgbas_stats.load(conn, raw_document_id, dataset)
+                    for key in totals:
+                        totals[key] += counts[key]
+            conn.commit()
+        return {"source": name, "datasets": len(dgbas_stats.DATASETS), **totals}
 
     if name == "ey-policies":
         totals = {"policies": 0, "sources": 0, "links": 0}
@@ -94,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "source",
         nargs="?",
-        help="source loader (moj-law, moj-order, gazette, pilots, ly-bills, ey-policies)",
+        help="source loader (moj-law, moj-order, gazette, pilots, ly-bills, ey-policies, dgbas-stats)",
     )
     parser.add_argument("--file", help="local ZIP for file-based sources (gazette)")
     parser.add_argument(
