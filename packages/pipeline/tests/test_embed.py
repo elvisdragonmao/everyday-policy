@@ -43,7 +43,7 @@ def test_embed_fills_null_embeddings_with_dim_vectors(conn):
         chunk_id = cur.fetchone()[0]
 
     with _client() as client:
-        result = embed.embed_chunks(conn, client=client)
+        result = embed.embed_chunks(conn, client=client, commit_each_batch=False)
     assert result["embedded"] >= 1
 
     with conn.cursor() as cur:
@@ -60,12 +60,12 @@ def test_embed_is_idempotent(conn):
         chunk_id = cur.fetchone()[0]
 
     with _client() as client:
-        embed.embed_chunks(conn, client=client)
+        embed.embed_chunks(conn, client=client, commit_each_batch=False)
         with conn.cursor() as cur:
             cur.execute("SELECT embedding FROM chunk WHERE id = %s", (chunk_id,))
             after_first = cur.fetchone()[0]
         # second pass must not touch an already-embedded chunk
-        embed.embed_chunks(conn, client=client)
+        embed.embed_chunks(conn, client=client, commit_each_batch=False)
         with conn.cursor() as cur:
             cur.execute("SELECT embedding FROM chunk WHERE id = %s", (chunk_id,))
             after_second = cur.fetchone()[0]

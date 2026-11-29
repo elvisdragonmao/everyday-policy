@@ -30,8 +30,14 @@ def embed_chunks(
     endpoint: str | None = None,
     client: httpx.Client | None = None,
     batch_size: int = 64,
+    commit_each_batch: bool = True,
 ) -> dict[str, int]:
-    """Embed every chunk with a NULL embedding via the sidecar. Returns pending/embedded counts."""
+    """Embed every chunk with a NULL embedding via the sidecar. Returns pending/embedded counts.
+
+    ``commit_each_batch`` commits after every batch so a long backfill saves progress as it goes —
+    it stays visible and crash-safe, and a re-run resumes from where it stopped (only NULL rows are
+    selected). Tests pass False so the fixture's rollback cleans up.
+    """
 
     endpoint = (endpoint or os.environ.get("EMBED_ENDPOINT", DEFAULT_ENDPOINT)).rstrip("/")
 
@@ -56,6 +62,8 @@ def embed_chunks(
                         (_vector_literal(vector), chunk_id),
                     )
                     embedded += 1
+                if commit_each_batch:
+                    conn.commit()
     finally:
         if owns_client:
             client.close()
