@@ -6,6 +6,7 @@
     crawler gazette --file F.zip   load a daily 行政院公報 ZIP into raw_document / source
     crawler pilots                 load the curated pilot policies (nhi, hccg) + their sources
     crawler ly-bills               load 立法院 term-11 議案提案 into source / policy_event
+    crawler ey-policies            load 行政院重要政策 listing into policy / source
 
 The dry-run is what the homepage "試跑爬蟲" button and ``pnpm crawl:dry-run`` exercise; it returns
 the same shape as the contracts ``crawlerDryRunSchema``. Real sources need a database.
@@ -31,7 +32,7 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
     # Imported lazily so --dry-run works without a database driver or connection.
     from crawler.db import connect
     from crawler.http import HttpClient
-    from crawler.sources import gazette, ly_bills, moj_law, pilots
+    from crawler.sources import ey_policies, gazette, ly_bills, moj_law, pilots
 
     moj_urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
 
@@ -58,6 +59,21 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
             conn.commit()
         return {"source": name, **counts}
 
+    if name == "ey-policies":
+        totals = {"policies": 0, "sources": 0, "links": 0}
+        with connect() as conn:
+            with HttpClient() as client:
+                items = ey_policies.fetch_listing(client)
+                for item in items:
+                    detail = ey_policies.fetch_detail_text(client, item)
+                    if detail is None:
+                        continue
+                    counts = ey_policies.load(conn, item, detail)
+                    for key in totals:
+                        totals[key] += counts[key]
+            conn.commit()
+        return {"source": name, "items": len(items), **totals}
+
     if name == "pilots":
         totals = {"policies": 0, "sources": 0, "links": 0}
         with connect() as conn:
@@ -76,7 +92,9 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crawler", description="日常政策所 crawler")
     parser.add_argument(
-        "source", nargs="?", help="source loader (moj-law, moj-order, gazette, pilots, ly-bills)"
+        "source",
+        nargs="?",
+        help="source loader (moj-law, moj-order, gazette, pilots, ly-bills, ey-policies)",
     )
     parser.add_argument("--file", help="local ZIP for file-based sources (gazette)")
     parser.add_argument(
