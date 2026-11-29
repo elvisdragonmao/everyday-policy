@@ -1,1 +1,4 @@
 pnpm-lock.yaml
+
+# Test fixtures mirror external payloads; keep them byte-for-byte
+packages/crawler/tests/fixtures/
