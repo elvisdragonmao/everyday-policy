@@ -1,8 +1,9 @@
 """Crawler CLI entry point.
 
-    crawler --dry-run      print an empty dry-run result (no request, no writes)
-    crawler moj-law        load central 法律 from 全國法規資料庫 into law / law_article
-    crawler moj-order      load central 命令 from 全國法規資料庫 into law / law_article
+    crawler --dry-run              print an empty dry-run result (no request, no writes)
+    crawler moj-law                load central 法律 from 全國法規資料庫 into law / law_article
+    crawler moj-order              load central 命令 from 全國法規資料庫 into law / law_article
+    crawler gazette --file F.zip   load a daily 行政院公報 ZIP into raw_document / source
 
 The dry-run is what the homepage "試跑爬蟲" button and ``pnpm crawl:dry-run`` exercise; it returns
 the same shape as the contracts ``crawlerDryRunSchema``. Real sources need a database.
@@ -13,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 
 
 def dry_run() -> dict[str, object]:
@@ -21,29 +23,38 @@ def dry_run() -> dict[str, object]:
     return {"mode": "dry-run", "fetched": 0}
 
 
-def run_source(name: str) -> dict[str, object] | None:
+def run_source(name: str, *, file: str | None = None) -> dict[str, object] | None:
     """Run a named source loader end to end, or return None if the name is unknown."""
 
     # Imported lazily so --dry-run works without a database driver or connection.
     from crawler.db import connect
     from crawler.http import HttpClient
-    from crawler.sources import moj_law
+    from crawler.sources import gazette, moj_law
 
-    urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
-    if name not in urls:
-        return None
+    moj_urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
 
-    with connect() as conn:
-        with HttpClient() as client:
-            raw_document_id = moj_law.fetch(client, conn, url=urls[name])
-        counts = moj_law.load(conn, raw_document_id)
-        conn.commit()
-    return {"source": name, **counts}
+    if name in moj_urls:
+        with connect() as conn:
+            with HttpClient() as client:
+                raw_document_id = moj_law.fetch(client, conn, url=moj_urls[name])
+            counts = moj_law.load(conn, raw_document_id)
+            conn.commit()
+        return {"source": name, **counts}
+
+    if name == "gazette":
+        xml_bytes = gazette.read_zip(Path(file).read_bytes())
+        with connect() as conn:
+            counts = gazette.load(conn, xml_bytes)
+            conn.commit()
+        return {"source": name, **counts}
+
+    return None
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crawler", description="日常政策所 crawler")
-    parser.add_argument("source", nargs="?", help="source loader to run (moj-law, moj-order)")
+    parser.add_argument("source", nargs="?", help="source loader (moj-law, moj-order, gazette)")
+    parser.add_argument("--file", help="local ZIP for file-based sources (gazette)")
     parser.add_argument(
         "--dry-run",
         action="store_true",
@@ -55,7 +66,10 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(dry_run(), ensure_ascii=False))
         return 0
 
-    result = run_source(args.source)
+    if args.source == "gazette" and not args.file:
+        parser.error("source 'gazette' needs --file <daily ZIP>")
+
+    result = run_source(args.source, file=args.file)
     if result is None:
         parser.error(f"unknown source {args.source!r}")
     print(json.dumps(result, ensure_ascii=False))
