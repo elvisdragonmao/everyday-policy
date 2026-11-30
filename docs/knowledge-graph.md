@@ -161,10 +161,13 @@ Every edge table carries a `found_by` enum — **`keyword`**, **`llm`**, or **`m
 
 ### policy_law — _"this policy rests on / references this law"_
 
-- **Created by:** `pipeline link` → `link.link_policies`, `relation='reference'`, `found_by='keyword'`.
-- **Signal:** keyword. It scans the policy's assembled text — `name + short_summary + full_summary` plus its attached sources' authored `summary` — and links any law whose **exact full name** (e.g. `全民健康保險法`) appears, keeping the longest match at each position (`law_ids_in`).
-- **Reliability:** **low today, and structurally limited.** It fires only when the thin summary text names a law verbatim, so coverage is near-empty (1 edge). Scanning full source `raw_text` instead raises recall but drops precision — incidental mentions in a report's boilerplate become false "supporting law" links (observed: a health-insurance policy linking to 遊說法 while _missing_
-  全民健康保險法). Keyword matching cannot tell _basis_ from _passing mention_. The `relation` and `score` columns exist to express that gradation and are currently unused — the intended home for a future **LLM-assisted linker** (ask the model which named laws are a policy's actual basis).
+Two creators write this edge, with very different reliability:
+
+1. **`sources/nhi.py` — the per-agency harvest (authoritative).** An agency's policy hub links its governing laws on a 相關法規 / 法案內容 page, each by its canonical **PCode**. `nhi.py` reads that list and joins on `law.moj_pcode`, writing `policy_law` with `found_by='keyword'`, `score=1.0`, `relation='reference'`. This is the regulator's own curated list, so it is **high reliability** — it is how 二代健保補充保險費 links to 全民健康保險法 (PCode `L0060001`), a law name that appears in **none** of the crawled document bodies. See `docs/crawler-architecture.md` for the pattern.
+2. **`pipeline link` → `link.link_policies` (keyword, weak).** Scans the policy's assembled text — `name + short_summary + full_summary` plus its attached sources' authored `summary` — and links any law whose **exact full name** appears (longest match at each position, `law_ids_in`). It fires only when thin summary text names a law verbatim, so coverage is sparse. Scanning full source `raw_text` was tried and reverted: incidental mentions in page footers become false links (a health-insurance page matched 遊說法 while _missing_ 全民健康保險法), and keyword matching cannot tell _basis_ from _passing mention_.
+
+- **State:** 3 edges — the two NHI harvest links plus one keyword link (食安法 → its policy).
+- **Why `score`:** the NHI harvest sets `score=1.0` to mark its links authoritative; `link_policies` leaves it null. A dedicated `found_by='official'` enum value is still an open question (below) — until then, `score` distinguishes the authoritative links from the keyword guesses.
 
 ### source_law — _"this source names this law"_
 
@@ -196,30 +199,31 @@ Every edge table carries a `found_by` enum — **`keyword`**, **`llm`**, or **`m
 
 ## Current state at a glance
 
-| Edge                  | found_by | populated           | reliability       | notes                                            |
-| --------------------- | -------- | ------------------- | ----------------- | ------------------------------------------------ |
-| policy_source         | manual   | **yes** (≈1/policy) | high              | the trustworthy edge; search rolls up through it |
-| policy_law            | keyword  | **~none** (1)       | low               | needs an LLM linker; `relation`/`score` unused   |
-| source_law            | keyword  | sparse (1)          | moderate          | clean only when a title names its law            |
-| source_statistic      | llm      | none (0)            | high when present | blocked by 503; resumable                        |
-| statistic→source (FK) | —        | none (0)            | n/a               | DGBAS = structured, Gemma = verbatim-checked     |
-| policy_event          | —        | none (0)            | high              | no gazette/bills crawled here                    |
-| policy_statistic      | —        | none (0)            | —                 | **designed, unbuilt**                            |
-| policy_policy         | —        | none (0)            | —                 | **designed, unbuilt**                            |
+| Edge                  | found_by | populated           | reliability           | notes                                                                           |
+| --------------------- | -------- | ------------------- | --------------------- | ------------------------------------------------------------------------------- |
+| policy_source         | manual   | **yes** (≈1/policy) | high                  | the trustworthy edge; search rolls up through it                                |
+| policy_law            | keyword  | some (3)            | high (NHI) / low (kw) | NHI per-agency harvest is authoritative (`score=1.0`); keyword fallback is weak |
+| source_law            | keyword  | sparse (1)          | moderate              | clean only when a title names its law                                           |
+| source_statistic      | llm      | none (0)            | high when present     | blocked by 503; resumable                                                       |
+| statistic→source (FK) | —        | none (0)            | n/a                   | DGBAS = structured, Gemma = verbatim-checked                                    |
+| policy_event          | —        | none (0)            | high                  | no gazette/bills crawled here                                                   |
+| policy_statistic      | —        | none (0)            | —                     | **designed, unbuilt**                                                           |
+| policy_policy         | —        | none (0)            | —                     | **designed, unbuilt**                                                           |
 
-**The headline:** the graph's _structural_ edges (policy_source, policy_event) are reliable; its _inferred_ edges (policy_law, source_law) are built by keyword matching that is too blunt to be useful at the policy level; and two edges (policy_statistic, policy_policy) plus generated_page are scaffolding for stages not yet written. The highest-leverage investment is replacing keyword law-linking with an **LLM-assisted linker** that populates `policy_law` with a `relation` (basis vs. mention) and a confidence `score` — that is what turns "search a policy, retrieve its supporting laws via the link" from an idea into a reliable capability.
+**The headline:** the graph's _structural_ edges (policy_source, policy_event) are reliable. For `policy_law`, the resolution was **not** an LLM linker but the **per-agency harvest** (`sources/nhi.py`): agencies publish their own curated policy→law lists by PCode, so harvesting them gives authoritative links for free — far better than inferring them from prose. The remaining levers are **coverage** (more per-agency parsers → more policies with authoritative law links; see `docs/crawler-architecture.md`) and the two unbuilt edges (policy_statistic, policy_policy) plus generated_page, scaffolding for stages not yet written. An LLM linker remains a possible fallback for policies whose sources have no curated law list, not the primary mechanism.
 
 ## Who writes what (code map)
 
-| Table                                           | Written by                                                         |
-| ----------------------------------------------- | ------------------------------------------------------------------ |
-| raw_document, source                            | every `crawler/src/crawler/sources/*.py` loader                    |
-| law, law_article                                | `crawler … moj-law`                                                |
-| policy                                          | `sources/ey_policies.py`, `sources/pilots.py`                      |
-| policy_source                                   | `sources/ey_policies.py`, `sources/pilots.py` (`'manual'`)         |
-| statistic                                       | `pipeline/stats.py` (Gemma), `sources/dgbas_stats.py` (structured) |
-| source_statistic                                | `pipeline/stats.py` (`'llm'`)                                      |
-| policy_law, source_law                          | `pipeline/link.py` (`'keyword'`)                                   |
-| policy_event                                    | `sources/gazette.py`, `sources/ly_bills.py`                        |
-| chunk                                           | `pipeline/chunk.py` (text), `pipeline/embed.py` (vectors)          |
-| policy_statistic, policy_policy, generated_page | _not yet written_                                                  |
+| Table                                           | Written by                                                                   |
+| ----------------------------------------------- | ---------------------------------------------------------------------------- |
+| raw_document, source                            | every `crawler/src/crawler/sources/*.py` loader                              |
+| law, law_article                                | `crawler … moj-law`                                                          |
+| policy                                          | `sources/ey_policies.py`, `sources/pilots.py`                                |
+| policy_source                                   | `sources/ey_policies.py`, `sources/pilots.py`, `sources/nhi.py` (`'manual'`) |
+| statistic                                       | `pipeline/stats.py` (Gemma), `sources/dgbas_stats.py` (structured)           |
+| source_statistic                                | `pipeline/stats.py` (`'llm'`)                                                |
+| policy_law                                      | `sources/nhi.py` (per-agency PCode harvest), `pipeline/link.py` (keyword)    |
+| source_law                                      | `pipeline/link.py` (`'keyword'`)                                             |
+| policy_event                                    | `sources/gazette.py`, `sources/ly_bills.py`                                  |
+| chunk                                           | `pipeline/chunk.py` (text), `pipeline/embed.py` (vectors)                    |
+| policy_statistic, policy_policy, generated_page | _not yet written_                                                            |
