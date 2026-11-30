@@ -34,6 +34,7 @@ import psycopg
 
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 LAW_JSON_URL = "https://law.moj.gov.tw/api/ch/law/json"
 ORDER_JSON_URL = "https://law.moj.gov.tw/api/ch/order/json"
@@ -174,3 +175,11 @@ def load(conn: psycopg.Connection, raw_document_id: int) -> dict[str, int]:
                 )
                 articles += 1
     return {"laws": laws, "articles": articles}
+
+
+def _run(conn: psycopg.Connection, client: HttpClient, url: str) -> dict[str, int]:
+    return load(conn, fetch(client, conn, url=url))
+
+
+base.register("moj-law", lambda conn, client, **_opts: _run(conn, client, LAW_JSON_URL))
+base.register("moj-order", lambda conn, client, **_opts: _run(conn, client, ORDER_JSON_URL))

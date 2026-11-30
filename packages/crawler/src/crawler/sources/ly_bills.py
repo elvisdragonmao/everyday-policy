@@ -33,6 +33,7 @@ import psycopg
 
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 BILLS_JSON_URL = "https://data.ly.gov.tw/odw/ID20Action.action"
 SOURCE_NAME = "立法院議案提案"
@@ -161,3 +162,10 @@ def load(conn: psycopg.Connection, raw_document_id: int) -> dict[str, int]:
             if _set_status_event(cursor, source_id, bill.status):
                 events += 1
     return {"bills": bills, "sources": sources, "events": events}
+
+
+def run(conn: psycopg.Connection, client: HttpClient, **_opts: object) -> dict[str, int]:
+    return load(conn, fetch(client, conn))
+
+
+base.register("ly-bills", run)

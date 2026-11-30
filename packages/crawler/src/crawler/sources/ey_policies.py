@@ -25,6 +25,7 @@ import psycopg
 from crawler.html import extract_text
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 BASE = "https://www.ey.gov.tw"
 LISTING_URL = f"{BASE}/Page/2124AB8A95F79A75"
@@ -154,3 +155,19 @@ def load(conn: psycopg.Connection, item: PolicyItem, detail_text: str) -> dict[s
         "sources": int(source_created),
         "links": int(linked),
     }
+
+
+def run(conn: psycopg.Connection, client: HttpClient, **_opts: object) -> dict[str, int]:
+    totals = {"policies": 0, "sources": 0, "links": 0}
+    items = fetch_listing(client)
+    for item in items:
+        detail = fetch_detail_text(client, item)
+        if detail is None:
+            continue
+        counts = load(conn, item, detail)
+        for key in totals:
+            totals[key] += counts[key]
+    return {"items": len(items), **totals}
+
+
+base.register("ey-policies", run)

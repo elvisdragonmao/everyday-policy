@@ -31,6 +31,7 @@ import psycopg
 from crawler.dates import roc_to_date
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 SOURCE_NAME = "行政院公報"
 
@@ -187,3 +188,16 @@ def load(conn: psycopg.Connection, xml_bytes: bytes) -> dict[str, int]:
                 sources += 1
                 events += event_count
     return {"records": records, "sources": sources, "events": events}
+
+
+def run(conn: psycopg.Connection, client: HttpClient, *, file: str | None = None, **_opts: object) -> dict[str, int]:
+    """File-based: load a daily 公報 ZIP given as ``file`` (the shared HTTP client is unused)."""
+
+    from pathlib import Path
+
+    if not file:
+        raise ValueError("source 'gazette' needs file=<daily ZIP>")
+    return load(conn, read_zip(Path(file).read_bytes()))
+
+
+base.register("gazette", run)

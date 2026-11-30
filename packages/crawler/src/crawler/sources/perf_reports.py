@@ -20,6 +20,7 @@ import psycopg
 from crawler import pdf
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 SOURCE_NAME = "施政績效報告"
 
@@ -85,3 +86,16 @@ def load(conn: psycopg.Connection, raw_document_id: int, report: Report) -> dict
     with conn.cursor() as cursor:
         _source_id, created = _upsert_source(cursor, raw_document_id, report)
     return {"sources": int(created)}
+
+
+def run(conn: psycopg.Connection, client: HttpClient, **_opts: object) -> dict[str, int]:
+    sources = 0
+    for report in REPORTS:
+        raw_document_id = fetch(client, conn, report)
+        if raw_document_id is None:
+            continue
+        sources += load(conn, raw_document_id, report)["sources"]
+    return {"reports": len(REPORTS), "sources": sources}
+
+
+base.register("perf-reports", run)
