@@ -6,6 +6,8 @@
                                --rebuild-index drops the HNSW index, backfills, then rebuilds it
     pipeline stats             extract statistics from 績效報告 with Gemma (verbatim-quote checked)
                                --dry-run reports the token backlog without calling Gemma
+    pipeline summarize         write each policy's short/full summary with Gemma (cached by hash)
+                               --force rewrites every policy; --dry-run reports the backlog
     pipeline search <query>    BM25 (Jieba) keyword search; add --hybrid for BM25 + vector (RRF)
 
 Processing stages read the records the crawler stored and never touch the network. More stages
@@ -61,6 +63,14 @@ def _run_stats(limit: int | None, dry_run: bool) -> dict[str, object]:
         return stats.run_stats(conn, limit=limit, dry_run=dry_run)
 
 
+def _run_summarize(limit: int | None, dry_run: bool, force: bool) -> dict[str, object]:
+    from crawler.db import connect
+    from pipeline import summarize
+
+    with connect() as conn:
+        return summarize.run_summaries(conn, limit=limit, dry_run=dry_run, force=force)
+
+
 def _run_search(query: str, limit: int, hybrid: bool) -> int:
     import httpx
 
@@ -93,7 +103,9 @@ def _run_search(query: str, limit: int, hybrid: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeline", description="日常政策所 processing pipeline")
-    parser.add_argument("stage", help="processing stage (link, chunk, embed, stats, search)")
+    parser.add_argument(
+        "stage", help="processing stage (link, chunk, embed, stats, summarize, search)"
+    )
     parser.add_argument("query", nargs="*", help="search terms (for the 'search' stage)")
     parser.add_argument(
         "--limit", type=int, default=None, help="search result count (default 10) / stage record cap"
@@ -101,7 +113,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="Gemma stages (stats): report the token backlog without calling the model",
+        help="Gemma stages (stats, summarize): report the token backlog without calling the model",
+    )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="summarize: rewrite every policy, ignoring the summary cache",
     )
     parser.add_argument(
         "--rebuild-index",
@@ -125,6 +142,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.stage == "stats":
         print(json.dumps(_run_stats(args.limit, args.dry_run), ensure_ascii=False))
+        return 0
+
+    if args.stage == "summarize":
+        print(json.dumps(_run_summarize(args.limit, args.dry_run, args.force), ensure_ascii=False))
         return 0
 
     stages = {"link": _run_link, "chunk": _run_chunk}
