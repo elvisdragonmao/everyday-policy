@@ -8,6 +8,11 @@
                                --dry-run reports the token backlog without calling Gemma
     pipeline summarize         write each policy's short/full summary with Gemma (cached by hash)
                                --force rewrites every policy; --dry-run reports the backlog
+    pipeline run-pending       one drain pass of every Gemma stage (summarize + stats), for a
+                               scheduled runner; fast-fails a 503'd item and leaves it for next run
+                               (--max-retries caps in-process retries; default 2)
+    pipeline status            print pending counts + oldest-pending age per stage, as JSON, for
+                               alerting; --max-age-hours N exits 2 when a backlog is older than N
     pipeline search <query>    BM25 (Jieba) keyword search; add --hybrid for BM25 + vector (RRF)
 
 Processing stages read the records the crawler stored and never touch the network. More stages
@@ -71,6 +76,48 @@ def _run_summarize(limit: int | None, dry_run: bool, force: bool) -> dict[str, o
         return summarize.run_summaries(conn, limit=limit, dry_run=dry_run, force=force)
 
 
+def _run_pending(limit: int | None, max_retries: int) -> int:
+    """One drain pass of every Gemma stage, for a scheduled (cron/systemd) runner.
+
+    Each stage is re-run against its DB-derived backlog, so a transient 503 just leaves an item
+    pending for the next scheduled tick — the scheduler is the retry loop. A low ``max_retries``
+    (fast-fail) is deliberate: a worker should not block for minutes riding out one segment's 503
+    when the next run will retry it with fresh capacity. A missing key is systemic — report and
+    exit non-zero so the scheduler surfaces it rather than silently doing nothing every tick.
+    """
+
+    from crawler.db import connect
+    from pipeline import llm, stats, summarize
+
+    client = llm.GemmaClient(max_retries=max_retries)
+    try:
+        with connect() as conn:
+            summaries = summarize.run_summaries(conn, client, limit=limit)
+        with connect() as conn:
+            statistics = stats.run_stats(conn, client, limit=limit)
+    except llm.MissingApiKey as error:
+        print(json.dumps({"error": str(error)}, ensure_ascii=False))
+        return 1
+    print(json.dumps({"summaries": summaries, "stats": statistics}, ensure_ascii=False))
+    return 0
+
+
+def _run_status(max_age_hours: float | None) -> int:
+    """Print the pending/oldest-age read-out as JSON. Exit 2 on a stale backlog (for alerting)."""
+
+    from crawler.db import connect
+    from pipeline import status
+
+    with connect() as conn:
+        report = status.collect(conn)
+    print(json.dumps(report, ensure_ascii=False))
+    if max_age_hours is not None:
+        oldest = status.max_pending_age_seconds(report)
+        if oldest is not None and oldest > max_age_hours * 3600:
+            return 2  # a pending item has outlived the threshold — the backlog is not draining
+    return 0
+
+
 def _run_search(query: str, limit: int, hybrid: bool) -> int:
     import httpx
 
@@ -104,7 +151,8 @@ def _run_search(query: str, limit: int, hybrid: bool) -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeline", description="日常政策所 processing pipeline")
     parser.add_argument(
-        "stage", help="processing stage (link, chunk, embed, stats, summarize, search)"
+        "stage",
+        help="processing stage (link, chunk, embed, stats, summarize, run-pending, status, search)",
     )
     parser.add_argument("query", nargs="*", help="search terms (for the 'search' stage)")
     parser.add_argument(
@@ -128,6 +176,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--hybrid", action="store_true", help="BM25 + vector (needs the embed sidecar)"
     )
+    parser.add_argument(
+        "--max-retries",
+        type=int,
+        default=2,
+        help="run-pending: in-process retries per Gemma call before leaving the item for next run",
+    )
+    parser.add_argument(
+        "--max-age-hours",
+        type=float,
+        default=None,
+        help="status: exit 2 when a stage's oldest pending item is older than this many hours",
+    )
     args = parser.parse_args(argv)
 
     if args.stage == "search":
@@ -147,6 +207,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.stage == "summarize":
         print(json.dumps(_run_summarize(args.limit, args.dry_run, args.force), ensure_ascii=False))
         return 0
+
+    if args.stage == "run-pending":
+        return _run_pending(args.limit, args.max_retries)
+
+    if args.stage == "status":
+        return _run_status(args.max_age_hours)
 
     stages = {"link": _run_link, "chunk": _run_chunk}
     if args.stage not in stages:

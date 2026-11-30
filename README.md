@@ -102,6 +102,27 @@ uv run --project packages/pipeline pipeline summarize             # 逐筆政策
 
 政策在有摘要之前沒有任何 `chunk`（切片來源是 `short_summary || full_summary`），所以生成摘要後需再跑一次 `pipeline chunk` 與 `pipeline embed`，政策本身才會進入檢索結果。
 
+### 無人值守排程（Gemma 階段）
+
+免費額度在高負載時會回 `503`，單次呼叫未必成功。兩個 Gemma 階段的待辦都由資料庫推導（未入摘要雜湊的政策、尚無 `source_statistic` 的績效報告），所以**重跑只會處理尚未完成的部分**：一個暫時的 `503` 只是把該筆留到下一輪，不會遺失。因此無人值守靠兩件事：排程重跑 + 待辦監控。
+
+`pipeline run-pending` 是給排程器（cron／systemd timer）呼叫的單輪清空：依序跑 `summarize` 與 `stats`，單筆 `503` 快速放棄並留待下輪（`--max-retries` 控制每次呼叫的重試次數，預設 2，刻意小，避免 worker 為單筆卡上數分鐘）。缺金鑰視為系統性錯誤，離開碼非 0。
+
+`pipeline status` 印出每個階段的待辦數與「最舊待辦的年齡（秒）」JSON，供告警使用：加 `--max-age-hours N`，當任一階段最舊待辦超過 N 小時時離開碼為 2——待辦能持續清空是正常的，但一筆越拖越舊代表卡在非暫時性的錯誤，需要人介入。
+
+```sh
+uv run --project packages/pipeline pipeline run-pending            # 排程每輪呼叫：清空可處理的待辦
+uv run --project packages/pipeline pipeline status                # 印出待辦數與最舊年齡（JSON）
+uv run --project packages/pipeline pipeline status --max-age-hours 24   # 待辦超過 24 小時則離開碼 2
+```
+
+crontab 範例（每 10 分鐘清一輪，每小時檢查積壓；`status` 離開碼 2 時觸發告警）：
+
+```cron
+*/10 * * * * cd /srv/everyday-policy && uv run --project packages/pipeline pipeline run-pending >> /var/log/policy-pending.log 2>&1
+17   * * * * cd /srv/everyday-policy && uv run --project packages/pipeline pipeline status --max-age-hours 24 || /usr/local/bin/notify "policy backlog stale"
+```
+
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
 ```sh
