@@ -39,4 +39,6 @@ def test_bm25_finds_a_chunk_by_a_chinese_keyword_with_a_label(conn):
 
 
 def test_no_match_returns_empty(conn):
-    assert search.keyword_search(conn, "完全不存在的字串ZZZ", limit=5) == []
+    # The query is tokenized with the index's analyzer, so a "no match" query must have no token in
+    # the corpus — latin gibberish, not a Chinese phrase (whose common words would match).
+    assert search.keyword_search(conn, "qwertyzxcvbnm", limit=5) == []

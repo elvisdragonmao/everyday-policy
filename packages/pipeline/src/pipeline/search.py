@@ -56,7 +56,7 @@ def keyword_search(conn: psycopg.Connection, query: str, limit: int = 10) -> lis
             """
             SELECT owner_type, owner_id, seq, text, paradedb.score(id) AS score
             FROM chunk
-            WHERE text @@@ %s
+            WHERE id @@@ paradedb.match('text', %s)
             ORDER BY score DESC
             LIMIT %s
             """,
