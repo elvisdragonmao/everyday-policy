@@ -2,6 +2,8 @@
 
     pipeline link              keyword-link sources and policies to the laws they name
     pipeline chunk             slice policies, law articles and sources into search chunks
+    pipeline embed             fill chunk.embedding via the embed sidecar (EMBED_ENDPOINT)
+                               --rebuild-index drops the HNSW index, backfills, then rebuilds it
     pipeline search <query>    BM25 (Jieba) keyword search over the chunks
 
 Processing stages read the records the crawler stored and never touch the network. More stages
@@ -35,6 +37,20 @@ def _run_chunk() -> dict[str, object]:
     return counts
 
 
+def _run_embed(rebuild_index: bool) -> dict[str, object]:
+    from crawler.db import connect
+    from pipeline import embed
+
+    with connect() as conn:
+        if rebuild_index:
+            embed.drop_vector_index(conn)
+        counts = embed.embed_chunks(conn)
+        if rebuild_index:
+            embed.create_vector_index(conn)
+        conn.commit()
+    return counts
+
+
 def _run_search(query: str, limit: int) -> int:
     from crawler.db import connect
     from pipeline import search
@@ -58,6 +74,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("stage", help="processing stage (link, chunk, search)")
     parser.add_argument("query", nargs="*", help="search terms (for the 'search' stage)")
     parser.add_argument("--limit", type=int, default=10, help="search result count")
+    parser.add_argument(
+        "--rebuild-index",
+        action="store_true",
+        help="embed: drop the HNSW index, backfill, then rebuild it (faster for a big backfill)",
+    )
     args = parser.parse_args(argv)
 
     if args.stage == "search":
@@ -65,6 +86,10 @@ def main(argv: list[str] | None = None) -> int:
         if not query:
             parser.error("stage 'search' needs a query, e.g. pipeline search 健保")
         return _run_search(query, args.limit)
+
+    if args.stage == "embed":
+        print(json.dumps(_run_embed(args.rebuild_index), ensure_ascii=False))
+        return 0
 
     stages = {"link": _run_link, "chunk": _run_chunk}
     if args.stage not in stages:
