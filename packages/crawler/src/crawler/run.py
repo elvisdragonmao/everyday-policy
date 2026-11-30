@@ -35,6 +35,7 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
     from crawler.db import connect
     from crawler.http import HttpClient
     from crawler.sources import (
+        base,
         dgbas_stats,
         ey_policies,
         gazette,
@@ -43,6 +44,18 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
         perf_reports,
         pilots,
     )
+    from crawler.sources import registered  # noqa: F401 — imports register registry-based sources
+
+    # Registry-based sources (the new uniform contract) take precedence; each owns its fetch/load
+    # loop and we only supply an open connection + client. Legacy loaders fall through to the chain
+    # below until they are ported onto this contract.
+    run = base.get(name)
+    if run is not None:
+        with connect() as conn:
+            with HttpClient() as client:
+                counts = run(conn, client, file=file)
+            conn.commit()
+        return {"source": name, **counts}
 
     moj_urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
 
@@ -151,7 +164,11 @@ def main(argv: list[str] | None = None) -> int:
 
     result = run_source(args.source, file=args.file)
     if result is None:
-        parser.error(f"unknown source {args.source!r}")
+        from crawler.sources import base
+        from crawler.sources import registered  # noqa: F401 — populate the registry for the listing
+
+        extra = f" (also: {', '.join(base.names())})" if base.names() else ""
+        parser.error(f"unknown source {args.source!r}{extra}")
     print(json.dumps(result, ensure_ascii=False))
     return 0
 
