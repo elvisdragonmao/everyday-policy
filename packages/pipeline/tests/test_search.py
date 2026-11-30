@@ -42,3 +42,18 @@ def test_no_match_returns_empty(conn):
     # The query is tokenized with the index's analyzer, so a "no match" query must have no token in
     # the corpus — latin gibberish, not a Chinese phrase (whose common words would match).
     assert search.keyword_search(conn, "qwertyzxcvbnm", limit=5) == []
+
+
+def test_rollup_takes_each_policy_best_chunk_score():
+    # fused chunk scores (chunk_id -> score); chunks 1,2 are policy A's evidence, 3 is policy B's
+    fused = [(1, 0.9), (2, 0.5), (3, 0.4), (99, 0.3)]  # 99 maps to no policy (e.g. a law chunk)
+    mapping = [(1, 10), (2, 10), (3, 20)]  # chunk -> policy_id
+    ranked = search.rollup_to_policies(fused, mapping)
+    # policy 10 scored by its best chunk (0.9, chunk 1), policy 20 by chunk 3; unmapped chunk ignored
+    assert ranked == [(10, 0.9, 1), (20, 0.4, 3)]
+
+
+def test_rollup_ignores_chunks_with_no_fused_score():
+    fused = [(1, 0.7)]
+    mapping = [(1, 10), (2, 10)]  # chunk 2 was not in the fused list
+    assert search.rollup_to_policies(fused, mapping) == [(10, 0.7, 1)]
