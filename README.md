@@ -74,6 +74,21 @@ uv run --project packages/pipeline pipeline search 先導公車 --hybrid
 
 `--hybrid` 需要 sidecar；若 sidecar 未啟動，`pipeline search --hybrid` 會印出警告並自動退回關鍵字檢索。`pipeline embed` 與 `pipeline search` 以 `EMBED_ENDPOINT`（預設 `http://127.0.0.1:8000`）連到 sidecar。
 
+### 以 Gemma 擷取統計數字
+
+施政績效報告是整段敘述文字而非表格，`pipeline stats` 以 Gemma（Google AI Studio）讀出其中「明確陳述的數字」，整理成 `{名稱, 數值, 單位, 期間, 原文引句}` 寫入 `statistic`。**硬性檢查：引句必須一字不差地出現在報告原文中，否則整筆捨棄**，以此擋掉模型幻覺並為每筆數字留下可核對的出處。
+
+需先在 `.env` 設定 `GOOGLE_AI_STUDIO_KEY`（模型預設 `gemma-4-31b-it`，可用 `GEMMA_MODEL` 覆寫）。Gemma 單一閘道 `pipeline/llm.py` 內建免費額度的速率限制（每分鐘 30 次、1 萬 tokens）與 429/503 退避重試。
+
+```sh
+# 先收錄報告（text 已抽出），再擷取數字
+uv run --project packages/crawler crawler perf-reports
+uv run --project packages/pipeline pipeline stats --dry-run   # 先估算 token 用量，不呼叫模型
+uv run --project packages/pipeline pipeline stats             # 逐份報告處理並即時提交，可中斷續跑
+```
+
+每份報告處理完即提交，故中途中斷（或遇到 503）不會丟失已完成的部分；重跑只處理尚未擷取過的報告。
+
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
 ```sh

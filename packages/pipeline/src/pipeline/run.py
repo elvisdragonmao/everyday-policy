@@ -4,6 +4,8 @@
     pipeline chunk             slice policies, law articles and sources into search chunks
     pipeline embed             fill chunk.embedding via the embed sidecar (EMBED_ENDPOINT)
                                --rebuild-index drops the HNSW index, backfills, then rebuilds it
+    pipeline stats             extract statistics from 績效報告 with Gemma (verbatim-quote checked)
+                               --dry-run reports the token backlog without calling Gemma
     pipeline search <query>    BM25 (Jieba) keyword search; add --hybrid for BM25 + vector (RRF)
 
 Processing stages read the records the crawler stored and never touch the network. More stages
@@ -51,6 +53,14 @@ def _run_embed(rebuild_index: bool) -> dict[str, object]:
     return counts
 
 
+def _run_stats(limit: int | None, dry_run: bool) -> dict[str, object]:
+    from crawler.db import connect
+    from pipeline import stats
+
+    with connect() as conn:
+        return stats.run_stats(conn, limit=limit, dry_run=dry_run)
+
+
 def _run_search(query: str, limit: int, hybrid: bool) -> int:
     import httpx
 
@@ -83,9 +93,16 @@ def _run_search(query: str, limit: int, hybrid: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="pipeline", description="日常政策所 processing pipeline")
-    parser.add_argument("stage", help="processing stage (link, chunk, embed, search)")
+    parser.add_argument("stage", help="processing stage (link, chunk, embed, stats, search)")
     parser.add_argument("query", nargs="*", help="search terms (for the 'search' stage)")
-    parser.add_argument("--limit", type=int, default=10, help="search result count")
+    parser.add_argument(
+        "--limit", type=int, default=None, help="search result count (default 10) / stage record cap"
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Gemma stages (stats): report the token backlog without calling the model",
+    )
     parser.add_argument(
         "--rebuild-index",
         action="store_true",
@@ -100,10 +117,14 @@ def main(argv: list[str] | None = None) -> int:
         query = " ".join(args.query).strip()
         if not query:
             parser.error("stage 'search' needs a query, e.g. pipeline search 健保")
-        return _run_search(query, args.limit, args.hybrid)
+        return _run_search(query, args.limit or 10, args.hybrid)
 
     if args.stage == "embed":
         print(json.dumps(_run_embed(args.rebuild_index), ensure_ascii=False))
+        return 0
+
+    if args.stage == "stats":
+        print(json.dumps(_run_stats(args.limit, args.dry_run), ensure_ascii=False))
         return 0
 
     stages = {"link": _run_link, "chunk": _run_chunk}
