@@ -1,9 +1,7 @@
-import psycopg
 import pymupdf
 import pytest
 
 from crawler import pdf
-from crawler.db import connect
 from crawler.raw import save_raw_document
 from crawler.sources import perf_reports
 
@@ -32,19 +30,6 @@ def test_extract_text_reads_the_pdf_text_layer():
 
 
 # --- integration: raw_document -> source --------------------------------------
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def _save(conn) -> int:

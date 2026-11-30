@@ -1,9 +1,7 @@
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from crawler.db import connect
 from crawler.raw import save_raw_document
 from crawler.sources import dgbas_stats
 
@@ -35,19 +33,6 @@ def test_parse_skips_empty_values_and_splits_units():
 
 
 # --- integration: fixture -> database -----------------------------------------
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def _save(conn) -> int:

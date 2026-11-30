@@ -4,10 +4,8 @@ import json
 import zipfile
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from crawler.db import connect
 from crawler.raw import save_raw_document
 from crawler.sources import moj_law
 
@@ -59,19 +57,6 @@ def test_read_zip_handles_bom_and_json_member():
 
 
 # --- integration: fixture -> database -> query back (Task 3 "done when") ------
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def test_load_inserts_law_and_articles(conn):

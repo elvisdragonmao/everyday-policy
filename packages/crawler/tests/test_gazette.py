@@ -3,10 +3,8 @@ import io
 import zipfile
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from crawler.db import connect
 from crawler.sources import gazette
 
 FIXTURE = Path(__file__).parent / "fixtures" / "gazette" / "115-11-27.xml"
@@ -52,19 +50,6 @@ def test_parse_draft_preannouncement_record():
 
 
 # --- integration: fixture -> database (Task 4 "done when") --------------------
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def test_load_inserts_sources_events_and_external_id(conn):
