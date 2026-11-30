@@ -12,4 +12,4 @@ explicit chain until they are ported onto the ``base.source`` contract.
 from __future__ import annotations
 
 # Registry-based sources (import for their registration side effect):
-#   from crawler.sources import nhi  # noqa: F401  — added with the first per-agency parser (step b)
+from crawler.sources import nhi  # noqa: F401  — registers the "nhi" per-agency source
