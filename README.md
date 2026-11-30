@@ -89,6 +89,19 @@ uv run --project packages/pipeline pipeline stats             # 逐份報告處�
 
 每份報告處理完即提交，故中途中斷（或遇到 503）不會丟失已完成的部分；重跑只處理尚未擷取過的報告。
 
+### 以 Gemma 生成政策摘要
+
+政策列的起點只有名稱、機關與關鍵字，沒有敘述文字。`pipeline summarize` 匯整已關聯到該政策的證據（相關來源摘要、引用法規），請 Gemma **僅根據這些證據**寫出兩段繁體中文摘要：`short_summary`（一句話，供檢索比對）與 `full_summary`（一小段，供頁面 TL;DR）。
+
+摘要**一次寫成並快取**，不在查詢時產生：以「證據 + 模型 + prompt 版本」的雜湊存於 `policy.summary_input_hash`，證據未變的政策會跳過，證據變動的會重寫；`--force` 則不管快取全部重寫。
+
+```sh
+uv run --project packages/pipeline pipeline summarize --dry-run   # 先估算 token 用量
+uv run --project packages/pipeline pipeline summarize             # 逐筆政策處理並即時提交
+```
+
+政策在有摘要之前沒有任何 `chunk`（切片來源是 `short_summary || full_summary`），所以生成摘要後需再跑一次 `pipeline chunk` 與 `pipeline embed`，政策本身才會進入檢索結果。
+
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
 ```sh
