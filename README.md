@@ -74,6 +74,16 @@ uv run --project packages/pipeline pipeline search 先導公車 --hybrid
 
 `--hybrid` 需要 sidecar；若 sidecar 未啟動，`pipeline search --hybrid` 會印出警告並自動退回關鍵字檢索。`pipeline embed` 與 `pipeline search` 以 `EMBED_ENDPOINT`（預設 `http://127.0.0.1:8000`）連到 sidecar。
 
+#### 以政策為單位的檢索（`--policy`）
+
+政策的摘要只有兩句話，但它關聯的來源全文（施政績效報告等）早已切片並嵌入為 `source` 片段。`--policy` 沿用 `--hybrid` 的 BM25 ⊕ 向量檢索，但**把命中的片段歸戶到它所屬的政策**（政策自身的摘要片段，加上 `policy_source` 關聯來源的片段），以每個政策最佳片段的分數排序——等於檢索整份政策文件，而非只有摘要。法條為眾多政策共用的參考資料，不歸戶到單一政策。
+
+```sh
+uv run --project packages/pipeline pipeline search 扣繳門檻從五千調到兩萬 --policy
+```
+
+例如查詢「扣繳門檻從五千調到兩萬」時，`--hybrid` 的前幾名都是泛泛的稅法條文，政策不見蹤影；`--policy` 則讓「二代健保補充保險費」躍居第一，命中片段正是來源全文中的「利息所得因自105年扣繳門檻由5千元調高至2萬元」——這段內容在摘要裡沒有，只在來源文件裡。
+
 ### 以 Gemma 擷取統計數字
 
 施政績效報告是整段敘述文字而非表格，`pipeline stats` 以 Gemma（Google AI Studio）讀出其中「明確陳述的數字」，整理成 `{名稱, 數值, 單位, 期間, 原文引句}` 寫入 `statistic`。**硬性檢查：引句必須一字不差地出現在報告原文中，否則整筆捨棄**，以此擋掉模型幻覺並為每筆數字留下可核對的出處。

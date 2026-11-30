@@ -13,7 +13,8 @@
                                (--max-retries caps in-process retries; default 2)
     pipeline status            print pending counts + oldest-pending age per stage, as JSON, for
                                alerting; --max-age-hours N exits 2 when a backlog is older than N
-    pipeline search <query>    BM25 (Jieba) keyword search; add --hybrid for BM25 + vector (RRF)
+    pipeline search <query>    BM25 (Jieba) keyword search; add --hybrid for BM25 + vector (RRF),
+                               or --policy to roll hits up to the policy they are evidence for
 
 Processing stages read the records the crawler stored and never touch the network. More stages
 (summaries, page generation) land here as later tasks.
@@ -118,14 +119,23 @@ def _run_status(max_age_hours: float | None) -> int:
     return 0
 
 
-def _run_search(query: str, limit: int, hybrid: bool) -> int:
+def _run_search(query: str, limit: int, hybrid: bool, policy: bool) -> int:
     import httpx
 
     from crawler.db import connect
     from pipeline import search
 
     with connect() as conn:
-        if hybrid:
+        if policy:
+            # roll chunk hits up to the policy they are evidence for (whole-document, hybrid retrieval)
+            try:
+                hits = search.policy_search(conn, query, limit=limit)
+                mode = "policy (rollup)"
+            except httpx.HTTPError as error:
+                print(f"[warn] embed sidecar unavailable ({error!r}); using keyword search")
+                hits = search.keyword_search(conn, query, limit=limit)
+                mode = "keyword (fallback)"
+        elif hybrid:
             try:
                 hits = search.hybrid_search(conn, query, limit=limit)
                 mode = "hybrid"
@@ -177,6 +187,11 @@ def main(argv: list[str] | None = None) -> int:
         "--hybrid", action="store_true", help="BM25 + vector (needs the embed sidecar)"
     )
     parser.add_argument(
+        "--policy",
+        action="store_true",
+        help="search: roll hits up to the policy they are evidence for (whole-document, hybrid)",
+    )
+    parser.add_argument(
         "--max-retries",
         type=int,
         default=2,
@@ -194,7 +209,7 @@ def main(argv: list[str] | None = None) -> int:
         query = " ".join(args.query).strip()
         if not query:
             parser.error("stage 'search' needs a query, e.g. pipeline search 健保")
-        return _run_search(query, args.limit or 10, args.hybrid)
+        return _run_search(query, args.limit or 10, args.hybrid, args.policy)
 
     if args.stage == "embed":
         print(json.dumps(_run_embed(args.rebuild_index), ensure_ascii=False))
