@@ -112,21 +112,71 @@ def embed_query(query: str, *, endpoint: str | None = None, client: httpx.Client
             client.close()
 
 
-def _bm25_candidate_ids(cursor: psycopg.Cursor, query: str, limit: int) -> list[int]:
-    cursor.execute(
-        "SELECT id FROM chunk WHERE text @@@ %s ORDER BY paradedb.score(id) DESC LIMIT %s",
-        (query, limit),
-    )
+# The chunk owner types retrieved per-type, so law_article (≈99% of chunks) cannot crowd policy and
+# source candidates out of a single global top-k window (see _per_type_candidate_lists).
+CANDIDATE_TYPES = ("policy", "source", "law_article")
+
+
+def _bm25_candidate_ids(
+    cursor: psycopg.Cursor, query: str, limit: int, owner_type: str | None = None
+) -> list[int]:
+    if owner_type is None:
+        cursor.execute(
+            """
+            SELECT id FROM chunk WHERE id @@@ paradedb.match('text', %s)
+            ORDER BY paradedb.score(id) DESC LIMIT %s
+            """,
+            (query, limit),
+        )
+    else:
+        cursor.execute(
+            """
+            SELECT id FROM chunk WHERE id @@@ paradedb.match('text', %s) AND owner_type = %s
+            ORDER BY paradedb.score(id) DESC LIMIT %s
+            """,
+            (query, owner_type, limit),
+        )
     return [row[0] for row in cursor.fetchall()]
 
 
-def _vector_candidate_ids(cursor: psycopg.Cursor, query_vector: list[float], limit: int) -> list[int]:
+def _vector_candidate_ids(
+    cursor: psycopg.Cursor, query_vector: list[float], limit: int, owner_type: str | None = None
+) -> list[int]:
     literal = "[" + ",".join(f"{x:.8f}" for x in query_vector) + "]"
-    cursor.execute(
-        "SELECT id FROM chunk WHERE embedding IS NOT NULL ORDER BY embedding <=> %s::vector LIMIT %s",
-        (literal, limit),
-    )
+    if owner_type is None:
+        cursor.execute(
+            "SELECT id FROM chunk WHERE embedding IS NOT NULL "
+            "ORDER BY embedding <=> %s::vector LIMIT %s",
+            (literal, limit),
+        )
+    else:
+        cursor.execute(
+            "SELECT id FROM chunk WHERE embedding IS NOT NULL AND owner_type = %s "
+            "ORDER BY embedding <=> %s::vector LIMIT %s",
+            (owner_type, literal, limit),
+        )
     return [row[0] for row in cursor.fetchall()]
+
+
+def _per_type_candidate_lists(
+    cursor: psycopg.Cursor,
+    query: str,
+    query_vector: list[float],
+    per_type: int,
+    types: tuple[str, ...],
+) -> list[list[int]]:
+    """A BM25 and a vector ranked list of the top ``per_type`` chunks **for each** owner type.
+
+    Retrieving per type guarantees policy and source chunks reach reciprocal rank fusion even though
+    law articles dominate the corpus (~99% of chunks) and would otherwise fill a single global
+    top-k. Each returned list is one input to :func:`reciprocal_rank_fusion`.
+    """
+
+    lists: list[list[int]] = []
+    for owner_type in types:
+        lists.append(_bm25_candidate_ids(cursor, query, per_type, owner_type))
+        lists.append(_vector_candidate_ids(cursor, query_vector, per_type, owner_type))
+    return lists
 
 
 def _hit(cursor: psycopg.Cursor, chunk_id: int, score: float) -> Hit:
@@ -149,14 +199,106 @@ def hybrid_search(
     endpoint: str | None = None,
     client: httpx.Client | None = None,
     limit: int = 10,
-    candidates: int = 50,
+    per_type: int = 20,
     k: int = 60,
 ) -> list[Hit]:
-    """BM25 and vector similarity as two ranked lists, merged by reciprocal rank fusion."""
+    """BM25 and vector similarity, retrieved per owner type, merged by reciprocal rank fusion."""
 
     query_vector = embed_query(query, endpoint=endpoint, client=client)
     with conn.cursor() as cursor:
-        keyword_ids = _bm25_candidate_ids(cursor, query, candidates)
-        vector_ids = _vector_candidate_ids(cursor, query_vector, candidates)
-        fused = reciprocal_rank_fusion([keyword_ids, vector_ids], k=k)[:limit]
+        lists = _per_type_candidate_lists(cursor, query, query_vector, per_type, CANDIDATE_TYPES)
+        fused = reciprocal_rank_fusion(lists, k=k)[:limit]
         return [_hit(cursor, chunk_id, score) for chunk_id, score in fused]
+
+
+def _chunk_to_policy(cursor: psycopg.Cursor, chunk_ids: list[int]) -> list[tuple[int, int]]:
+    """Map evidence chunk ids to the policy they are evidence for: a policy's own summary chunks,
+    and the chunks of every source attached to it (``policy_source``). A source shared by two
+    policies yields a row per policy. Laws are shared reference material — referenced by many
+    policies — not one policy's evidence, so law chunks are deliberately not rolled up."""
+
+    if not chunk_ids:
+        return []
+    cursor.execute(
+        """
+        SELECT c.id, c.owner_id AS policy_id
+        FROM chunk c
+        WHERE c.id = ANY(%s) AND c.owner_type = 'policy'
+        UNION ALL
+        SELECT c.id, ps.policy_id
+        FROM chunk c
+        JOIN policy_source ps ON ps.source_id = c.owner_id
+        WHERE c.id = ANY(%s) AND c.owner_type = 'source'
+        """,
+        (chunk_ids, chunk_ids),
+    )
+    return [(row[0], row[1]) for row in cursor.fetchall()]
+
+
+def rollup_to_policies(
+    fused: list[tuple[int, float]], mapping: list[tuple[int, int]]
+) -> list[tuple[int, float, int]]:
+    """Aggregate fused chunk scores to the policy level.
+
+    ``fused`` is ``[(chunk_id, score)]`` from reciprocal rank fusion; ``mapping`` is
+    ``[(chunk_id, policy_id)]`` from :func:`_chunk_to_policy`. A policy's score is the **best** (max)
+    score among its evidence chunks — max, not sum, so a long document with many weak chunks does not
+    outrank a short one with a strong hit. Returns ``[(policy_id, score, best_chunk_id)]``, best
+    first; ``best_chunk_id`` is the chunk that earned the score, to show *why* the policy matched.
+    """
+
+    score_by_chunk = dict(fused)
+    best: dict[int, tuple[float, int]] = {}
+    for chunk_id, policy_id in mapping:
+        score = score_by_chunk.get(chunk_id)
+        if score is None:
+            continue
+        if policy_id not in best or score > best[policy_id][0]:
+            best[policy_id] = (score, chunk_id)
+    ranked = sorted(best.items(), key=lambda item: (item[1][0], item[0]), reverse=True)
+    return [(policy_id, score, chunk_id) for policy_id, (score, chunk_id) in ranked]
+
+
+def policy_search(
+    conn: psycopg.Connection,
+    query: str,
+    *,
+    endpoint: str | None = None,
+    client: httpx.Client | None = None,
+    limit: int = 10,
+    per_type: int = 20,
+    k: int = 60,
+) -> list[Hit]:
+    """Search the whole corpus, then roll hits up to the **policy** each one is evidence for.
+
+    Retrieval is the same per-type BM25 ⊕ vector fusion as :func:`hybrid_search`, but over policy and
+    source chunks (a policy's own summary, or any source attached to it), ranking policies by their
+    best-matching chunk. Retrieving per type is what makes this work: a policy's thin summary and its
+    sources would never clear a single global top-k against ~48k law chunks, but they always win their
+    own type's window. This searches a policy's whole document — every chunk of its attached sources,
+    already embedded — not just its two-line summary. The kept snippet is the matched chunk, which may
+    be source text rather than the summary. Needs the embed sidecar (for the query vector).
+    """
+
+    query_vector = embed_query(query, endpoint=endpoint, client=client)
+    with conn.cursor() as cursor:
+        lists = _per_type_candidate_lists(cursor, query, query_vector, per_type, ("policy", "source"))
+        fused = reciprocal_rank_fusion(lists, k=k)
+        mapping = _chunk_to_policy(cursor, [chunk_id for chunk_id, _score in fused])
+        ranked = rollup_to_policies(fused, mapping)[:limit]
+
+        hits: list[Hit] = []
+        for policy_id, score, chunk_id in ranked:
+            cursor.execute("SELECT seq, text FROM chunk WHERE id = %s", (chunk_id,))
+            seq, text = cursor.fetchone()
+            hits.append(
+                Hit(
+                    owner_type="policy",
+                    owner_id=policy_id,
+                    seq=seq,
+                    score=score,
+                    label=_label(cursor, "policy", policy_id),  # always the policy, not the chunk
+                    text=text,  # the matched chunk — may be source evidence, showing why it matched
+                )
+            )
+        return hits

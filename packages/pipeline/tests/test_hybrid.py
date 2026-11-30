@@ -48,23 +48,29 @@ def _client() -> httpx.Client:
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
+# Retrieval is now per owner type, so the test chunks must carry a real retrieved type ('policy')
+# rather than a synthetic one; collision-proof owner ids keep them distinguishable from real rows.
+_KW_ID = 900000001
+_VEC_ID = 900000002
+
+
 def test_hybrid_combines_a_keyword_hit_and_a_vector_hit(conn):
     # A keyword unique to this test so the assertion holds whatever else is in the chunk table.
     with conn.cursor() as cur:
         # keyword-only: matches 牙科 but its vector is far from the query
         cur.execute(
-            "INSERT INTO chunk (owner_type, owner_id, seq, text, embedding) VALUES ('test', 1, 0, %s, %s::vector) RETURNING id",
-            ("牙科保健服務示範計畫", FAR),
+            "INSERT INTO chunk (owner_type, owner_id, seq, text, embedding) VALUES ('policy', %s, 0, %s, %s::vector)",
+            (_KW_ID, "牙科保健服務示範計畫", FAR),
         )
         cur.execute(
             # vector-only: unrelated words, but its vector equals the query (cosine-nearest)
-            "INSERT INTO chunk (owner_type, owner_id, seq, text, embedding) VALUES ('test', 2, 0, %s, %s::vector) RETURNING id",
-            ("與該關鍵字無關的內容", NEAR),
+            "INSERT INTO chunk (owner_type, owner_id, seq, text, embedding) VALUES ('policy', %s, 0, %s, %s::vector)",
+            (_VEC_ID, "與該關鍵字無關的內容", NEAR),
         )
 
     with _client() as client:
-        hits = search.hybrid_search(conn, "牙科", client=client, limit=10, candidates=50)
+        hits = search.hybrid_search(conn, "牙科", client=client, limit=10, per_type=50)
 
-    ids = {h.owner_id for h in hits if h.owner_type == "test"}
-    # fusion surfaces both the keyword match (owner 1) and the semantically-near chunk (owner 2)
-    assert ids == {1, 2}
+    ids = {h.owner_id for h in hits if h.owner_id in (_KW_ID, _VEC_ID)}
+    # fusion surfaces both the keyword match and the semantically-near chunk
+    assert ids == {_KW_ID, _VEC_ID}
