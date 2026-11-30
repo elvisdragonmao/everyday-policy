@@ -28,6 +28,27 @@ BROWSER_USER_AGENT = (
     "Chrome/131.0.0.0 Safari/537.36"
 )
 
+# A fuller browser header set. Some government sites (e.g. nhi.gov.tw) 403 a request that carries a
+# browser User-Agent but none of the other headers a real Chrome sends, so we present the whole set
+# a top-level navigation would. Accept-Encoding is left to httpx, which advertises only the codecs it
+# can actually decode.
+BROWSER_HEADERS = {
+    "User-Agent": BROWSER_USER_AGENT,
+    "Accept": (
+        "text/html,application/xhtml+xml,application/xml;q=0.9,"
+        "image/avif,image/webp,image/apng,*/*;q=0.8"
+    ),
+    "Accept-Language": "zh-TW,zh;q=0.9,en-US;q=0.8,en;q=0.7",
+    "Sec-Ch-Ua": '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
+    "Sec-Ch-Ua-Mobile": "?0",
+    "Sec-Ch-Ua-Platform": '"macOS"',
+    "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-Mode": "navigate",
+    "Sec-Fetch-Site": "none",
+    "Sec-Fetch-User": "?1",
+    "Upgrade-Insecure-Requests": "1",
+}
+
 
 class HttpClient:
     """A rate-limited, retrying HTTP client with a browser identity."""
@@ -46,7 +67,7 @@ class HttpClient:
         self._max_retries = max(1, max_retries)
         self._backoff = backoff
         self._client = httpx.Client(
-            headers={"User-Agent": user_agent},
+            headers={**BROWSER_HEADERS, "User-Agent": user_agent},
             timeout=timeout,
             follow_redirects=True,
             transport=transport,
