@@ -28,6 +28,7 @@ import psycopg
 
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 SOURCE_NAME = "行政院主計總處"
 REGION = "全國"
@@ -175,3 +176,15 @@ def load(conn: psycopg.Connection, raw_document_id: int, dataset: Dataset) -> di
             )
             inserted += 1
     return {"observations": observations, "statistics": inserted}
+
+
+def run(conn: psycopg.Connection, client: HttpClient, **_opts: object) -> dict[str, int]:
+    totals = {"observations": 0, "statistics": 0}
+    for dataset in DATASETS:
+        counts = load(conn, fetch(client, conn, dataset), dataset)
+        for key in totals:
+            totals[key] += counts[key]
+    return {"datasets": len(DATASETS), **totals}
+
+
+base.register("dgbas-stats", run)

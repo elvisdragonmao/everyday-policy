@@ -11,5 +11,12 @@ explicit chain until they are ported onto the ``base.source`` contract.
 
 from __future__ import annotations
 
-# Registry-based sources (import for their registration side effect):
-from crawler.sources import nhi  # noqa: F401  — registers the "nhi" per-agency source
+# Every source, imported for its registration side effect. One import line per source.
+from crawler.sources import dgbas_stats  # noqa: F401  — "dgbas-stats"
+from crawler.sources import ey_policies  # noqa: F401  — "ey-policies"
+from crawler.sources import gazette  # noqa: F401  — "gazette"
+from crawler.sources import ly_bills  # noqa: F401  — "ly-bills"
+from crawler.sources import moj_law  # noqa: F401  — "moj-law", "moj-order"
+from crawler.sources import nhi  # noqa: F401  — "nhi" per-agency source
+from crawler.sources import perf_reports  # noqa: F401  — "perf-reports"
+from crawler.sources import pilots  # noqa: F401  — "pilots"

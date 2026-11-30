@@ -19,7 +19,6 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from pathlib import Path
 
 
 def dry_run() -> dict[str, object]:
@@ -31,110 +30,23 @@ def dry_run() -> dict[str, object]:
 def run_source(name: str, *, file: str | None = None) -> dict[str, object] | None:
     """Run a named source loader end to end, or return None if the name is unknown."""
 
-    # Imported lazily so --dry-run works without a database driver or connection.
+    # Imported lazily so --dry-run works without a database driver or connection. Importing
+    # ``registered`` registers every source on the ``base`` registry as a side effect.
     from crawler.db import connect
     from crawler.http import HttpClient
-    from crawler.sources import (
-        base,
-        dgbas_stats,
-        ey_policies,
-        gazette,
-        ly_bills,
-        moj_law,
-        perf_reports,
-        pilots,
-    )
-    from crawler.sources import registered  # noqa: F401 — imports register registry-based sources
+    from crawler.sources import base, registered  # noqa: F401
 
-    # Registry-based sources (the new uniform contract) take precedence; each owns its fetch/load
-    # loop and we only supply an open connection + client. Legacy loaders fall through to the chain
-    # below until they are ported onto this contract.
     run = base.get(name)
-    if run is not None:
-        with connect() as conn:
-            with HttpClient() as client:
-                counts = run(conn, client, file=file)
-            conn.commit()
-        return {"source": name, **counts}
-
-    moj_urls = {"moj-law": moj_law.LAW_JSON_URL, "moj-order": moj_law.ORDER_JSON_URL}
-
-    if name in moj_urls:
-        with connect() as conn:
-            with HttpClient() as client:
-                raw_document_id = moj_law.fetch(client, conn, url=moj_urls[name])
-            counts = moj_law.load(conn, raw_document_id)
-            conn.commit()
-        return {"source": name, **counts}
-
-    if name == "gazette":
-        xml_bytes = gazette.read_zip(Path(file).read_bytes())
-        with connect() as conn:
-            counts = gazette.load(conn, xml_bytes)
-            conn.commit()
-        return {"source": name, **counts}
-
-    if name == "ly-bills":
-        with connect() as conn:
-            with HttpClient() as client:
-                raw_document_id = ly_bills.fetch(client, conn)
-            counts = ly_bills.load(conn, raw_document_id)
-            conn.commit()
-        return {"source": name, **counts}
-
-    if name == "perf-reports":
-        totals = {"sources": 0}
-        with connect() as conn:
-            with HttpClient() as client:
-                for report in perf_reports.REPORTS:
-                    raw_document_id = perf_reports.fetch(client, conn, report)
-                    if raw_document_id is None:
-                        continue
-                    counts = perf_reports.load(conn, raw_document_id, report)
-                    totals["sources"] += counts["sources"]
-            conn.commit()
-        return {"source": name, "reports": len(perf_reports.REPORTS), **totals}
-
-    if name == "dgbas-stats":
-        totals = {"observations": 0, "statistics": 0}
-        with connect() as conn:
-            with HttpClient() as client:
-                for dataset in dgbas_stats.DATASETS:
-                    raw_document_id = dgbas_stats.fetch(client, conn, dataset)
-                    counts = dgbas_stats.load(conn, raw_document_id, dataset)
-                    for key in totals:
-                        totals[key] += counts[key]
-            conn.commit()
-        return {"source": name, "datasets": len(dgbas_stats.DATASETS), **totals}
-
-    if name == "ey-policies":
-        totals = {"policies": 0, "sources": 0, "links": 0}
-        with connect() as conn:
-            with HttpClient() as client:
-                items = ey_policies.fetch_listing(client)
-                for item in items:
-                    detail = ey_policies.fetch_detail_text(client, item)
-                    if detail is None:
-                        continue
-                    counts = ey_policies.load(conn, item, detail)
-                    for key in totals:
-                        totals[key] += counts[key]
-            conn.commit()
-        return {"source": name, "items": len(items), **totals}
-
-    if name == "pilots":
-        totals = {"policies": 0, "sources": 0, "links": 0}
-        with connect() as conn:
-            with HttpClient() as client:
-                for pilot in pilots.PILOTS.values():
-                    stored = pilots.fetch(client, conn, pilot)
-                    counts = pilots.load(conn, pilot, stored)
-                    for key in totals:
-                        totals[key] += counts[key]
-            conn.commit()
-        return {"source": name, **totals}
-
-    return None
+    if run is None:
+        return None
+    # Every source owns its own fetch/load loop behind the uniform run(conn, client, **opts); the
+    # dispatcher only supplies an open connection + client and commits once on success. File-based
+    # sources (gazette) read ``file`` from the keyword options.
+    with connect() as conn:
+        with HttpClient() as client:
+            counts = run(conn, client, file=file)
+        conn.commit()
+    return {"source": name, **counts}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -167,8 +79,7 @@ def main(argv: list[str] | None = None) -> int:
         from crawler.sources import base
         from crawler.sources import registered  # noqa: F401 — populate the registry for the listing
 
-        extra = f" (also: {', '.join(base.names())})" if base.names() else ""
-        parser.error(f"unknown source {args.source!r}{extra}")
+        parser.error(f"unknown source {args.source!r}; known: {', '.join(base.names())}")
     print(json.dumps(result, ensure_ascii=False))
     return 0
 

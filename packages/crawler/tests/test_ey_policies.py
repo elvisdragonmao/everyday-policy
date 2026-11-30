@@ -1,9 +1,7 @@
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from crawler.db import connect
 from crawler.html import extract_text
 from crawler.sources import ey_policies
 
@@ -41,19 +39,6 @@ def test_detail_text_is_clean_body():
 
 
 # --- integration: fixture -> database -----------------------------------------
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def test_load_creates_policy_source_and_link(conn):

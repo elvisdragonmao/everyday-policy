@@ -25,6 +25,7 @@ import psycopg
 from crawler.html import extract_text
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
+from crawler.sources import base
 
 
 @dataclass(frozen=True)
@@ -218,3 +219,15 @@ def load(conn: psycopg.Connection, pilot: PilotPolicy, stored: dict[str, int]) -
                 links += 1
 
     return {"policies": policies, "sources": sources, "links": links}
+
+
+def run(conn: psycopg.Connection, client: HttpClient, **_opts: object) -> dict[str, int]:
+    totals = {"policies": 0, "sources": 0, "links": 0}
+    for pilot in PILOTS.values():
+        counts = load(conn, pilot, fetch(client, conn, pilot))
+        for key in totals:
+            totals[key] += counts[key]
+    return totals
+
+
+base.register("pilots", run)

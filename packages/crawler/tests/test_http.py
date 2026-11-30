@@ -21,6 +21,23 @@ def test_sends_browser_user_agent():
     assert "Mozilla/5.0" in (seen["ua"] or "")
 
 
+def test_sends_full_browser_header_set():
+    # some gov sites (nhi.gov.tw) 403 a UA-only request, so we send the headers a real navigation does
+    seen: dict[str, httpx.Headers] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["headers"] = request.headers
+        return httpx.Response(200, text="ok")
+
+    with HttpClient(transport=httpx.MockTransport(handler), min_interval=0) as client:
+        client.get("https://example.gov.tw/page")
+
+    headers = seen["headers"]
+    assert headers.get("accept-language", "").startswith("zh-TW")
+    assert headers.get("sec-fetch-mode") == "navigate"
+    assert headers.get("upgrade-insecure-requests") == "1"
+
+
 def test_rate_limits_per_host():
     def handler(_request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, text="ok")

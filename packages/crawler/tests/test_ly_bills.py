@@ -2,10 +2,8 @@ import copy
 import json
 from pathlib import Path
 
-import psycopg
 import pytest
 
-from crawler.db import connect
 from crawler.raw import save_raw_document
 from crawler.sources import ly_bills
 
@@ -32,19 +30,6 @@ def test_parse_prefers_pdf_url_then_falls_back_to_doc_url():
 
 
 # --- integration: fixture -> database -----------------------------------------
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def _save(conn, data) -> int:

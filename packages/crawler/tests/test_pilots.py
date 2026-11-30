@@ -1,10 +1,8 @@
 from pathlib import Path
 
 import httpx
-import psycopg
 import pytest
 
-from crawler.db import connect
 from crawler.http import HttpClient
 from crawler.sources import pilots
 
@@ -30,19 +28,6 @@ def _handler(request: httpx.Request) -> httpx.Response:
 def client() -> HttpClient:
     # min_interval=0 so the per-host limiter does not sleep between the two hccg sources.
     return HttpClient(min_interval=0.0, transport=httpx.MockTransport(_handler))
-
-
-@pytest.fixture
-def conn():
-    try:
-        connection = connect()
-    except psycopg.OperationalError as error:
-        pytest.skip(f"no database available: {error}")
-    try:
-        yield connection
-    finally:
-        connection.rollback()  # never persist test rows
-        connection.close()
 
 
 def test_fetch_stores_each_source_as_raw_document_text(client, conn):
