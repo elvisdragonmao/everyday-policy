@@ -32,6 +32,24 @@ pnpm crawl:dry-run
 
 首頁的「試跑爬蟲」與 `pnpm crawl:dry-run` 共用同一個入口。試跑固定回傳空跑結果，不發送外部請求或寫入資料庫。`GET /api/health` 會透過 PostgreSQL 執行 `SELECT 1`，連線異常時回傳 HTTP 503。`pnpm test` 以 Vitest 連線資料庫執行整合測試，需先啟動 `db` 並套用 `pnpm db:migrate`。
 
+### 關鍵字檢索（Python 資料管線）
+
+爬蟲與資料管線以 uv 執行，從儲存庫根目錄啟動；連線設定會自動讀取 `.env`（與 `pnpm db:migrate` 相同的 `PGHOST` / `PGPORT` / `POSTGRES_PASSWORD`），毋需另外匯出環境變數。先收錄幾個來源，切成檢索片段，再以中文關鍵字檢索：
+
+```sh
+# 收錄來源（各為一次有禮貌的爬取）
+uv run --project packages/crawler crawler moj-law      # 全國法規：約 1,351 部法規、47k 條文
+uv run --project packages/crawler crawler ey-policies  # 行政院重要政策
+uv run --project packages/crawler crawler pilots       # 二代健保補充費、新竹先導公車
+
+# 切片後以 BM25（Jieba）檢索
+uv run --project packages/pipeline pipeline chunk
+uv run --project packages/pipeline pipeline search 先導公車
+uv run --project packages/pipeline pipeline search 食品安全
+```
+
+`pipeline chunk` 將每筆政策、法條與來源切成 300–500 字的片段寫入 `chunk` 資料表；`pipeline search <關鍵字>` 以 ParadeDB 的 BM25 與 Jieba 中文斷詞檢索這些片段，依分數排序並標示命中的法條、來源或政策。此關鍵字檢索只需 PostgreSQL，不需向量模型或 API 金鑰，可在任何已套用 `pnpm db:migrate` 的機器上直接試用；語意（向量）檢索為後續功能。
+
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 
 ```sh
@@ -66,8 +84,8 @@ packages/
   crawler/               Python 爬蟲套件（uv）：HTTP 客戶端、ROC 日期與來源解析
     src/crawler/         http.py、dates.py、run.py，以及各來源模組
     tests/               以 pytest 驗證，不連線實際網站
-  pipeline/              Python 資料處理套件（uv）：對已收錄的紀錄做關聯、擷取與檢索
-    src/pipeline/        link.py（關鍵字法規關聯）、run.py（pipeline link）
+  pipeline/              Python 資料處理套件（uv）：對已收錄的紀錄做關聯、切片與檢索
+    src/pipeline/        link.py（關鍵字法規關聯）、chunk.py（切片）、search.py（BM25 檢索）、run.py（pipeline link / chunk / search）
     tests/               以 pytest 驗證，不連線實際網站
 db/
   migrations/            依序套用的資料庫結構 SQL
