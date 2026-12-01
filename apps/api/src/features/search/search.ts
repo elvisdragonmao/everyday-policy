@@ -71,8 +71,12 @@ async function perTypeCandidateLists(db: Pool, query: string, vector: string, ty
 }
 
 /** Resolve owner (type, id) pairs to human labels, batched per type. */
-async function labelsFor(db: Pool, owners: Array<{ ownerType: string; ownerId: number }>): Promise<Map<string, string>> {
-	const labels = new Map<string, string>();
+type OwnerInfo = { label: string; link: string | null };
+
+/** Resolve owner (type, id) pairs to a human label and a link to the source document, batched per
+ * type. law → the article on 全國法規 by PCode; source → its stored link; policy → its hub url. */
+async function ownerInfoFor(db: Pool, owners: Array<{ ownerType: string; ownerId: number }>): Promise<Map<string, OwnerInfo>> {
+	const info = new Map<string, OwnerInfo>();
 	const key = (type: string, id: number) => `${type}:${id}`;
 	const idsByType = new Map<string, number[]>();
 	for (const { ownerType, ownerId } of owners) {
@@ -81,30 +85,38 @@ async function labelsFor(db: Pool, owners: Array<{ ownerType: string; ownerId: n
 
 	const lawIds = idsByType.get("law_article");
 	if (lawIds?.length) {
-		const rows = await db.query<{ id: number; name: string; article_no: string }>("SELECT a.id, l.name, a.article_no FROM law_article a JOIN law l ON l.id = a.law_id WHERE a.id = ANY($1)", [lawIds]);
-		for (const row of rows.rows) labels.set(key("law_article", row.id), `${row.name} ${row.article_no}`);
+		const rows = await db.query<{ id: number; name: string; article_no: string; moj_pcode: string | null }>(
+			"SELECT a.id, l.name, a.article_no, l.moj_pcode FROM law_article a JOIN law l ON l.id = a.law_id WHERE a.id = ANY($1)",
+			[lawIds]
+		);
+		for (const row of rows.rows) {
+			const link = row.moj_pcode ? `https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=${row.moj_pcode}` : null;
+			info.set(key("law_article", row.id), { label: `${row.name} ${row.article_no}`, link });
+		}
 	}
 	const sourceIds = idsByType.get("source");
 	if (sourceIds?.length) {
-		const rows = await db.query<{ id: number; summary: string | null; publisher: string | null }>("SELECT id, summary, publisher FROM source WHERE id = ANY($1)", [sourceIds]);
-		for (const row of rows.rows) labels.set(key("source", row.id), (row.summary || row.publisher || `source#${row.id}`).trim());
+		const rows = await db.query<{ id: number; summary: string | null; publisher: string | null; link: string | null }>("SELECT id, summary, publisher, link FROM source WHERE id = ANY($1)", [
+			sourceIds
+		]);
+		for (const row of rows.rows) info.set(key("source", row.id), { label: (row.summary || row.publisher || `source#${row.id}`).trim(), link: row.link });
 	}
 	const policyIds = idsByType.get("policy");
 	if (policyIds?.length) {
-		const rows = await db.query<{ id: number; name: string }>("SELECT id, name FROM policy WHERE id = ANY($1)", [policyIds]);
-		for (const row of rows.rows) labels.set(key("policy", row.id), row.name);
+		const rows = await db.query<{ id: number; name: string; url: string | null }>("SELECT id, name, url FROM policy WHERE id = ANY($1)", [policyIds]);
+		for (const row of rows.rows) info.set(key("policy", row.id), { label: row.name, link: row.url });
 	}
-	return labels;
+	return info;
 }
 
-/** Fetch chunk rows for the fused ids and attach each one's fused score + resolved label, best-first. */
+/** Fetch chunk rows for the fused ids and attach each one's fused score, label and link, best-first. */
 async function chunkHits(db: Pool, fused: Array<[number, number]>): Promise<SearchHit[]> {
 	if (!fused.length) return [];
 	const ids = fused.map(([id]) => id);
 	const scoreById = new Map(fused);
 	const rows = await db.query<ChunkRow>("SELECT id, owner_type, owner_id, seq, text FROM chunk WHERE id = ANY($1)", [ids]);
 	const byId = new Map(rows.rows.map(row => [row.id, row]));
-	const labels = await labelsFor(
+	const info = await ownerInfoFor(
 		db,
 		rows.rows.map(row => ({ ownerType: row.owner_type, ownerId: row.owner_id }))
 	);
@@ -112,13 +124,16 @@ async function chunkHits(db: Pool, fused: Array<[number, number]>): Promise<Sear
 	for (const id of ids) {
 		const row = byId.get(id);
 		if (!row) continue;
+		const owner = info.get(`${row.owner_type}:${row.owner_id}`);
 		hits.push({
 			ownerType: row.owner_type,
 			ownerId: row.owner_id,
 			seq: row.seq,
 			score: scoreById.get(id) ?? 0,
-			label: labels.get(`${row.owner_type}:${row.owner_id}`) ?? `${row.owner_type}#${row.owner_id}`,
-			text: row.text
+			label: owner?.label ?? `${row.owner_type}#${row.owner_id}`,
+			text: row.text,
+			link: owner?.link ?? null,
+			evidence: null
 		});
 	}
 	return hits;
@@ -164,21 +179,31 @@ export async function policySearch(db: Pool, vector: number[], query: string, li
 	const ranked = [...best.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, limit);
 	if (!ranked.length) return [];
 
-	const chunkRows = await db.query<ChunkRow>("SELECT id, seq, text FROM chunk WHERE id = ANY($1)", [ranked.map(([, v]) => v.chunkId)]);
+	const chunkRows = await db.query<ChunkRow>("SELECT id, owner_type, owner_id, seq, text FROM chunk WHERE id = ANY($1)", [ranked.map(([, v]) => v.chunkId)]);
 	const chunkById = new Map(chunkRows.rows.map(row => [row.id, row]));
-	const labels = await labelsFor(
-		db,
-		ranked.map(([policyId]) => ({ ownerType: "policy", ownerId: policyId }))
-	);
+	// Resolve both the policies and the owners of the matched chunks — a matched source chunk becomes
+	// the "evidence" (the document that links back to the policy), which makes the hit explainable.
+	const owners = ranked.map(([policyId]) => ({ ownerType: "policy", ownerId: policyId }));
+	for (const row of chunkRows.rows) if (row.owner_type === "source") owners.push({ ownerType: "source", ownerId: row.owner_id });
+	const info = await ownerInfoFor(db, owners);
+
 	return ranked.map(([policyId, { score, chunkId }]) => {
 		const chunk = chunkById.get(chunkId);
+		const policy = info.get(`policy:${policyId}`);
+		// evidence: the matched chunk's source document (null when the policy matched on its own summary)
+		const evidence =
+			chunk && chunk.owner_type === "source"
+				? { ownerType: "source", label: info.get(`source:${chunk.owner_id}`)?.label ?? `source#${chunk.owner_id}`, link: info.get(`source:${chunk.owner_id}`)?.link ?? null }
+				: null;
 		return {
 			ownerType: "policy",
 			ownerId: policyId,
 			seq: chunk?.seq ?? 0,
 			score,
-			label: labels.get(`policy:${policyId}`) ?? `policy#${policyId}`,
-			text: chunk?.text ?? ""
+			label: policy?.label ?? `policy#${policyId}`,
+			text: chunk?.text ?? "",
+			link: policy?.link ?? null,
+			evidence
 		};
 	});
 }

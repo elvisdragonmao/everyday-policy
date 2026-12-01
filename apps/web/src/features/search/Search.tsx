@@ -70,10 +70,28 @@ export function Search() {
 						<article key={`${hit.ownerType}-${hit.ownerId}-${hit.seq}-${index}`} className="grid gap-1 rounded-lg border border-base-300 p-3">
 							<div className="flex items-baseline gap-2">
 								<span className="badge badge-sm badge-ghost">{OWNER_LABELS[hit.ownerType] ?? hit.ownerType}</span>
-								<span className="font-semibold">{hit.label}</span>
+								{hit.link ? (
+									<a href={hit.link} target="_blank" rel="noreferrer" className="link link-hover font-semibold">
+										{hit.label}
+									</a>
+								) : (
+									<span className="font-semibold">{hit.label}</span>
+								)}
 								<span className="ml-auto font-mono text-xs opacity-60">{hit.score.toFixed(3)}</span>
 							</div>
 							<p className="line-clamp-2 text-sm opacity-80">{hit.text}</p>
+							{hit.evidence && (
+								<p className="text-xs opacity-70">
+									命中來源：
+									{hit.evidence.link ? (
+										<a href={hit.evidence.link} target="_blank" rel="noreferrer" className="link link-hover">
+											{hit.evidence.label}
+										</a>
+									) : (
+										hit.evidence.label
+									)}
+								</p>
+							)}
 						</article>
 					))}
 			</div>

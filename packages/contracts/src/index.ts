@@ -24,7 +24,14 @@ export const searchHitSchema = z.object({
 	seq: z.number().int(),
 	score: z.number(),
 	label: z.string(),
-	text: z.string()
+	text: z.string(),
+	// Link to the result's own source document (the policy hub, the source page, or the law on 全國法規),
+	// so a result is clickable through to the original. Null when no URL is known.
+	link: z.string().nullable(),
+	// For policy mode, the document the match actually came from and that links back to the policy
+	// (a source attached via policy_source) — what makes the result explainable. Null when the policy
+	// matched on its own summary, or in keyword/hybrid mode.
+	evidence: z.object({ ownerType: z.string(), label: z.string(), link: z.string().nullable() }).nullable()
 });
 
 export const searchResponseSchema = z.object({
