@@ -102,6 +102,27 @@ def reciprocal_rank_fusion(
     return sorted(scores.items(), key=lambda item: item[1], reverse=True)
 
 
+def drop_rrf_floor(fused: list[tuple[int, float]], k: int = 60) -> list[tuple[int, float]]:
+    """Drop fused results stuck at the floor score ``1/(k+1)`` — but never return an empty page.
+
+    A chunk scores the floor exactly when it appears in **one** ranked list (no BM25⊕vector
+    agreement). For an off-topic query every candidate is a single-list rank-0 hit, so the whole page
+    sits at ≈0.016 and unrelated chunks (先導公車 for '便當油有毒嗎') read as ranked results. Keeping only
+    above-floor — i.e. **corroborated** — results collapses that noise to what both signals agree on.
+
+    The guard: a natural-language query can legitimately leave its *entire* result set at the floor
+    (BM25 tokenizes the sentence and matches different chunks than the vector, so nothing is
+    corroborated — e.g. '我爸退休還要繳健保' has 0 above-floor hits). Dropping the floor there would return
+    nothing, so when nothing clears the floor we keep everything rather than gut a real query. This
+    only reorders which rows survive; the flat-score and arbitrary-ordering of an all-floor page is the
+    separate "no relevance floor" known problem (PLAN.md), whose real fix is a higher-contrast model.
+    """
+
+    floor = 1.0 / (k + 1)
+    above = [item for item in fused if item[1] > floor + 1e-9]
+    return above if above else fused
+
+
 def embed_query(query: str, *, endpoint: str | None = None, client: httpx.Client | None = None) -> list[float]:
     """Embed a single query string via the embed sidecar."""
 
@@ -212,7 +233,7 @@ def hybrid_search(
     query_vector = embed_query(query, endpoint=endpoint, client=client)
     with conn.cursor() as cursor:
         lists = _per_type_candidate_lists(cursor, query, query_vector, per_type, CANDIDATE_TYPES)
-        fused = reciprocal_rank_fusion(lists, k=k)[:limit]
+        fused = drop_rrf_floor(reciprocal_rank_fusion(lists, k=k), k)[:limit]
         return [_hit(cursor, chunk_id, score) for chunk_id, score in fused]
 
 
@@ -288,7 +309,7 @@ def policy_search(
     query_vector = embed_query(query, endpoint=endpoint, client=client)
     with conn.cursor() as cursor:
         lists = _per_type_candidate_lists(cursor, query, query_vector, per_type, ("policy", "source"))
-        fused = reciprocal_rank_fusion(lists, k=k)
+        fused = drop_rrf_floor(reciprocal_rank_fusion(lists, k=k), k)
         mapping = _chunk_to_policy(cursor, [chunk_id for chunk_id, _score in fused])
         ranked = rollup_to_policies(fused, mapping)[:limit]
 

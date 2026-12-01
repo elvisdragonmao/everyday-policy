@@ -45,6 +45,17 @@ function reciprocalRankFusion(lists: number[][], k = RRF_K): Array<[number, numb
 	return [...scores.entries()].sort((a, b) => b[1] - a[1]);
 }
 
+/** Drop fused results stuck at the floor score 1/(k+1) — a chunk found by only one ranked list, so
+ * BM25 and vector never agreed. Off-topic queries put every candidate at that floor (≈0.016), which
+ * reads as a page of ranked noise; keeping only above-floor (corroborated) results collapses it. But
+ * a natural-language query can legitimately leave its whole set at the floor, so if nothing clears it
+ * we keep everything rather than return an empty page. Mirror of drop_rrf_floor in search.py. */
+function dropRrfFloor(fused: Array<[number, number]>, k = RRF_K): Array<[number, number]> {
+	const floor = 1 / (k + 1);
+	const above = fused.filter(([, score]) => score > floor + 1e-9);
+	return above.length > 0 ? above : fused;
+}
+
 async function bm25Ids(db: Pool, query: string, limit: number, ownerType?: string): Promise<number[]> {
 	const sql = ownerType
 		? "SELECT id FROM chunk WHERE id @@@ paradedb.match('text', $1) AND owner_type = $2 ORDER BY paradedb.score(id) DESC LIMIT $3"
@@ -185,13 +196,13 @@ export async function keywordSearch(db: Pool, query: string, limit: number): Pro
 
 export async function hybridSearch(db: Pool, vector: number[], query: string, limit: number): Promise<SearchHit[]> {
 	const lists = await perTypeCandidateLists(db, query, vectorLiteral(vector), CANDIDATE_TYPES);
-	return chunkHits(db, reciprocalRankFusion(lists).slice(0, limit));
+	return chunkHits(db, dropRrfFloor(reciprocalRankFusion(lists)).slice(0, limit));
 }
 
 /** Roll per-type (policy + source) hits up to the policy they are evidence for, ranked by best chunk. */
 export async function policySearch(db: Pool, vector: number[], query: string, limit: number): Promise<SearchHit[]> {
 	const lists = await perTypeCandidateLists(db, query, vectorLiteral(vector), ["policy", "source"]);
-	const fused = reciprocalRankFusion(lists);
+	const fused = dropRrfFloor(reciprocalRankFusion(lists));
 	const scoreByChunk = new Map(fused);
 	const ids = fused.map(([id]) => id);
 	if (!ids.length) return [];
