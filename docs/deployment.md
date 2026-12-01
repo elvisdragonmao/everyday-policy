@@ -58,5 +58,5 @@ Prints pending counts + oldest-pending age as JSON and **exits 2** if a backlog 
 
 ## Notes
 
-- The `embed` image is large (torch + baked-in model weights ≈ several GB); a CPU-only torch wheel would shrink it substantially (follow-up). The `pipeline` image is modest (crawler/pipeline deps, no torch), and the `app` image is a slim Node runtime.
+- The `embed` image carries CPU-only torch (the deploy box has no GPU) plus the baked-in model weights (~1.2GB) — so it is dominated by the weights, not CUDA libraries. The `pipeline` image is modest (crawler/pipeline deps, no torch), and the `app` image is a slim Node runtime.
 - `pipeline embed` reaches the sidecar at `http://embed:8000` (the `EMBED_ENDPOINT` env on the `pipeline` service) over the internal compose network.
