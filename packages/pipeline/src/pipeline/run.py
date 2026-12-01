@@ -150,11 +150,26 @@ def _run_search(query: str, limit: int, hybrid: bool, policy: bool) -> int:
     if not hits:
         print(f"no matches for {query!r} [{mode}]")
         return 0
-    print(f"top {len(hits)} for {query!r} [{mode}]:\n")
-    for rank, hit in enumerate(hits, 1):
-        snippet = hit.text[:70].replace("\n", " ")
-        print(f"{rank:>2}. [{hit.score:5.2f}] {hit.label}  ({hit.owner_type})")
-        print(f"    {snippet}…")
+
+    # Group by owner type so each type's contribution (its own top-k before fusion) is visible,
+    # rather than a flat list where you cannot tell which type retrieved what.
+    type_order = ["policy", "source", "law_article"]
+    type_labels = {"policy": "政策", "source": "來源", "law_article": "法條"}
+    by_type: dict[str, list] = {}
+    for hit in hits:
+        by_type.setdefault(hit.owner_type, []).append(hit)
+
+    print(f"{len(hits)} results for {query!r} [{mode}]:\n")
+    for owner_type in type_order + [t for t in by_type if t not in type_order]:
+        group = by_type.get(owner_type)
+        if not group:
+            continue
+        print(f"— {type_labels.get(owner_type, owner_type)} ({len(group)}) —")
+        for hit in group:
+            snippet = hit.text[:70].replace("\n", " ")
+            print(f"  [{hit.score:5.2f}] {hit.label}")
+            print(f"         {snippet}…")
+        print()
     return 0
 
 
