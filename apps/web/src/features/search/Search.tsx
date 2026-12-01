@@ -13,6 +13,16 @@ const MODES: Array<{ id: SearchMode; label: string; hint: string }> = [
 
 const OWNER_LABELS: Record<string, string> = { policy: "政策", law_article: "法條", source: "來源" };
 
+function RefLink({ item }: { item: { label: string; link: string | null } }) {
+	return item.link ? (
+		<a href={item.link} target="_blank" rel="noreferrer" className="link link-hover">
+			{item.label}
+		</a>
+	) : (
+		<span>{item.label}</span>
+	);
+}
+
 export function Search() {
 	const [query, setQuery] = useState("");
 	const [mode, setMode] = useState<SearchMode>("keyword");
@@ -91,6 +101,26 @@ export function Search() {
 										hit.evidence.label
 									)}
 								</p>
+							)}
+							{hit.attribution && (hit.attribution.laws.length > 0 || hit.attribution.sources.length > 0) && (
+								<div className="mt-1 grid gap-1 border-t border-base-200 pt-2 text-xs">
+									{hit.attribution.laws.length > 0 && (
+										<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+											<span className="opacity-60">相關法規：</span>
+											{hit.attribution.laws.map((ref, i) => (
+												<RefLink key={`law-${i}`} item={ref} />
+											))}
+										</div>
+									)}
+									{hit.attribution.sources.length > 0 && (
+										<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+											<span className="opacity-60">相關來源：</span>
+											{hit.attribution.sources.map((ref, i) => (
+												<RefLink key={`src-${i}`} item={ref} />
+											))}
+										</div>
+									)}
+								</div>
 							)}
 						</article>
 					))}

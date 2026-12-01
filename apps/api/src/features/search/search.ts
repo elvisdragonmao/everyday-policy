@@ -133,10 +133,37 @@ async function chunkHits(db: Pool, fused: Array<[number, number]>): Promise<Sear
 			label: owner?.label ?? `${row.owner_type}#${row.owner_id}`,
 			text: row.text,
 			link: owner?.link ?? null,
-			evidence: null
+			evidence: null,
+			attribution: null
 		});
 	}
 	return hits;
+}
+
+type LinkRef = { label: string; link: string | null };
+
+/** Every law (policy_law) and source (policy_source) linking back to each policy — the full
+ * attribution from the knowledge graph, keyed by policy id (as a string to dodge bigint coercion). */
+async function attributionFor(db: Pool, policyIds: Array<number | string>): Promise<Map<string, { laws: LinkRef[]; sources: LinkRef[] }>> {
+	const out = new Map<string, { laws: LinkRef[]; sources: LinkRef[] }>();
+	for (const id of policyIds) out.set(String(id), { laws: [], sources: [] });
+	if (!policyIds.length) return out;
+
+	const laws = await db.query<{ policy_id: string; name: string; moj_pcode: string | null }>(
+		"SELECT pl.policy_id, l.name, l.moj_pcode FROM policy_law pl JOIN law l ON l.id = pl.law_id WHERE pl.policy_id = ANY($1) ORDER BY l.name",
+		[policyIds]
+	);
+	for (const row of laws.rows) {
+		out.get(String(row.policy_id))?.laws.push({ label: row.name, link: row.moj_pcode ? `https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=${row.moj_pcode}` : null });
+	}
+	const sources = await db.query<{ policy_id: string; summary: string | null; publisher: string | null; link: string | null }>(
+		"SELECT ps.policy_id, s.summary, s.publisher, s.link FROM policy_source ps JOIN source s ON s.id = ps.source_id WHERE ps.policy_id = ANY($1)",
+		[policyIds]
+	);
+	for (const row of sources.rows) {
+		out.get(String(row.policy_id))?.sources.push({ label: (row.summary || row.publisher || `source#${row.policy_id}`).trim(), link: row.link });
+	}
+	return out;
 }
 
 export async function keywordSearch(db: Pool, query: string, limit: number): Promise<SearchHit[]> {
@@ -186,6 +213,11 @@ export async function policySearch(db: Pool, vector: number[], query: string, li
 	const owners = ranked.map(([policyId]) => ({ ownerType: "policy", ownerId: policyId }));
 	for (const row of chunkRows.rows) if (row.owner_type === "source") owners.push({ ownerType: "source", ownerId: row.owner_id });
 	const info = await ownerInfoFor(db, owners);
+	// the full set of laws + sources linking back to each shown policy (the attribution)
+	const attribution = await attributionFor(
+		db,
+		ranked.map(([policyId]) => policyId)
+	);
 
 	return ranked.map(([policyId, { score, chunkId }]) => {
 		const chunk = chunkById.get(chunkId);
@@ -203,7 +235,8 @@ export async function policySearch(db: Pool, vector: number[], query: string, li
 			label: policy?.label ?? `policy#${policyId}`,
 			text: chunk?.text ?? "",
 			link: policy?.link ?? null,
-			evidence
+			evidence,
+			attribution: attribution.get(String(policyId)) ?? { laws: [], sources: [] }
 		};
 	});
 }
