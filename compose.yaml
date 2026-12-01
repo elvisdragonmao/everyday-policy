@@ -14,6 +14,8 @@ services:
         condition: service_healthy
       embed:
         condition: service_started
+      migrate:
+        condition: service_completed_successfully
     expose:
       - "3000"
     healthcheck:
@@ -22,6 +24,44 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    restart: unless-stopped
+
+  # One-shot: apply pending migrations, then exit. The app waits for this to complete successfully
+  # (depends_on above), so the schema is ready before anything serves or crawls. Built from the app
+  # image's build stage, which has pnpm + db/ + node-pg-migrate.
+  migrate:
+    build:
+      context: .
+      target: build
+    environment:
+      PGHOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["pnpm", "db:migrate", "up"]
+    restart: "no"
+
+  # Idle crawler + pipeline container. Dokploy Scheduled Tasks run commands inside it — the initial
+  # crawl + index, the weekly refresh, and the hourly Gemma drain (see docs/deployment.md). It does
+  # no work on its own; `sleep infinity` just keeps it available for those tasks.
+  pipeline:
+    build:
+      context: .
+      dockerfile: packages/pipeline/Dockerfile
+    init: true
+    environment:
+      PGHOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+      EMBED_ENDPOINT: http://embed:8000
+      # Only the summarize/stats stages need this; crawl/link/chunk/embed and search do not.
+      GOOGLE_AI_STUDIO_KEY: ${GOOGLE_AI_STUDIO_KEY:-}
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    command: ["sleep", "infinity"]
     restart: unless-stopped
 
   embed:
