@@ -19,7 +19,8 @@ export const searchRequestSchema = z.object({
 
 export const searchHitSchema = z.object({
 	ownerType: z.string(),
-	ownerId: z.number().int(),
+	// chunk.owner_id is bigint, which pg serialises as a string; coerce so the client accepts it.
+	ownerId: z.coerce.number().int(),
 	seq: z.number().int(),
 	score: z.number(),
 	label: z.string(),
