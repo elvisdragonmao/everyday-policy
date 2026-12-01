@@ -55,33 +55,38 @@ def _label(cursor: psycopg.Cursor, owner_type: str, owner_id: int) -> str:
 
 
 def keyword_search(conn: psycopg.Connection, query: str, limit: int = 10) -> list[Hit]:
-    """Return the top chunks matching ``query`` by BM25 score, each with a resolved owner label."""
+    """BM25 matches retrieved as a top-``limit`` **per owner type**, so no type is crowded out.
 
+    A single global top-k is dominated by law articles (~99% of chunks), so a policy or source that
+    matches the query but ranks below many laws never appears. Retrieving per type gives each its own
+    top-k; results are returned sorted by BM25 score across types (the caller groups them by type).
+    """
+
+    hits: list[Hit] = []
     with conn.cursor() as cursor:
-        cursor.execute(
-            """
-            SELECT owner_type, owner_id, seq, text, paradedb.score(id) AS score
-            FROM chunk
-            WHERE id @@@ paradedb.match('text', %s)
-            ORDER BY score DESC
-            LIMIT %s
-            """,
-            (query, limit),
-        )
-        results = cursor.fetchall()
-
-        hits: list[Hit] = []
-        for owner_type, owner_id, seq, text, score in results:
-            hits.append(
-                Hit(
-                    owner_type=owner_type,
-                    owner_id=owner_id,
-                    seq=seq,
-                    score=float(score),
-                    label=_label(cursor, owner_type, owner_id),
-                    text=text,
-                )
+        for owner_type in CANDIDATE_TYPES:
+            cursor.execute(
+                """
+                SELECT owner_type, owner_id, seq, text, paradedb.score(id) AS score
+                FROM chunk
+                WHERE id @@@ paradedb.match('text', %s) AND owner_type = %s
+                ORDER BY score DESC
+                LIMIT %s
+                """,
+                (query, owner_type, limit),
             )
+            for row_type, owner_id, seq, text, score in cursor.fetchall():
+                hits.append(
+                    Hit(
+                        owner_type=row_type,
+                        owner_id=owner_id,
+                        seq=seq,
+                        score=float(score),
+                        label=_label(cursor, row_type, owner_id),
+                        text=text,
+                    )
+                )
+    hits.sort(key=lambda hit: hit.score, reverse=True)
     return hits
 
 

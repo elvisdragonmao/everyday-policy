@@ -166,12 +166,21 @@ async function attributionFor(db: Pool, policyIds: Array<number | string>): Prom
 	return out;
 }
 
-export async function keywordSearch(db: Pool, query: string, limit: number): Promise<SearchHit[]> {
-	const ids = await bm25Ids(db, query, limit);
-	return chunkHits(
-		db,
-		ids.map((id, rank) => [id, 1 / (RRF_K + rank + 1)])
+/** BM25 rows (id + score) for one owner type. */
+async function keywordRowsByType(db: Pool, query: string, limit: number, ownerType: string): Promise<Array<[number, number]>> {
+	const rows = await db.query<{ id: number; score: number }>(
+		"SELECT id, paradedb.score(id) AS score FROM chunk WHERE id @@@ paradedb.match('text', $1) AND owner_type = $2 ORDER BY score DESC LIMIT $3",
+		[query, ownerType, limit]
 	);
+	return rows.rows.map(row => [row.id, row.score]);
+}
+
+export async function keywordSearch(db: Pool, query: string, limit: number): Promise<SearchHit[]> {
+	// Retrieve BM25 top-`limit` PER owner type, so a policy/source match is not crowded out of a
+	// single global top-k by law articles (~99% of chunks). Combined and sorted by BM25 score.
+	const perType = await Promise.all(CANDIDATE_TYPES.map(type => keywordRowsByType(db, query, limit, type)));
+	const fused = perType.flat().sort((a, b) => b[1] - a[1]);
+	return chunkHits(db, fused);
 }
 
 export async function hybridSearch(db: Pool, vector: number[], query: string, limit: number): Promise<SearchHit[]> {
