@@ -1,0 +1,184 @@
+import type { SearchHit } from "@everyday-policy/contracts";
+import type { Pool } from "pg";
+
+// Mirror of the Python pipeline's search.py so query-time search runs in the API (plan §7). The SQL
+// — ParadeDB BM25 with paradedb.match, pgvector cosine, per-type retrieval, reciprocal rank fusion,
+// and the policy rollup — is kept deliberately close to the Python so the two stay in step.
+
+const CANDIDATE_TYPES = ["policy", "source", "law_article"] as const;
+const RRF_K = 60;
+const PER_TYPE = 20;
+
+type ChunkRow = { id: number; owner_type: string; owner_id: number; seq: number; text: string };
+
+/** Embed the query via the sidecar; throws if it is unreachable so the caller can degrade to keyword. */
+export async function embedQuery(endpoint: string, query: string, signal?: AbortSignal): Promise<number[]> {
+	const response = await fetch(`${endpoint.replace(/\/$/, "")}/embed`, {
+		method: "POST",
+		headers: { "content-type": "application/json" },
+		body: JSON.stringify({ texts: [query] }),
+		signal
+	});
+	if (!response.ok) {
+		throw new Error(`embed sidecar returned ${response.status}`);
+	}
+	const body = (await response.json()) as { vectors: number[][] };
+	const vector = body.vectors[0];
+	if (!vector) {
+		throw new Error("embed sidecar returned no vector");
+	}
+	return vector;
+}
+
+function vectorLiteral(vector: number[]): string {
+	return `[${vector.map(value => value.toFixed(8)).join(",")}]`;
+}
+
+/** Merge ranked id lists: each contributes 1/(k + rank) to an id's score. Returns ids best-first. */
+function reciprocalRankFusion(lists: number[][], k = RRF_K): Array<[number, number]> {
+	const scores = new Map<number, number>();
+	for (const ranked of lists) {
+		ranked.forEach((id, rank) => {
+			scores.set(id, (scores.get(id) ?? 0) + 1 / (k + rank + 1));
+		});
+	}
+	return [...scores.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+async function bm25Ids(db: Pool, query: string, limit: number, ownerType?: string): Promise<number[]> {
+	const sql = ownerType
+		? "SELECT id FROM chunk WHERE id @@@ paradedb.match('text', $1) AND owner_type = $2 ORDER BY paradedb.score(id) DESC LIMIT $3"
+		: "SELECT id FROM chunk WHERE id @@@ paradedb.match('text', $1) ORDER BY paradedb.score(id) DESC LIMIT $2";
+	const params = ownerType ? [query, ownerType, limit] : [query, limit];
+	const result = await db.query<{ id: number }>(sql, params);
+	return result.rows.map(row => row.id);
+}
+
+async function vectorIds(db: Pool, vector: string, limit: number, ownerType?: string): Promise<number[]> {
+	const sql = ownerType
+		? "SELECT id FROM chunk WHERE embedding IS NOT NULL AND owner_type = $1 ORDER BY embedding <=> $2::vector LIMIT $3"
+		: "SELECT id FROM chunk WHERE embedding IS NOT NULL ORDER BY embedding <=> $1::vector LIMIT $2";
+	const params = ownerType ? [ownerType, vector, limit] : [vector, limit];
+	const result = await db.query<{ id: number }>(sql, params);
+	return result.rows.map(row => row.id);
+}
+
+/** A BM25 and a vector ranked list per owner type, so one type cannot crowd the others out of a
+ * single global top-k (law articles are ~99% of chunks). */
+async function perTypeCandidateLists(db: Pool, query: string, vector: string, types: readonly string[]): Promise<number[][]> {
+	const lists = await Promise.all(types.flatMap(ownerType => [bm25Ids(db, query, PER_TYPE, ownerType), vectorIds(db, vector, PER_TYPE, ownerType)]));
+	return lists;
+}
+
+/** Resolve owner (type, id) pairs to human labels, batched per type. */
+async function labelsFor(db: Pool, owners: Array<{ ownerType: string; ownerId: number }>): Promise<Map<string, string>> {
+	const labels = new Map<string, string>();
+	const key = (type: string, id: number) => `${type}:${id}`;
+	const idsByType = new Map<string, number[]>();
+	for (const { ownerType, ownerId } of owners) {
+		idsByType.set(ownerType, [...(idsByType.get(ownerType) ?? []), ownerId]);
+	}
+
+	const lawIds = idsByType.get("law_article");
+	if (lawIds?.length) {
+		const rows = await db.query<{ id: number; name: string; article_no: string }>("SELECT a.id, l.name, a.article_no FROM law_article a JOIN law l ON l.id = a.law_id WHERE a.id = ANY($1)", [lawIds]);
+		for (const row of rows.rows) labels.set(key("law_article", row.id), `${row.name} ${row.article_no}`);
+	}
+	const sourceIds = idsByType.get("source");
+	if (sourceIds?.length) {
+		const rows = await db.query<{ id: number; summary: string | null; publisher: string | null }>("SELECT id, summary, publisher FROM source WHERE id = ANY($1)", [sourceIds]);
+		for (const row of rows.rows) labels.set(key("source", row.id), (row.summary || row.publisher || `source#${row.id}`).trim());
+	}
+	const policyIds = idsByType.get("policy");
+	if (policyIds?.length) {
+		const rows = await db.query<{ id: number; name: string }>("SELECT id, name FROM policy WHERE id = ANY($1)", [policyIds]);
+		for (const row of rows.rows) labels.set(key("policy", row.id), row.name);
+	}
+	return labels;
+}
+
+/** Fetch chunk rows for the fused ids and attach each one's fused score + resolved label, best-first. */
+async function chunkHits(db: Pool, fused: Array<[number, number]>): Promise<SearchHit[]> {
+	if (!fused.length) return [];
+	const ids = fused.map(([id]) => id);
+	const scoreById = new Map(fused);
+	const rows = await db.query<ChunkRow>("SELECT id, owner_type, owner_id, seq, text FROM chunk WHERE id = ANY($1)", [ids]);
+	const byId = new Map(rows.rows.map(row => [row.id, row]));
+	const labels = await labelsFor(
+		db,
+		rows.rows.map(row => ({ ownerType: row.owner_type, ownerId: row.owner_id }))
+	);
+	const hits: SearchHit[] = [];
+	for (const id of ids) {
+		const row = byId.get(id);
+		if (!row) continue;
+		hits.push({
+			ownerType: row.owner_type,
+			ownerId: row.owner_id,
+			seq: row.seq,
+			score: scoreById.get(id) ?? 0,
+			label: labels.get(`${row.owner_type}:${row.owner_id}`) ?? `${row.owner_type}#${row.owner_id}`,
+			text: row.text
+		});
+	}
+	return hits;
+}
+
+export async function keywordSearch(db: Pool, query: string, limit: number): Promise<SearchHit[]> {
+	const ids = await bm25Ids(db, query, limit);
+	return chunkHits(
+		db,
+		ids.map((id, rank) => [id, 1 / (RRF_K + rank + 1)])
+	);
+}
+
+export async function hybridSearch(db: Pool, vector: number[], query: string, limit: number): Promise<SearchHit[]> {
+	const lists = await perTypeCandidateLists(db, query, vectorLiteral(vector), CANDIDATE_TYPES);
+	return chunkHits(db, reciprocalRankFusion(lists).slice(0, limit));
+}
+
+/** Roll per-type (policy + source) hits up to the policy they are evidence for, ranked by best chunk. */
+export async function policySearch(db: Pool, vector: number[], query: string, limit: number): Promise<SearchHit[]> {
+	const lists = await perTypeCandidateLists(db, query, vectorLiteral(vector), ["policy", "source"]);
+	const fused = reciprocalRankFusion(lists);
+	const scoreByChunk = new Map(fused);
+	const ids = fused.map(([id]) => id);
+	if (!ids.length) return [];
+
+	const mapping = await db.query<{ chunk_id: number; policy_id: number }>(
+		`SELECT c.id AS chunk_id, c.owner_id AS policy_id FROM chunk c WHERE c.id = ANY($1) AND c.owner_type = 'policy'
+		 UNION ALL
+		 SELECT c.id AS chunk_id, ps.policy_id FROM chunk c JOIN policy_source ps ON ps.source_id = c.owner_id
+		 WHERE c.id = ANY($1) AND c.owner_type = 'source'`,
+		[ids]
+	);
+
+	// best (max) chunk score per policy, keeping the chunk that earned it
+	const best = new Map<number, { score: number; chunkId: number }>();
+	for (const { chunk_id, policy_id } of mapping.rows) {
+		const score = scoreByChunk.get(chunk_id);
+		if (score === undefined) continue;
+		const current = best.get(policy_id);
+		if (!current || score > current.score) best.set(policy_id, { score, chunkId: chunk_id });
+	}
+	const ranked = [...best.entries()].sort((a, b) => b[1].score - a[1].score).slice(0, limit);
+	if (!ranked.length) return [];
+
+	const chunkRows = await db.query<ChunkRow>("SELECT id, seq, text FROM chunk WHERE id = ANY($1)", [ranked.map(([, v]) => v.chunkId)]);
+	const chunkById = new Map(chunkRows.rows.map(row => [row.id, row]));
+	const labels = await labelsFor(
+		db,
+		ranked.map(([policyId]) => ({ ownerType: "policy", ownerId: policyId }))
+	);
+	return ranked.map(([policyId, { score, chunkId }]) => {
+		const chunk = chunkById.get(chunkId);
+		return {
+			ownerType: "policy",
+			ownerId: policyId,
+			seq: chunk?.seq ?? 0,
+			score,
+			label: labels.get(`policy:${policyId}`) ?? `policy#${policyId}`,
+			text: chunk?.text ?? ""
+		};
+	});
+}
