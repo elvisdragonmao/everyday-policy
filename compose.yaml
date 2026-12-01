@@ -5,9 +5,15 @@ services:
     environment:
       PGHOST: db
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+      # The embed sidecar on the internal network. Keyword search needs no model, so the app does not
+      # wait for the sidecar to finish loading (service_started, not healthy); hybrid/policy search
+      # degrades to keyword until it is ready.
+      EMBED_ENDPOINT: http://embed:8000
     depends_on:
       db:
         condition: service_healthy
+      embed:
+        condition: service_started
     expose:
       - "3000"
     healthcheck:
@@ -16,6 +22,21 @@ services:
       timeout: 5s
       retries: 3
       start_period: 10s
+    restart: unless-stopped
+
+  embed:
+    build: packages/embed-service
+    init: true
+    # Internal only — reachable by the app as http://embed:8000, never published to the host.
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The model loads at startup; give it room before the first health probe counts against it.
+      start_period: 180s
     restart: unless-stopped
 
   db:
