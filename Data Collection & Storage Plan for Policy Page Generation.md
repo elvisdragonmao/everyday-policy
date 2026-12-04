@@ -75,11 +75,11 @@ The five 爬取資訊 categories:
 | **爬法案**         | D2  | 新竹市公報                        | `source`, `policy_event` | Deferred (laws)           |
 | **爬公共政策**     | A2  | 行政院重要政策 (dataset 34)       | `policy`                 | Yes                       |
 | **爬公共政策**     | A3  | 行政院院會決議／議案 (dataset 40) | `source`, `policy_event` | Yes                       |
-| **爬公共政策**     | B2  | 行政院重要政策 (HTML)             | `policy`                 | Yes                       |
+| **爬公共政策**     | B2  | 行政院重要政策 (HTML)             | `policy`                 | Duplicate of A2 — skipped |
 | **爬公共政策**     | B4  | 國家施政計劃 (NDC) ⚠ Cloudflare   | `policy`                 | Yes (blocked — see below) |
 | **爬公共政策**     | D3  | 新竹市施政計畫                    | `policy`, `source`       | Yes                       |
 | **爬施政報告**     | A4  | 行政院施政方針與報告 (dataset 98) | `source`, `policy_event` | Yes                       |
-| **爬施政報告**     | B3  | 行政院施政方針與報告 (HTML)       | `source`, `policy_event` | Yes                       |
+| **爬施政報告**     | B3  | 行政院施政方針與報告 (HTML)       | `source`, `policy_event` | Duplicate of A4 — skipped |
 | **爬施政報告**     | C1  | 財政部績效報告                    | `source`, `statistic`    | Yes                       |
 | **爬施政報告**     | C2  | 主計總處績效報告                  | `source`, `statistic`    | Yes                       |
 | **爬施政報告**     | C3  | 人事行政總處績效報告              | `source`, `statistic`    | Yes                       |
@@ -89,7 +89,7 @@ The five 爬取資訊 categories:
 
 **Category judgement calls.** A3 (院會決議／議案) is cabinet policy decision-making, so it sits under 爬公共政策 even though it fills `source`/`policy_event` rather than `policy`. B4 (國家施政計畫) and D3 (新竹市施政計畫) are governance _plans_ that create `policy` rows per the "Where policy rows come from" rule, so they are 爬公共政策, not 爬施政報告 (which is governance _reports_).
 
-**Stack scope.** No 爬社群 Threads source has been probed yet. Per the stack plan, **爬法案 and 爬社群 Threads are out of scope for the current infra → crawler → linking stack**, so A1, B1, D1, D2 and any Threads source are deferred. The crawler PR implements **爬公共政策, 爬施政報告 and 爬資料 only** (A2, A3, A4, B2, B3, B4, C1, C2, C3, D3, D4, D5). The `law` / `law_article` tables are still created by the infra migration; they just stay empty this stack.
+**Stack scope.** No 爬社群 Threads source has been probed yet. Per the stack plan, **爬法案 and 爬社群 Threads are out of scope for the current infra → crawler → linking stack**, so A1, B1, D1, D2 and any Threads source are deferred. The crawler PR implements **爬公共政策, 爬施政報告 and 爬資料** (A2, A3, A4, B4, C1, C2, C3, D3, D4, D5). **B2 and B3 are the HTML views of the A2 / A4 open-data APIs — the same content — so they are skipped in favour of the APIs** (crawl-data-plan: prefer the API). The `law` / `law_article` tables are still created by the infra migration; they just stay empty this stack.
 
 行政院公報 daily XML: each `<Record>` is one notice and maps onto our tables like this. Dates come as 中華民國115年11月27日 and need converting (115 + 1911 = 2026).
 

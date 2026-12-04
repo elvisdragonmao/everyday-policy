@@ -106,7 +106,9 @@ HTML listings; content is either inline detail pages or PDF downloads. All EY pa
 - **Keywords/markdown:** convert the list page's content div to a per-bill structure; PDF handled separately.
 - **Gotchas:** `/File/` link has no extension; the hub itself is not the data — resolve through it to the list.
 
-## B2. 行政院重要政策 (含分類) — HTML
+## B2. 行政院重要政策 (含分類) — HTML — ⚠ DUPLICATE (not implemented; use A2)
+
+> Skipped: same content as the A2 dataset-34 API. We crawl A2 (`ey-policies`) instead; this HTML view is A2's `WEBSITE_URL`.
 
 - **URL:** `https://www.ey.gov.tw/Page/2124AB8A95F79A75` (listing actually lives at `/Page/5A8A0CB5B41DA11E`). _(Same content as the A2 dataset-34 API — prefer the API; use HTML only for fields the API lacks.)_
 - **Data type:** paginated HTML listing → each item links to an **inline HTML detail page** (not PDF). 344 items, 23 pages at 15/page.
@@ -116,7 +118,9 @@ HTML listings; content is either inline detail pages or PDF downloads. All EY pa
 - **Relations:** for structured edges prefer the **A2 JSON `相關連結`** — the HTML body's related links are wrapped in `PageRedirect.aspx?l=<guid>` indirection and in-body prose citations are plain text. See _Structured relation signals_.
 - **Gotchas:** prefer plain `?page/PS` over `__doPostBack` viewstate POSTs.
 
-## B3. 行政院施政方針與報告 — HTML
+## B3. 行政院施政方針與報告 — HTML — ⚠ DUPLICATE (not implemented; use A4)
+
+> Skipped: same dataset as the A4 API (dataset 98). We crawl A4 (`ey-reports`) instead; this HTML view is A4's `WEBSITE_URL`.
 
 - **URL:** `https://www.ey.gov.tw/Page/5C208DA85C814C47` _(same dataset as the A4 API; the API gives clean title+date+link, this page is the human view)._
 - **Data type:** paginated HTML listing where **every item is a PDF download**. 122 items, 9 pages at 15/page.
@@ -231,8 +235,8 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 | A3  | 行政院院會決議 (40)         | JSON array                                                 | inline + `/File` PDFs   | `requests`+`pdfplumber`        | `source`, `policy_event` |
 | A4  | 行政院施政方針與報告 (98)   | JSON (metadata)                                            | `/File` PDFs only       | `requests`+`pdfplumber`        | `source`, `policy_event` |
 | B1  | 行政院進行中法案            | HTML hub→bill list (`/Page/B7DE…`)                         | list HTML + roll-up PDF | `bs4`+`pdfplumber`             | `law`, `source`          |
-| B2  | 行政院重要政策 (HTML)       | HTML list→detail                                           | inline HTML detail      | `bs4`+`markdownify`            | `policy`                 |
-| B3  | 行政院施政方針與報告 (HTML) | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `policy_event` |
+| B2  | 行政院重要政策 (HTML)       | ⚠ DUPLICATE of A2 — not implemented (use the API)          | —                       | —                              | — (see A2)               |
+| B3  | 行政院施政方針與報告 (HTML) | ⚠ DUPLICATE of A4 — not implemented (use the API)          | —                       | —                              | — (see A4)               |
 | B4  | 國家施政計劃 (NDC)          | ⚠ Cloudflare                                               | unknown (needs browser) | Playwright / check data.gov.tw | `policy`                 |
 | C1  | 財政部績效報告              | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
 | C2  | 主計總處績效報告            | HTML list (mixed)→PDF                                      | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
