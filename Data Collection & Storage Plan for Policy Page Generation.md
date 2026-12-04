@@ -67,24 +67,25 @@ The five 爬取資訊 categories:
 - **爬資料** — open-data / statistics endpoints → `statistic`
 - **爬社群 Threads** — public reactions and comments → `source` (is\_official = false)
 
-| #   | Source                            | 爬取資訊 category | Fills                    | In this stack?            |
-| --- | --------------------------------- | ----------------- | ------------------------ | ------------------------- |
-| A1  | 全國法規資料庫                    | 爬法案            | `law`, `law_article`     | Deferred (laws)           |
-| A2  | 行政院重要政策 (dataset 34)       | 爬公共政策        | `policy`                 | Yes                       |
-| A3  | 行政院院會決議／議案 (dataset 40) | 爬公共政策        | `source`, `policy_event` | Yes                       |
-| A4  | 行政院施政方針與報告 (dataset 98) | 爬施政報告        | `source`, `policy_event` | Yes                       |
-| B1  | 行政院進行中法案                  | 爬法案            | `law`, `source`          | Deferred (laws)           |
-| B2  | 行政院重要政策 (HTML)             | 爬公共政策        | `policy`                 | Yes                       |
-| B3  | 行政院施政方針與報告 (HTML)       | 爬施政報告        | `source`, `policy_event` | Yes                       |
-| B4  | 國家施政計劃 (NDC) ⚠ Cloudflare   | 爬公共政策        | `policy`                 | Yes (blocked — see below) |
-| C1  | 財政部績效報告                    | 爬施政報告        | `source`, `statistic`    | Yes                       |
-| C2  | 主計總處績效報告                  | 爬施政報告        | `source`, `statistic`    | Yes                       |
-| C3  | 人事行政總處績效報告              | 爬施政報告        | `source`, `statistic`    | Yes                       |
-| D1  | 新竹市主管法規                    | 爬法案            | `law`, `law_article`     | Deferred (laws)           |
-| D2  | 新竹市公報                        | 爬法案            | `source`, `policy_event` | Deferred (laws)           |
-| D3  | 新竹市施政計畫                    | 爬公共政策        | `policy`, `source`       | Yes                       |
-| D4  | 新竹市公開資料 API                | 爬資料            | `statistic`              | Yes                       |
-| D5  | 新竹市施政績效報告                | 爬施政報告        | `source`, `statistic`    | Yes                       |
+| 爬取資訊 category  | #   | Source                            | Fills                    | In this stack?            |
+| ------------------ | --- | --------------------------------- | ------------------------ | ------------------------- |
+| **爬法案**         | A1  | 全國法規資料庫                    | `law`, `law_article`     | Deferred (laws)           |
+| **爬法案**         | B1  | 行政院進行中法案                  | `law`, `source`          | Deferred (laws)           |
+| **爬法案**         | D1  | 新竹市主管法規                    | `law`, `law_article`     | Deferred (laws)           |
+| **爬法案**         | D2  | 新竹市公報                        | `source`, `policy_event` | Deferred (laws)           |
+| **爬公共政策**     | A2  | 行政院重要政策 (dataset 34)       | `policy`                 | Yes                       |
+| **爬公共政策**     | A3  | 行政院院會決議／議案 (dataset 40) | `source`, `policy_event` | Yes                       |
+| **爬公共政策**     | B2  | 行政院重要政策 (HTML)             | `policy`                 | Yes                       |
+| **爬公共政策**     | B4  | 國家施政計劃 (NDC) ⚠ Cloudflare   | `policy`                 | Yes (blocked — see below) |
+| **爬公共政策**     | D3  | 新竹市施政計畫                    | `policy`, `source`       | Yes                       |
+| **爬施政報告**     | A4  | 行政院施政方針與報告 (dataset 98) | `source`, `policy_event` | Yes                       |
+| **爬施政報告**     | B3  | 行政院施政方針與報告 (HTML)       | `source`, `policy_event` | Yes                       |
+| **爬施政報告**     | C1  | 財政部績效報告                    | `source`, `statistic`    | Yes                       |
+| **爬施政報告**     | C2  | 主計總處績效報告                  | `source`, `statistic`    | Yes                       |
+| **爬施政報告**     | C3  | 人事行政總處績效報告              | `source`, `statistic`    | Yes                       |
+| **爬施政報告**     | D5  | 新竹市施政績效報告                | `source`, `statistic`    | Yes                       |
+| **爬資料**         | D4  | 新竹市公開資料 API                | `statistic`              | Yes                       |
+| **爬社群 Threads** | —   | _(none probed yet)_               | `source`                 | Deferred (Threads)        |
 
 **Category judgement calls.** A3 (院會決議／議案) is cabinet policy decision-making, so it sits under 爬公共政策 even though it fills `source`/`policy_event` rather than `policy`. B4 (國家施政計畫) and D3 (新竹市施政計畫) are governance _plans_ that create `policy` rows per the "Where policy rows come from" rule, so they are 爬公共政策, not 爬施政報告 (which is governance _reports_).
 
