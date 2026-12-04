@@ -55,6 +55,41 @@ Start with the sources that already work as bulk files or APIs, then add HTML an
 
 The crawler note says “Requests 打 API” for every source, but only the law ZIPs, the 立法院 dataset, the 主計總處 API, data.gov.tw and the 新竹市 open data are APIs or files. The rest need BeautifulSoup for HTML and a PDF text extractor.
 
+### Confirmed sources by crawl category
+
+[`crawl-data-plan.md`](crawl-data-plan.md) live-probed every source on 2026-12-04 and records each one's real data type, structure, extraction tool and Markdown/keyword handling. The table below is that source list, each tagged with the **爬取資訊** category it belongs to in the workflow ([`docs/workflow.md`](docs/workflow.md)). See `crawl-data-plan.md` (ids A1–D5 match this table) for the per-source extraction detail.
+
+The five 爬取資訊 categories:
+
+- **爬法案** — laws, orders and bills → `law`, `law_article`, law progress
+- **爬公共政策** — policy listings and cabinet policy decisions → `policy` (and `source` / `policy_event`)
+- **爬施政報告** — governance plans, guidelines and performance reports → `source`, `statistic`, `policy_event`
+- **爬資料** — open-data / statistics endpoints → `statistic`
+- **爬社群 Threads** — public reactions and comments → `source` (is\_official = false)
+
+| #   | Source                            | 爬取資訊 category | Fills                    | In this stack?            |
+| --- | --------------------------------- | ----------------- | ------------------------ | ------------------------- |
+| A1  | 全國法規資料庫                    | 爬法案            | `law`, `law_article`     | Deferred (laws)           |
+| A2  | 行政院重要政策 (dataset 34)       | 爬公共政策        | `policy`                 | Yes                       |
+| A3  | 行政院院會決議／議案 (dataset 40) | 爬公共政策        | `source`, `policy_event` | Yes                       |
+| A4  | 行政院施政方針與報告 (dataset 98) | 爬施政報告        | `source`, `policy_event` | Yes                       |
+| B1  | 行政院進行中法案                  | 爬法案            | `law`, `source`          | Deferred (laws)           |
+| B2  | 行政院重要政策 (HTML)             | 爬公共政策        | `policy`                 | Yes                       |
+| B3  | 行政院施政方針與報告 (HTML)       | 爬施政報告        | `source`, `policy_event` | Yes                       |
+| B4  | 國家施政計劃 (NDC) ⚠ Cloudflare   | 爬公共政策        | `policy`                 | Yes (blocked — see below) |
+| C1  | 財政部績效報告                    | 爬施政報告        | `source`, `statistic`    | Yes                       |
+| C2  | 主計總處績效報告                  | 爬施政報告        | `source`, `statistic`    | Yes                       |
+| C3  | 人事行政總處績效報告              | 爬施政報告        | `source`, `statistic`    | Yes                       |
+| D1  | 新竹市主管法規                    | 爬法案            | `law`, `law_article`     | Deferred (laws)           |
+| D2  | 新竹市公報                        | 爬法案            | `source`, `policy_event` | Deferred (laws)           |
+| D3  | 新竹市施政計畫                    | 爬公共政策        | `policy`, `source`       | Yes                       |
+| D4  | 新竹市公開資料 API                | 爬資料            | `statistic`              | Yes                       |
+| D5  | 新竹市施政績效報告                | 爬施政報告        | `source`, `statistic`    | Yes                       |
+
+**Category judgement calls.** A3 (院會決議／議案) is cabinet policy decision-making, so it sits under 爬公共政策 even though it fills `source`/`policy_event` rather than `policy`. B4 (國家施政計畫) and D3 (新竹市施政計畫) are governance _plans_ that create `policy` rows per the "Where policy rows come from" rule, so they are 爬公共政策, not 爬施政報告 (which is governance _reports_).
+
+**Stack scope.** No 爬社群 Threads source has been probed yet. Per the stack plan, **爬法案 and 爬社群 Threads are out of scope for the current infra → crawler → linking stack**, so A1, B1, D1, D2 and any Threads source are deferred. The crawler PR implements **爬公共政策, 爬施政報告 and 爬資料 only** (A2, A3, A4, B2, B3, B4, C1, C2, C3, D3, D4, D5). The `law` / `law_article` tables are still created by the infra migration; they just stay empty this stack.
+
 行政院公報 daily XML: each `<Record>` is one notice and maps onto our tables like this. Dates come as 中華民國115年11月27日 and need converting (115 + 1911 = 2026).
 
 | XML field                                         | Example                                  | Goes to                                                           |
