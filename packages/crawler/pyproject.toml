@@ -11,6 +11,11 @@ dependencies = [
     "pymupdf>=1.24",
 ]
 
+[project.optional-dependencies]
+# Only ndc-plans (B4) needs a headless browser, for the Cloudflare-gated NDC site. Install with
+# `uv sync --extra browser` then `uv run playwright install chromium`.
+browser = ["playwright>=1.40"]
+
 [project.scripts]
 crawler = "crawler.run:main"
 

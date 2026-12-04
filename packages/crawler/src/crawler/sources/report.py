@@ -27,8 +27,10 @@ def store_pdf(
     published_at: date | None = None,
     external_id: str | None = None,
     stage: str | None = None,
+    policy_id: int | None = None,
 ) -> dict[str, int]:
-    """Store a report PDF as a source (+ optional ``stage`` event) + its bold keywords. Idempotent."""
+    """Store a report PDF as a source + its bold keywords, optionally a dated ``stage`` event and a
+    ``policy_source`` link to ``policy_id``. Idempotent."""
 
     text = pdf.extract_text(data)
     raw_document_id = save_raw_document(conn, url=url, source_name=source_name, raw_text=text, mime="application/pdf")
@@ -49,5 +51,6 @@ def store_pdf(
                 cur, stage=stage, date=published_at, source_id=source_id
             )
             events = int(event_created)
+        links = int(entities.link_policy_source(cur, policy_id, source_id)) if policy_id is not None else 0
         written = entities.save_keywords(cur, "source", source_id, keywords.from_pdf(data))
-    return {"sources": int(source_created), "events": events, "keywords": written}
+    return {"sources": int(source_created), "events": events, "links": links, "keywords": written}

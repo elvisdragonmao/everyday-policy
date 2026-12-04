@@ -16,7 +16,7 @@ def test_store_pdf_writes_source_and_bold_keywords_no_event(conn, report_pdf):
     counts = report.store_pdf(
         conn, url=URL, source_name="test-report", data=report_pdf, publisher="測試部", summary="114年度報告"
     )
-    assert counts == {"sources": 1, "events": 0, "keywords": 1}
+    assert counts == {"sources": 1, "events": 0, "links": 0, "keywords": 1}
     with conn.cursor() as cur:
         cur.execute(
             "SELECT s.publisher, s.summary, r.raw_text, r.mime FROM source s "
@@ -51,7 +51,7 @@ def test_store_pdf_adds_event_when_stage_given(conn, report_pdf):
 def test_store_pdf_is_idempotent(conn, report_pdf):
     report.store_pdf(conn, url=URL, source_name="test-report", data=report_pdf, publisher="測試部")
     again = report.store_pdf(conn, url=URL, source_name="test-report", data=report_pdf, publisher="測試部")
-    assert again == {"sources": 0, "events": 0, "keywords": 0}
+    assert again == {"sources": 0, "events": 0, "links": 0, "keywords": 0}
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM source")
         assert cur.fetchone()[0] == 1
