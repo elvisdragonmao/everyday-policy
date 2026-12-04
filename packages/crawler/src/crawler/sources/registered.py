@@ -15,4 +15,6 @@ C2, C3, D3, D4, D5). 爬法案 and 爬社群 Threads sources are out of scope he
 
 from __future__ import annotations
 
-# (no sources registered yet)
+# Every source, imported for its registration side effect. One import line per source.
+from crawler.sources import ey_policies  # noqa: F401  — "ey-policies" (dataset 34, 爬公共政策)
+from crawler.sources import ey_resolutions  # noqa: F401  — "ey-resolutions" (dataset 40, 爬公共政策)

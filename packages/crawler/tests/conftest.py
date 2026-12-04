@@ -25,6 +25,7 @@ _CONTENT_TABLES = (
     "source",
     "statistic",
     "chunk",
+    "keyword",
     "policy_event",
     "generated_page",
     "policy_law",
