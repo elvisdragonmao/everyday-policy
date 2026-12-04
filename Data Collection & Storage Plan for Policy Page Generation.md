@@ -85,14 +85,14 @@ The five 爬取資訊 categories:
 | **爬施政報告**     | C3  | 人事行政總處績效報告                | `source`, `statistic`    | Yes                       |
 | **爬施政報告**     | D5  | 新竹市施政績效報告                  | `source`, `statistic`    | Yes                       |
 | **爬資料**         | D4  | 新竹市公開資料 API                  | `statistic`              | Yes                       |
-| **爬資料**         | E1  | 中央統計 (主計總處 via data.gov.tw) | `statistic`              | Proposed (next)           |
+| **爬資料**         | E1  | 中央統計 (主計總處 via data.gov.tw) | `source`, `statistic`    | Yes (`central-stats`)     |
 | **爬社群 Threads** | —   | _(none probed yet)_                 | `source`                 | Deferred (Threads)        |
 
 **Category judgement calls.** A3 (院會決議／議案) is cabinet policy decision-making, so it sits under 爬公共政策 even though it fills `source`/`policy_event` rather than `policy`. B4 (國家施政計畫) and D3 (新竹市施政計畫) are governance _plans_ that create `policy` rows per the "Where policy rows come from" rule, so they are 爬公共政策, not 爬施政報告 (which is governance _reports_).
 
 **Stack scope.** No 爬社群 Threads source has been probed yet. Per the stack plan, **爬法案 and 爬社群 Threads are out of scope for the current infra → crawler → linking stack**, so A1, B1, D1, D2 and any Threads source are deferred. The crawler PR implements **爬公共政策, 爬施政報告 and 爬資料** (A2, A3, A4, B4, C1, C2, C3, D3, D4, D5). **B2 and B3 are the HTML views of the A2 / A4 open-data APIs — the same content — so they are skipped in favour of the APIs** (crawl-data-plan: prefer the API). The `law` / `law_article` tables are still created by the infra migration; they just stay empty this stack.
 
-**Central statistics (E1, proposed).** Probed 2026-12-05: the central macro indicators (CPI, 失業率, 薪資, GDP, 家庭收支) are reached through a curated **data.gov.tw dataset-id allowlist → keyless metadata → the provider's current `<Obs>` XML** on `ws.dgbas.gov.tw` (verified fresh — CPI latest 2026M10). The 主計總處 **nstatdb SDMX-JSON API is frozen** at 2020–2021 (not used), and a generic data.gov.tw crawler is skipped (search is key-gated and the datasets are heterogeneous). See crawl-data-plan **Group E** for the per-source detail; the `<Obs>` parser is reused from the PoC `dgbas_stats`.
+**Central statistics (E1, implemented as `central-stats`).** The central macro indicators — **CPI (6019), 失業率 (6637), 薪資 (9634), GDP/國民所得 (44218), 家庭收支 (6565)** — are reached through a curated **data.gov.tw dataset-id allowlist → keyless metadata → the provider's current file** on `ws.dgbas.gov.tw` (verified fresh — CPI latest 2026M10). The 主計總處 **nstatdb SDMX-JSON API is frozen** at 2020–2021 (not used), and a generic data.gov.tw crawler is skipped (search is key-gated and the datasets are heterogeneous). The provider files come in three shapes — `<Obs>` SDMX XML (CPI, GDP), flat `<DataCollection>` XML (失業率, 薪資) and CSV (家庭收支) — all auto-detected. Volume is bounded to recent years (`SINCE`, default 2020). See crawl-data-plan **Group E** for the per-source detail.
 
 行政院公報 daily XML: each `<Record>` is one notice and maps onto our tables like this. Dates come as 中華民國115年11月27日 and need converting (115 + 1911 = 2026).
 

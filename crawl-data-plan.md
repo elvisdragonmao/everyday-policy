@@ -230,18 +230,23 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 
 Central-government macro statistics (CPI, 失業率, 薪資, GDP, 家庭收支…). Two access paths were probed. The clean standalone API is **frozen**, so the recommended path is the provider file reached through data.gov.tw's keyless metadata. Both fill `statistic` (爬資料). Numbers here are already structured (not report prose), so no Gemma.
 
-## E1. 主計總處總體統計 — via data.gov.tw metadata → provider XML — ✅ RECOMMENDED
+## E1. 主計總處總體統計 — via data.gov.tw metadata → provider file — ✅ IMPLEMENTED (`central-stats`)
 
-- **Why this path:** the nstatdb SDMX-JSON API (E2) is frozen at 2020–2021, but each statistics dataset's **current** file is published on the agency's own server and indexed by data.gov.tw, whose dataset **metadata is keyless**. So: a curated set of dataset ids → data.gov.tw metadata (current resource URL) → provider `<Obs>` XML (fresh) → `statistic`. The XML is the same `<DataSet><Obs>` shape the PoC `dgbas_stats` already parses, so that parser is reused; resolving the URL from metadata keeps it current instead of hardcoding a file path.
+- **Why this path:** the nstatdb SDMX-JSON API (E2) is frozen at 2020–2021, but each statistics dataset's **current** file is published on the agency's own server and indexed by data.gov.tw, whose dataset **metadata is keyless**. So: a curated set of dataset ids → data.gov.tw metadata (current resource URL) → provider file (fresh) → `statistic`. Resolving the URL from metadata keeps it current instead of hardcoding a file path.
+- **Curated allowlist (implemented):** CPI `6019`, 失業率 `6637`, 薪資 `9634`, GDP/國民所得 `44218`, 家庭收支 `6565`. Add an (id, name) to `DATASETS` to include more.
 - **URLs (verified 2026-12-05):**
   - WEBSITE_URL: `https://data.gov.tw/dataset/6019` (消費者物價基本分類指數)
   - LIST_URL: a curated dataset-id allowlist (no keyless search — see gotchas). Metadata: `GET https://data.gov.tw/api/v2/rest/dataset/{id}` → `result.distribution[].resourceDownloadUrl` (keyless, 200 JSON).
-  - EXAMPLE_URL: `https://ws.dgbas.gov.tw/001/Upload/461/relfile/11525/230555/pr0101a1m.xml` (CPI; latest period **2026M10**, 81 series — confirmed current).
-- **Data type / structure:** data.gov.tw metadata JSON → provider XML `<DataSet><Obs>` with `Item` (indicator; base/unit often in parens, e.g. 指數基期：民國110年=100), `TIME_PERIOD` (`2026M10`), `FREQ` (M/Q/A), `TYPE` (原始值 / 年增率(%)), `Item_VALUE` (can be empty). One `<Obs>` with a value = one `statistic`.
-- **Extraction:** `requests` → metadata JSON → resource URL → stream-parse the XML (up to ~16 MB; iterate `<Obs>`). → fills `source`, `statistic`, `source_statistic`.
-- **Mapping to `statistic`:** `name` = `{dataset title} / {Item}` (+ TYPE qualifier); `number` = `Item_VALUE`; `unit` = inferred (index base from the `Item` parens; `%` when TYPE=年增率); `period` = normalized `TIME_PERIOD` (2026M10 → 2026-10); `region` = 全國/臺灣地區; `quote` = `行政院主計總處 {table}:{Item}|{TYPE}|{TIME_PERIOD}`.
-- **Gotchas:** no keyless search → curate dataset ids; Cloudflare fronts data.gov.tw (metadata/download OK with a browser UA, keep ≤1 req/s); large XML → stream; mixed ROC/Gregorian (file periods Gregorian, index base years ROC); many data.gov.tw datasets are document indexes, not numbers → whitelist statistical ones only; skip empty `Item_VALUE` rows.
-- **Verdict:** clean, fresh, low-junk **with curation**. Recommended for the central macro indicators.
+  - EXAMPLE_URL: `GET .../dataset/6019` → CPI resource on `ws.dgbas.gov.tw` (latest period **2026M10**, confirmed current).
+- **Data type / structure — THREE shapes, auto-detected:**
+  - `<DataSet><Obs>` SDMX time series (CPI, GDP): `Item` / `TIME_PERIOD` / `FREQ` / `TYPE` (原始值 / 年增率(%)) / `Item_VALUE`. One Obs with a value = one statistic. (This is the PoC `dgbas_stats` shape.)
+  - `<DataCollection>` flat per-record XML (失業率, 薪資): each record has a period child (年月別…) + measure children named with unit hints (`…_百分比`, `…_金額_新臺幣元`).
+  - **CSV** (家庭收支): a 年 column + measure columns (unit in the header, e.g. `…-億元`).
+- **Extraction:** `requests` → metadata JSON → resource URL → fetch file → auto-detect shape → one `statistic` per numeric cell. → fills `source`, `statistic`, `source_statistic`.
+- **Mapping to `statistic`:** `name` = `{dataset title} / {item|column}` (+ TYPE qualifier for Obs); `number` = the cell; `unit` = inferred from the item/column (`%`, 元, 億元, 指數, 人…); `period` = normalized (`2026M10` → `2026-10`, else the year); `region` = 全國; `quote` = the row/obs.
+- **Volume bound:** keep only periods in year ≥ `SINCE` (default 2020) — CPI alone is 81 subcategories × monthly × 2 types, so SINCE=2020 ≈ 13k CPI stats; raise `SINCE` (or add per-dataset item filtering) to tighten.
+- **Gotchas:** no keyless search → curate dataset ids; Cloudflare fronts data.gov.tw (metadata/download OK with a browser UA, ≤1 req/s); large files (CPI XML ~16 MB); mixed ROC/Gregorian (file periods Gregorian, index base years ROC); many data.gov.tw datasets are document indexes, not numbers → whitelist statistical ones only; skip empty/`-` values.
+- **Verdict:** clean, fresh, low-junk **with curation**. Implemented; the main knob is `SINCE` / which items to keep for CPI.
 
 ## E2. 主計總處 nstatdb 總體統計資料庫 SDMX-JSON API — ⚠ INVESTIGATED, SKIP (stale)
 
@@ -260,27 +265,27 @@ Central-government macro statistics (CPI, 失業率, 薪資, GDP, 家庭收支�
 
 # Summary table
 
-| #   | Source                             | Data type                                                  | Content location        | Primary tool                   | Fills                    |
-| --- | ---------------------------------- | ---------------------------------------------------------- | ----------------------- | ------------------------------ | ------------------------ |
-| A1  | 全國法規資料庫                     | ZIP-of-JSON                                                | inline (`LawArticles`)  | `requests`+`ijson`             | `law`, `law_article`     |
-| A2  | 行政院重要政策 (34)                | JSON array                                                 | inline (`內容`)         | `requests`                     | `policy`                 |
-| A3  | 行政院院會決議 (40)                | JSON array                                                 | inline + `/File` PDFs   | `requests`+`pdfplumber`        | `source`, `policy_event` |
-| A4  | 行政院施政方針與報告 (98)          | JSON (metadata)                                            | `/File` PDFs only       | `requests`+`pdfplumber`        | `source`, `policy_event` |
-| B1  | 行政院進行中法案                   | HTML hub→bill list (`/Page/B7DE…`)                         | list HTML + roll-up PDF | `bs4`+`pdfplumber`             | `law`, `source`          |
-| B2  | 行政院重要政策 (HTML)              | ⚠ DUPLICATE of A2 — not implemented (use the API)          | —                       | —                              | — (see A2)               |
-| B3  | 行政院施政方針與報告 (HTML)        | ⚠ DUPLICATE of A4 — not implemented (use the API)          | —                       | —                              | — (see A4)               |
-| B4  | 國家施政計劃 (NDC)                 | ⚠ Cloudflare                                               | unknown (needs browser) | Playwright / check data.gov.tw | `policy`                 |
-| C1  | 財政部績效報告                     | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| C2  | 主計總處績效報告                   | HTML list (mixed)→PDF                                      | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| C3  | 人事行政總處績效報告               | HTML list (`informationlist?uid=98`)→detail→PDF            | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| D1  | 新竹市主管法規                     | ASP.NET list→detail                                        | `LawContent.aspx` HTML  | `bs4` (print route)            | `law`, `law_article`     |
-| D2  | 新竹市公報                         | JSP list→PDF/ZIP                                           | PDF/ZIP                 | `bs4`+`pdfplumber`             | `source`, `policy_event` |
-| D3  | 新竹市施政計畫                     | HTML list→ZIP/PDF                                          | ZIP/PDF                 | `bs4`+`pdfplumber`             | `policy`/`source`        |
-| D4  | 新竹市公開資料 API                 | JSON REST                                                  | inline JSON tables      | `requests` (`/API/V3/docs`)    | `statistic`              |
-| D5  | 新竹市施政績效報告                 | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| E1  | 主計總處總體統計 (via data.gov.tw) | dataset metadata (keyless) → provider `<Obs>` XML          | XML (fresh)             | `requests`+`xml`               | `source`, `statistic`    |
-| E2  | 主計總處 nstatdb API               | SDMX-JSON (⚠ frozen 2020–2021) — not implemented           | —                       | —                              | — (skip; stale)          |
-| E3  | data.gov.tw (generic)              | ⚠ key-gated search + SPA — not a generic crawler           | —                       | —                              | — (skip; use E1)         |
+| # | Source | Data type | Content location | Primary tool | Fills |
+| --- | --- | --- | --- | --- | --- |
+| A1 | 全國法規資料庫 | ZIP-of-JSON | inline (`LawArticles`) | `requests`+`ijson` | `law`, `law_article` |
+| A2 | 行政院重要政策 (34) | JSON array | inline (`內容`) | `requests` | `policy` |
+| A3 | 行政院院會決議 (40) | JSON array | inline + `/File` PDFs | `requests`+`pdfplumber` | `source`, `policy_event` |
+| A4 | 行政院施政方針與報告 (98) | JSON (metadata) | `/File` PDFs only | `requests`+`pdfplumber` | `source`, `policy_event` |
+| B1 | 行政院進行中法案 | HTML hub→bill list (`/Page/B7DE…`) | list HTML + roll-up PDF | `bs4`+`pdfplumber` | `law`, `source` |
+| B2 | 行政院重要政策 (HTML) | ⚠ DUPLICATE of A2 — not implemented (use the API) | — | — | — (see A2) |
+| B3 | 行政院施政方針與報告 (HTML) | ⚠ DUPLICATE of A4 — not implemented (use the API) | — | — | — (see A4) |
+| B4 | 國家施政計劃 (NDC) | ⚠ Cloudflare | unknown (needs browser) | Playwright / check data.gov.tw | `policy` |
+| C1 | 財政部績效報告 | HTML list→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| C2 | 主計總處績效報告 | HTML list (mixed)→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| C3 | 人事行政總處績效報告 | HTML list (`informationlist?uid=98`)→detail→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| D1 | 新竹市主管法規 | ASP.NET list→detail | `LawContent.aspx` HTML | `bs4` (print route) | `law`, `law_article` |
+| D2 | 新竹市公報 | JSP list→PDF/ZIP | PDF/ZIP | `bs4`+`pdfplumber` | `source`, `policy_event` |
+| D3 | 新竹市施政計畫 | HTML list→ZIP/PDF | ZIP/PDF | `bs4`+`pdfplumber` | `policy`/`source` |
+| D4 | 新竹市公開資料 API | JSON REST | inline JSON tables | `requests` (`/API/V3/docs`) | `statistic` |
+| D5 | 新竹市施政績效報告 | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| E1 | 主計總處總體統計 (via data.gov.tw) ✅ `central-stats` | metadata (keyless) → provider file (`<Obs>` XML / flat XML / CSV) | XML/CSV (fresh) | `requests`+`xml`/`csv` | `source`, `statistic` |
+| E2 | 主計總處 nstatdb API | SDMX-JSON (⚠ frozen 2020–2021) — not implemented | — | — | — (skip; stale) |
+| E3 | data.gov.tw (generic) | ⚠ key-gated search + SPA — not a generic crawler | — | — | — (skip; use E1) |
 
 # Structured relation signals (building source↔entity relations)
 
@@ -320,7 +325,7 @@ The 關聯資訊 stage (see [`docs/workflow.md`](docs/workflow.md) and the compa
 
 - **Extend the link match-type.** The companion plan tags each link row `keyword` / `llm` / `manual`; add **`link`** (structured, deterministic) for the edges above, and record it in the schema and `CLAUDE.md` in the same PR.
 - **B4 (NDC)** — implemented via a headless-browser fetch (`crawler.browser`, the optional `browser` extra); Cloudflare clears and the plan PDFs on `ws.ndc.gov.tw` fetch over plain HTTP.
-- **Central statistics (E1).** Reach the current macro stats (CPI, 失業率, 薪資, GDP, 家庭收支) through a curated **data.gov.tw dataset-id allowlist → keyless metadata → provider `<Obs>` XML** (confirmed fresh, CPI latest 2026M10). The nstatdb SDMX-JSON API (E2) is **frozen at 2020–2021** and is not used; a generic data.gov.tw crawler (E3) is skipped (key-gated search, heterogeneous/junky). Decide the first-round dataset-id allowlist; reuse the PoC `dgbas_stats` `<Obs>` parser.
+- **Central statistics (E1)** — implemented as `central-stats` with CPI (6019), 失業率 (6637), 薪資 (9634), GDP (44218), 家庭收支 (6565): curated dataset ids → keyless metadata → provider file (`<Obs>` XML / flat XML / CSV, auto-detected). nstatdb (E2) frozen, generic data.gov.tw (E3) skipped. Open knob: `SINCE` (volume) and whether to item-filter CPI's 81 subcategories.
 - **JS pagination** (D2, D3, D5) needs either the backing request replicated or a `PageSize=全部`/`size=500` override; keep a headless-browser fallback ready.
 - **ZIP sources** (D2, D3, A1): extract into isolated dirs, keep raw ZIP in `raw_document`.
 - Confirm no source hides **DOC/DOCX/ODT** (none seen so far) before dropping that extraction path.
