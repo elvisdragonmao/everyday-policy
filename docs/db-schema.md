@@ -119,7 +119,7 @@ Cache of the page Gemma wrote and the records it cited, keyed by `UNIQUE (policy
 
 The relation step (關聯資訊) writes these ahead of time, so page generation and query serving read a ready-made graph. Two enums back them:
 
-- `found_by` = `('keyword', 'llm', 'manual')` — how the link was found, so wrong links can be traced and removed. Top-N similarity links from the relation step are recorded as `llm`.
+- `found_by` = `('keyword', 'similarity', 'llm', 'manual')` — how the link was found, so wrong links can be traced and removed. The relation step records Top-N embedding-similarity links as `similarity`; `llm` is reserved for links Gemma authored. (`similarity` is added to the PoC enum — see [Deltas](#deltas-from-the-poc).)
 - `policy_law_relation` = `('reference', 'related')`.
 
 Every link table carries `found_by` and a nullable `score real`, with a uniqueness constraint so re-running the relation step is idempotent.
@@ -190,12 +190,13 @@ Changes this plan makes to the `pipeline/deploy-embed` schema. Everything else i
 | AI charts stored with the page | `generated_page.chart_json` (new column) | Plan: 丟給 AI 畫圖表. PoC has no chart column | `0006` |
 | Bold-text keyword table | `keyword` (new table) | Plan: 抓粗體，存到關鍵字表. PoC has only `policy.plain_keywords` | `0007` |
 | Threads comment fields | `source.meta` (new jsonb column) | Plan stores 板 / author per comment; `source` has no column for them | `0007` |
+| Distinguish similarity links | add `'similarity'` to the `found_by` enum | Tell embedding-similarity links apart from Gemma-authored (`llm`) ones | `0007` (`ALTER TYPE found_by ADD VALUE 'similarity'`) |
 
 Proposed migration files:
 
 ```text
 db/migrations/0006_chunk_paragraph_and_charts.sql   -- chunk.source_paragraph; generated_page.chart_json
-db/migrations/0007_keywords_and_source_meta.sql     -- keyword table; source.meta
+db/migrations/0007_keywords_and_source_meta.sql     -- keyword table; source.meta; found_by += 'similarity'
 ```
 
 Points that are **already aligned** (no change needed): batch generation gated by `generated_page (policy_id, input_hash)`; summaries cached via `policy.summary_input_hash`; precomputed relations in the six link tables with `found_by`/`score`; per-owner-type BM25 + RRF retrieval.
@@ -204,5 +205,5 @@ Points that are **already aligned** (no change needed): batch generation gated b
 
 - [ ] **ParadeDB image.** Pick the `db` image that ships `pg_search` + `pgvector` and update `compose.yaml` + the Dokploy deploy. Until then `0001_extensions.sql` fails on stock Postgres.
 - [ ] **`source_paragraph` type.** An `int` paragraph index into the cleaned Markdown is simplest; a stable anchor (e.g. a paragraph hash) survives re-cleaning better. Decide before `0006`.
-- [ ] **Similarity vs LLM links.** The relation step records Top-N similarity links as `found_by = 'llm'`. If we want to tell embedding-similarity links apart from Gemma-authored ones, add a `'similarity'` value to the `found_by` enum.
+- [x] **Similarity vs LLM links.** Decided: add `'similarity'` to the `found_by` enum (in `0007`), so embedding-similarity links are distinct from Gemma-authored (`llm`) ones. Note: `ALTER TYPE ... ADD VALUE` adds the value but it cannot be _used_ in the same transaction, so `0007` only adds it; the relation step (a later run) is the first to write it.
 - [ ] **Threads `meta` vs columns.** `source.meta jsonb` keeps Threads-specific fields out of the shared columns; if 板/author become query filters, promote them to real columns later.

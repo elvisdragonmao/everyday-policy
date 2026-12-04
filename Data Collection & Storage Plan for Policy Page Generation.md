@@ -105,9 +105,9 @@ Keep the [ERD](https://app.diagrams.net/#G1jrxHUSZgYRYEA4Djr-1LGEEvEAiBJ0lO) ent
 | `generated_page` | policy\_id, content\_json, chart\_json, cited\_ids, model, input\_hash, generated\_at | The page Gemma wrote in the batch run and the records it used; `chart_json` holds the AI-drawn charts; `input_hash` is what the next batch compares to decide 有 diff | Proposed |
 | `opinion` | speaker, said\_at, claim, frame, source\_id | Claims for 各方論點, grouped with the Opinion Cluster methods | Proposed, later |
 
-**Where policy rows come from.** A `policy` row is created only from sources that list policies: 行政院重要政策, items in 國家施政計畫 and 新竹市施政計畫, plus the two pilots. Everything else (公報 notices, bills, reports) becomes a `source` row, and laws become `law` rows. These attach to policies through law links and embedding similarity; similarity links are marked `llm` and sampled for a hand check. Without this rule, every crawled document can turn into its own “policy”.
+**Where policy rows come from.** A `policy` row is created only from sources that list policies: 行政院重要政策, items in 國家施政計畫 and 新竹市施政計畫, plus the two pilots. Everything else (公報 notices, bills, reports) becomes a `source` row, and laws become `law` rows. These attach to policies through law links and embedding similarity; similarity links are marked `similarity` (distinct from Gemma-authored `llm` links) and sampled for a hand check. Without this rule, every crawled document can turn into its own “policy”.
 
-Link tables, one per ERD relationship: `policy_law` (relation = reference or related), `policy_policy`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic`. Each row also stores how the link was found (keyword match, LLM, manual) so wrong links can be traced and removed.
+Link tables, one per ERD relationship: `policy_law` (relation = reference or related), `policy_policy`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic`. Each row also stores how the link was found (keyword match, similarity, LLM, manual) so wrong links can be traced and removed.
 
 pg\_search needs a Chinese tokenizer; the default splits on spaces and would treat a whole Chinese sentence as one word. ParadeDB ships [Jieba](https://docs.paradedb.com/documentation/tokenizers/available-tokenizers/jieba), set per column:
 
@@ -127,7 +127,7 @@ Once documents are cleaned, chunked and embedded, build the links between polici
 
 1. **Query from the policy's own document.** For each policy, take its document (拿公共政策的文件去 Query) and run the same hybrid search (BM25 plus vector similarity over paragraph chunks) against the rest of the corpus.
 2. **Keep the top matches.** Retrieve the Top-N related policies (取出 Top N 相關政策) and the Top-N related documents — laws, news, reports (取出 Top N 相關文件（法律、新聞、等）).
-3. **Store every relation.** Write each match to its link table (`policy_policy`, `policy_law`, `policy_source`, …) — the database's record of 公共政策對於所有東西的 relation. Every row stores how it was found (keyword, llm/similarity, manual) and similarity links are sampled for a hand check.
+3. **Store every relation.** Write each match to its link table (`policy_policy`, `policy_law`, `policy_source`, …) — the database's record of 公共政策對於所有東西的 relation. Every row stores how it was found (keyword, similarity, llm, manual) and similarity links are sampled for a hand check.
 
 Law-name matches against the `law` table and the bold-text keyword matches run here too, alongside the embedding similarity, so a link can come from an exact name, a shared keyword, or vector proximity.
 
@@ -208,7 +208,7 @@ Goal: first-round crawl of central and 新竹市 policy data into PostgreSQL. No
 - Text stays Traditional Chinese.
 - Tests use tests/fixtures only; never call Gemma or a live site in tests.
 - Gemma calls go through pipeline/llm.py (queue: 30 requests/min, 10K tokens/min).
-- Every link row records how it was found: keyword, llm or manual.
+- Every link row records how it was found: keyword, similarity, llm or manual.
 - Relations are precomputed into the link tables (pipeline/relate.py); retrieval reads them, it never re-searches the whole corpus.
 - Pages are built in the batch job (pipeline/generate.py), only when input_hash changed (有 diff); query time serves generated_page and never generates on demand.
 
