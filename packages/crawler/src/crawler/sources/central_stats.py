@@ -32,7 +32,7 @@ META = "https://data.gov.tw/api/v2/rest/dataset"
 SOURCE_NAME = "中央統計"
 PUBLISHER = "行政院主計總處"
 REGION = "全國"
-SINCE = 2020  # keep only periods in this Gregorian year or later (bounds volume; adjust as needed)
+SINCE = 2023  # keep only periods in this Gregorian year or later (bounds volume; adjust as needed)
 
 # Open these to see the data source:
 WEBSITE_URL = "https://data.gov.tw/dataset/6019"  # 消費者物價基本分類指數 (one dataset's human page)
