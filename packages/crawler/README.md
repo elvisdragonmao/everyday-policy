@@ -41,6 +41,10 @@ Every source is one module under `sources/` that exposes a single entry point an
 ```python
 from crawler.sources import base
 
+# Raw data — open these to see what we parse (every source declares them):
+LIST_URL = "https://www.ey.gov.tw/NewOpenData/json/34"  # the listing/dataset endpoint
+EXAMPLE_URL = "https://www.ey.gov.tw/Page/.../<id>"  # one representative item
+
 @base.source("ey-policies")
 def run(conn, client, **opts) -> dict[str, int]:
     # fetch with `client` (http.py), save raw_document(s) with raw.save_raw_document,
