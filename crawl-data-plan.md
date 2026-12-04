@@ -56,6 +56,7 @@ The easiest group: full text arrives as JSON (or ZIP-of-JSON), mostly inline, no
 - **Extraction:** GET ZIP → unzip (own dir) → stream-parse `ChLaw.json` with `ijson`. `order/json` is the same shape. Cache the ZIP; it updates daily (`UpdateDate`). → fills `law`, `law_article`.
 - **Markdown:** `# LawName`; `LawForeword` as intro blockquote; iterate `LawArticles` — `"C"` rows → `##`/`###` headings, `"A"` rows → `**第 1 條**` + content. Normalise `\r\n` and strip leading spaces on chapter headings (`"   第 一 章 總綱"`).
 - **Keywords:** no inline emphasis; candidates are 條 numbers, defined terms, and law names in `「」`/`《》`. (This corpus is also the `law` lookup table for law-name matching across all other sources.)
+- **Relations:** `LawURL` `pcode` is the **universal law join key** (dedup + the target every other source's policy→law link resolves to); `LawAttachements[].FileURL` = law→attachment; cross-law citations in article text are **plain text** (regex-extract). See _Structured relation signals_.
 - **Gotchas:** UTF-8 BOM; `\r\n`; Gregorian `YYYYMMDD` in fields but ROC prose years in `LawHistories`; large download — cache it.
 
 ## A2. 行政院重要政策 API — dataset 34
@@ -66,6 +67,7 @@ The easiest group: full text arrives as JSON (or ZIP-of-JSON), mostly inline, no
 - **Extraction:** `requests` → `.json()` → read `標題`/`內容`/`上版日期`. No secondary fetch needed for body. → fills `policy` (this is a policy-listing source).
 - **Markdown:** `內容` is one text run using `一、二、` sections, `■` bullets, `　` indents — split on those to rebuild headings/paragraphs. Decode HTML entities.
 - **Keywords:** no inline markup; take 政策 names / numbered strategy headings.
+- **Relations (structured `link`):** `相關連結` gives explicit **policy→law** (`law.moj…?pcode=`) and **policy→press** (`/Page/9277…/<guid>`) edges; `來源網址` is the policy's own canonical id. Build these without similarity. See _Structured relation signals_.
 - **Gotchas:** HTML entities in `內容`/`標題`; ROC dates; `相關連結` is a comma-joined string, not an array.
 
 ## A3. 行政院院會決議 / 院會議案 API — dataset 40
@@ -75,6 +77,7 @@ The easiest group: full text arrives as JSON (or ZIP-of-JSON), mostly inline, no
 - **Structure / where:** 7 keys — `來源網址`, `標題`, `內容` (full text inline, often a summary of the attached report), `上版日期`, `相關圖片`, `相關檔案` (`https://www.ey.gov.tw/File/{ID}` download links, usually PDF/doc), `相關連結`. `相關圖片`/`相關檔案` can be comma-separated multi-URL strings.
 - **Extraction:** `requests` → json → `標題`/`內容`/`上版日期`; for the complete official report also GET each `相關檔案` `/File/{ID}` (binary → likely PDF → `pdfplumber`). → fills `source`, `policy_event`.
 - **Markdown:** same as A2; append links to `相關檔案` attachments.
+- **Relations (structured `link`):** `相關檔案` = report→**official file** (`/File/{ID}`); `相關連結` was empty in the sampled records. See _Structured relation signals_.
 - **Gotchas:** some records carry HTML junk inside fields — entities and even a stray CSS rule (`#photoshow {display:none;}`) at the start of some `內容` values — sanitise. Comma-separated link strings. ROC dates.
 
 ## A4. 行政院施政方針與報告 API — dataset 98
@@ -84,6 +87,7 @@ The easiest group: full text arrives as JSON (or ZIP-of-JSON), mostly inline, no
 - **Structure / where:** 3 keys — `標題`, `上版日期`, `相關檔案` (`https://www.ey.gov.tw/File/{ID}`). The actual report content lives **entirely in the linked file** (typically PDF). Range 105-06-03 → 115-11-03.
 - **Extraction:** `requests` → json for title+date+link; then **you must GET each `相關檔案`** → PDF → `pdfplumber` (OCR fallback if scanned). → fills `source`, `policy_event`.
 - **Markdown:** header from `標題` + `上版日期`, then PDF-to-markdown (paragraph/heading reconstruction, `extract_tables()` for budget tables).
+- **Relations (structured `link`):** `相關檔案` = report→its PDF (1:1). Any law/number relations are inside that PDF (extract). See _Structured relation signals_.
 - **Gotchas:** no body in the API; ROC dates; occasional leading spaces; dataset marked update-frequency "never".
 
 **Group A note:** EY datasets 34/40/98 share host pattern `landing /opendata/BF42D887A7B414E2/{id}` → `data /NewOpenData/{json|xml|csv}/{id}`. JSON easiest. No auth/UA needed. 34 & 40 carry full body inline; 98 is metadata + PDF link.
@@ -109,6 +113,7 @@ HTML listings; content is either inline detail pages or PDF downloads. All EY pa
 - **Structure:** each item = title + truncated summary; detail links `/Page/5A8A0CB5B41DA11E/<GUID>`. Pagination via `?page=N&PS=15` (`PS` up to 200 — use `PS=200`). A `議題分類` filter (9 categories: 內政及國土 / 外交國防 / 法務 / 教育文化及科技 / 財政經濟 / 交通建設 / 農業環保 / 衛生福利勞動 / 綜合行政) is a query filter, not physical grouping; keyword box uses `__doPostBack`.
 - **Extraction:** loop `?page=N&PS=200`, collect detail hrefs, fetch each, `markdownify` the `accesskey_c` content block. → fills `policy`.
 - **Keywords:** `<strong>`/`<b>` runs in article bodies; `<u>` possible.
+- **Relations:** for structured edges prefer the **A2 JSON `相關連結`** — the HTML body's related links are wrapped in `PageRedirect.aspx?l=<guid>` indirection and in-body prose citations are plain text. See _Structured relation signals_.
 - **Gotchas:** prefer plain `?page/PS` over `__doPostBack` viewstate POSTs.
 
 ## B3. 行政院施政方針與報告 — HTML
@@ -174,6 +179,7 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 - **Structure / where:** left = 26 法規體系 categories (`CategoryID=01..26`); right = a `<table>` of laws (序 / 日期 ROC `115.04.15` / 標題 / 法規類別), each 標題 linking to `LawContent.aspx?id=...` (e.g. `GL000194`, `FL085214`). Abolished/suspended prefixed `廢`/`停`. Paging via the print route `LawCategoryContentList.aspx?media=print&CategoryID=NN&size=500&page=1`.
 - **Extraction:** two-stage. (a) Use the print endpoint (`media=print&size=500`) per `CategoryID=01..26` to harvest all `LawContent.aspx?id=` links in one flat request each. (b) Fetch each `LawContent.aspx?id=...` and parse the 法條 body. → fills `law`, `law_article`.
 - **Markdown/keywords:** map 章/節/條/項/款 to headings + nested lists (條 → numbered, 項/款 → sub-bullets); keep 沿革 amendment dates as a metadata block. Bold/underline rare; keyword candidates are 條 numbers and defined terms.
+- **Relations:** `LawContent.aspx?id=` is the city-law identity/dedup key (a **separate namespace** from central PCode); `CategoryID` groups laws; cross-references in text are plain text (extract). See _Structured relation signals_.
 - **Gotchas:** `__VIEWSTATE` only needed if you POST the search form (GET nav by `CategoryID`/`id` is fine); the `media=print&size=...` route is the crawl-friendly one.
 
 ## D2. 新竹市政府公報
@@ -201,6 +207,7 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 - **Structure / where:** a dataset GET returns a **plain JSON array of flat objects** (no envelope); keys are Chinese column names specific to the dataset; **all values are strings**. Params: `take` (max 500, default 10) + `skip` (default 0) = pagination. Example `GET /API/v3/Rest/OpenData/59CB8D383D4CB50D?take=2` → `[{"科目":"稅課收入","民國115年度原預算金額":"38541087000",...}, ...]`.
 - **Extraction:** `requests` → `/API/V3/docs` → `json.loads` → iterate `paths` (operationId = dataset ID, summary = title). For each, GET `/API/v3/Rest/OpenData/{id}?take=500&skip=0`, paging `skip` until fewer than `take` rows return. No HTML parsing. → fills `statistic`.
 - **Markdown/keywords:** tabular JSON → render each dataset as a GFM table (keys = header row); the swagger `summary` = table title. No emphasis markup; column names are the keyword candidates.
+- **Relations:** each dataset's `summary` carries a topic + period (e.g. `115年度歲入預算結構表`) that ties a `statistic` to a year/topic; linking a dataset to a specific policy is **by topic name, not a structured link** — tag `keyword`/`llm`, not `link`. See _Structured relation signals_.
 - **Gotchas:** no auth; `take` capped at 500 (page with `skip`); numeric values are strings; use capitalised `/API/V3/docs`, not `/api/v3/page`.
 
 ## D5. 新竹市政府施政績效報告
@@ -236,8 +243,43 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 | D4  | 新竹市公開資料 API          | JSON REST                                                  | inline JSON tables      | `requests` (`/API/V3/docs`)    | `statistic`              |
 | D5  | 新竹市施政績效報告          | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
 
+# Structured relation signals (building source↔entity relations)
+
+The 關聯資訊 stage (see [`docs/workflow.md`](docs/workflow.md) and the companion plan's _Relation building_) finds links three ways — law-name match against the `law` table, bold-keyword match, and hybrid embedding/BM25 similarity — and tags each link-table row with how it was found (`keyword` / `llm` / `manual`). **Some sources hand us the relation explicitly**, as a machine-readable link, ID or reference field. Build those first as a fourth, highest-confidence signal — proposed match type **`link`** (structured) — and fall back to keyword/similarity only where no structured link exists. Verified live on 2026-12-04.
+
+## Deterministic links available now (no similarity needed)
+
+| Source | Field / element | Edge | Target & join key | Link table (`match_type`) |
+| --- | --- | --- | --- | --- |
+| A2 重要政策 (34) | `相關連結` → `law.moj.gov.tw/…?pcode=<CODE>` | policy → law | `law` by **PCode** | `policy_law` (`link`) |
+| A2 重要政策 (34) | `相關連結` → `/Page/9277F759E41CCD91/<guid>` | policy → press release | `source` (is_official) by EY page GUID | `policy_source` (`link`) |
+| A2 重要政策 (34) | `來源網址` → `/Page/5A8A0CB5B41DA11E/<guid>` | self-identity | this policy's canonical id | dedup key |
+| A3 院會決議 (40) | `相關檔案` → `/File/{ID}` | report → official file | `source`/`raw_document` by File ID | `policy_source` / source↔file |
+| A4 施政方針 (98) | `相關檔案` → `/File/{ID}` | report → PDF (1:1) | `source` by File ID | source↔`raw_document` |
+| A1 全國法規 | `LawURL` (`?pcode=`) | self-identity | `law.moj_pcode` — the **universal law join key** | dedup / target of every policy→law link |
+| A1 全國法規 | `LawAttachements[].FileURL` | law → attachment | file by URL | `source_law` / law↔file |
+| A1 全國法規 | article `flno` → `LawSingle.aspx?pcode=&flno=N` | article identity | `law_article` permalink | dedup key |
+| D1 新竹市法規 | `LawContent.aspx?id=<id>` + `CategoryID` | law identity + category | city law by its `id` (separate namespace from PCode) | dedup / grouping |
+| all | publisher/agency + ROC date in the record | source → agency, source → period | `source.publisher`, `policy_event.date` | metadata, deterministic |
+
+**Normalising the join keys**
+
+- **PCode is case-inconsistent** in EY `相關連結` (both `pcode=` and `PCode=` seen in one record) — upper-case before matching to `law.moj_pcode`.
+- **The EY channel GUID tells the target type:** `5A8A0CB5B41DA11E` = 重要政策 (policy), `9277F759E41CCD91` = 新聞稿 (press → `source`), `448DE008087A1971` = 院會議案/報告 (`source`). Route the edge by channel.
+- Dedup each target before linking (a law by PCode, an EY page by its GUID, a file by `/File/{ID}`): the same law/press item is cited by many policies — one node, many `policy_*` rows.
+
+## Still needs text extraction (no structured link exists)
+
+- **law → law / article → article** citations inside law-page prose (`依○○法第○條`) are **plain text, not hyperlinks** — regex `《…》` / `「…法第…條」`, then map the name to a `law.moj_pcode`.
+- **policy → law / policy → policy** citations inside EY policy _article bodies_ are plain text; the on-page 相關連結 anchors are wrapped in opaque `PageRedirect.aspx?l=<guid>` indirection — **use the open-data JSON `相關連結` field above, not the HTML body.**
+- **績效報告 / 施政計畫 / 公報 PDFs** (C1–C3, B3, D2/D3/D5, A4-linked files): relations (mentioned laws, KPIs, numbers) live in the PDF text — extract after PDF→Markdown (law-name match + Gemma statistic extraction, per the companion plan).
+- **B1 bills** reference the law they amend by **name**, not ID — match the name to `law` (semi-structured; tag `keyword`, not `link`).
+
+> Reference: the central **行政院公報** open data (companion plan, a _Later_ source) is the gold standard here — its per-notice XML carries explicit `Doc_Style_SName` (legal basis, e.g. 行政程序法第159條) and `Keyword` (law names) fields that map straight to `source_law`. 新竹市公報 (D2) has **no** such XML — its notices are PDFs, so D2 relations need text extraction.
+
 ## Open items
 
+- **Extend the link match-type.** The companion plan tags each link row `keyword` / `llm` / `manual`; add **`link`** (structured, deterministic) for the edges above, and record it in the schema and `CLAUDE.md` in the same PR.
 - **B4 (NDC)** is the only source blocked by anti-bot protection. Before building a Playwright path, check `data.gov.tw` / RSS for the same 國家施政計畫 data. Decide whether NDC is in scope for the first round if it needs a separate browser fetcher.
 - **JS pagination** (D2, D3, D5) needs either the backing request replicated or a `PageSize=全部`/`size=500` override; keep a headless-browser fallback ready.
 - **ZIP sources** (D2, D3, A1): extract into isolated dirs, keep raw ZIP in `raw_document`.
