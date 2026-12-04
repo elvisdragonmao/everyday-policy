@@ -13,6 +13,9 @@ RUN pnpm install --frozen-lockfile
 COPY tsconfig.base.json ./
 COPY apps ./apps
 COPY packages ./packages
+# db/ (migrate.js + migrations) so the one-shot `migrate` compose service can run `pnpm db:migrate`
+# from this build stage (`target: build`). Not copied into the slim runtime below.
+COPY db ./db
 RUN pnpm build && pnpm --filter @everyday-policy/api deploy --prod /out
 
 FROM node:24.15.0-bookworm-slim AS runtime
