@@ -20,6 +20,11 @@ DATASET = "98"
 SOURCE_NAME = "行政院施政方針與報告"
 STAGE = "施政報告"
 
+# Raw data — open these to see what we parse:
+#   catalog (human landing): https://www.ey.gov.tw/opendata/BF42D887A7B414E2/98
+LIST_URL = "https://www.ey.gov.tw/NewOpenData/json/98"  # metadata-only JSON array (~122 records)
+EXAMPLE_URL = "https://www.ey.gov.tw/File/D5941370CFB8EEE7"  # one 相關檔案 report PDF
+
 
 def fetch_pdf(client: HttpClient, url: str) -> bytes | None:
     """Download one attachment; return its bytes, or None if it did not come back 200."""
