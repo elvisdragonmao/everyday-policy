@@ -1,1 +1,6 @@
 pnpm-lock.yaml
+**/.venv
+**/__pycache__
+**/.pytest_cache
+**/dist
+packages/crawler/uv.lock
