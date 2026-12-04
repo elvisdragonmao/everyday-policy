@@ -7,7 +7,6 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 COPY packages/contracts/package.json packages/contracts/
-COPY packages/crawler/package.json packages/crawler/
 RUN pnpm install --frozen-lockfile
 
 COPY tsconfig.base.json ./
