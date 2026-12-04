@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <DataSet Sender_NAME="行政院主計總處" Tab_NAME="消費者物價基本分類指數">
-<Obs><Item>總指數(指數基期：民國110年=100)</Item><TIME_PERIOD>2020M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>原始值</TYPE><Item_VALUE>99.00</Item_VALUE></Obs>
-<Obs><Item>總指數(指數基期：民國110年=100)</Item><TIME_PERIOD>2020M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>年增率(%)</TYPE><Item_VALUE>1.86</Item_VALUE></Obs>
+<Obs><Item>總指數(指數基期：民國110年=100)</Item><TIME_PERIOD>2024M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>原始值</TYPE><Item_VALUE>99.00</Item_VALUE></Obs>
+<Obs><Item>總指數(指數基期：民國110年=100)</Item><TIME_PERIOD>2024M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>年增率(%)</TYPE><Item_VALUE>1.86</Item_VALUE></Obs>
 <Obs><Item>食物類</Item><TIME_PERIOD>1981M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>原始值</TYPE><Item_VALUE>52.95</Item_VALUE></Obs>
-<Obs><Item>食物類</Item><TIME_PERIOD>2020M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>原始值</TYPE><Item_VALUE></Item_VALUE></Obs>
+<Obs><Item>食物類</Item><TIME_PERIOD>2024M01</TIME_PERIOD><FREQ>M</FREQ><TYPE>原始值</TYPE><Item_VALUE></Item_VALUE></Obs>
 </DataSet>

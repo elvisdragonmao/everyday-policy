@@ -244,22 +244,16 @@ Central-government macro statistics (CPI, 失業率, 薪資, GDP, 家庭收支�
   - **CSV** (家庭收支): a 年 column + measure columns (unit in the header, e.g. `…-億元`).
 - **Extraction:** `requests` → metadata JSON → resource URL → fetch file → auto-detect shape → one `statistic` per numeric cell. → fills `source`, `statistic`, `source_statistic`.
 - **Mapping to `statistic`:** `name` = `{dataset title} / {item|column}` (+ TYPE qualifier for Obs); `number` = the cell; `unit` = inferred from the item/column (`%`, 元, 億元, 指數, 人…); `period` = normalized (`2026M10` → `2026-10`, else the year); `region` = 全國; `quote` = the row/obs.
-- **Volume bound:** keep only periods in year ≥ `SINCE` (default 2020) — CPI alone is 81 subcategories × monthly × 2 types, so SINCE=2020 ≈ 13k CPI stats; raise `SINCE` (or add per-dataset item filtering) to tighten.
+- **Volume bound:** keep only periods in year ≥ `SINCE` (default **2023**) — CPI alone is 81 subcategories × monthly × 2 types, so SINCE=2023 ≈ 7k CPI stats; raise `SINCE` (or add per-dataset item filtering) to tighten.
 - **Gotchas:** no keyless search → curate dataset ids; Cloudflare fronts data.gov.tw (metadata/download OK with a browser UA, ≤1 req/s); large files (CPI XML ~16 MB); mixed ROC/Gregorian (file periods Gregorian, index base years ROC); many data.gov.tw datasets are document indexes, not numbers → whitelist statistical ones only; skip empty/`-` values.
 - **Verdict:** clean, fresh, low-junk **with curation**. Implemented; the main knob is `SINCE` / which items to keep for CPI.
 
-## E2. 主計總處 nstatdb 總體統計資料庫 SDMX-JSON API — ⚠ INVESTIGATED, SKIP (stale)
+## Alternatives considered (not used)
 
-- A clean, self-describing SDMX-JSON REST API, no key: `…/dgbasAll/webMain.aspx?sdmx/<CODE>/all` (metadata) and `?sdmx/<CODE>/<dims>.<FREQ>&startTime=&endTime=` (data). Catalog = the API-doc PDF's 附表一 (~230 功能代碼 like `A040101020`). Series keyed by `i:j:k` composite index, decoded via the response `structure`.
-- **Blocker — frozen:** verified CPI `A030601015` ends **2020-M5**, labour `A040101020` ends 2021-M7, despite a fresh `prepared` timestamp. Current figures are not here; they are the provider files (E1).
-- Other gotchas (if ever revived): errors return **HTTP 200** plaintext (sniff content-type, don't trust status); unit is not a field (hardcode per table); per-table filter quirks; the double-slash `sdmx//<CODE>/all` form is broken (use single slash).
-- **Verdict:** nicer than raw XML, but a legacy/dead endpoint. **SKIP** unless DGBAS exposes a current instance.
+Probed 2026-12-05 and rejected, recorded here so they are not re-investigated:
 
-## E3. 政府資料開放平臺 (data.gov.tw) as a general source — ⚠ SKIP (as a generic crawler)
-
-- Not CKAN; custom **v2 REST + Nuxt SPA + Cloudflare**. Dataset **metadata + resource download are keyless**; **keyword search needs a free API key** (the public search page is a data-less SPA, so datasets cannot be discovered anonymously).
-- Heterogeneous: every dataset invents its own columns, formats vary (XML/CSV/JSON), and many "datasets" are attachment/document indexes, not numeric rows → a blind sweep is very junky.
-- **Verdict:** do **not** build a generic data.gov.tw crawler. Use it only as the keyless metadata resolver for a curated dataset-id allowlist — that is exactly path E1. Optionally register one API key later to discover new candidate ids for manual review.
+- **主計總處 nstatdb SDMX-JSON API** (`…/dgbasAll/webMain.aspx?sdmx/<CODE>/…`) — a clean, keyless, self-describing API, but **frozen**: CPI ends 2020-M5, labour 2021-M7 despite a fresh timestamp. The current figures live in the provider files (E1), so this is skipped.
+- **A generic data.gov.tw crawler** — dataset metadata + download are keyless, but **keyword search needs a free API key** and the catalog is heterogeneous (many entries are document indexes, not numbers). So data.gov.tw is used only as the keyless metadata resolver for E1's curated ids, not as a general source.
 
 ---
 
@@ -284,8 +278,6 @@ Central-government macro statistics (CPI, 失業率, 薪資, GDP, 家庭收支�
 | D4 | 新竹市公開資料 API | JSON REST | inline JSON tables | `requests` (`/API/V3/docs`) | `statistic` |
 | D5 | 新竹市施政績效報告 | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
 | E1 | 主計總處總體統計 (via data.gov.tw) ✅ `central-stats` | metadata (keyless) → provider file (`<Obs>` XML / flat XML / CSV) | XML/CSV (fresh) | `requests`+`xml`/`csv` | `source`, `statistic` |
-| E2 | 主計總處 nstatdb API | SDMX-JSON (⚠ frozen 2020–2021) — not implemented | — | — | — (skip; stale) |
-| E3 | data.gov.tw (generic) | ⚠ key-gated search + SPA — not a generic crawler | — | — | — (skip; use E1) |
 
 # Structured relation signals (building source↔entity relations)
 
@@ -325,7 +317,7 @@ The 關聯資訊 stage (see [`docs/workflow.md`](docs/workflow.md) and the compa
 
 - **Extend the link match-type.** The companion plan tags each link row `keyword` / `llm` / `manual`; add **`link`** (structured, deterministic) for the edges above, and record it in the schema and `CLAUDE.md` in the same PR.
 - **B4 (NDC)** — implemented via a headless-browser fetch (`crawler.browser`, the optional `browser` extra); Cloudflare clears and the plan PDFs on `ws.ndc.gov.tw` fetch over plain HTTP.
-- **Central statistics (E1)** — implemented as `central-stats` with CPI (6019), 失業率 (6637), 薪資 (9634), GDP (44218), 家庭收支 (6565): curated dataset ids → keyless metadata → provider file (`<Obs>` XML / flat XML / CSV, auto-detected). nstatdb (E2) frozen, generic data.gov.tw (E3) skipped. Open knob: `SINCE` (volume) and whether to item-filter CPI's 81 subcategories.
+- **Central statistics (E1)** — implemented as `central-stats` with CPI (6019), 失業率 (6637), 薪資 (9634), GDP (44218), 家庭收支 (6565): curated dataset ids → keyless metadata → provider file (`<Obs>` XML / flat XML / CSV, auto-detected). The nstatdb SDMX-JSON API is frozen and a generic data.gov.tw crawler is skipped (see "Alternatives considered"). Open knob: `SINCE` (default 2023) and whether to item-filter CPI's 81 subcategories.
 - **JS pagination** (D2, D3, D5) needs either the backing request replicated or a `PageSize=全部`/`size=500` override; keep a headless-browser fallback ready.
 - **ZIP sources** (D2, D3, A1): extract into isolated dirs, keep raw ZIP in `raw_document`.
 - Confirm no source hides **DOC/DOCX/ODT** (none seen so far) before dropping that extraction path.
