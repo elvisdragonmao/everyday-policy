@@ -8,6 +8,8 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     expose:
       - "3000"
     healthcheck:
@@ -18,12 +20,32 @@ services:
       start_period: 10s
     restart: unless-stopped
 
+  # One-shot: apply pending migrations, then exit. The app waits for this to complete successfully
+  # (depends_on above), so the schema is ready before anything serves. Built from the app image's
+  # build stage, which has pnpm + db/ + node-pg-migrate.
+  migrate:
+    build:
+      context: .
+      target: build
+    environment:
+      PGHOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+    depends_on:
+      db:
+        condition: service_healthy
+    command: ["pnpm", "db:migrate", "up"]
+    restart: "no"
+
   db:
-    image: postgres:17-bookworm
+    image: paradedb/paradedb:0.27.1-pg17@sha256:8e5483653e2af1b904428dd025e4ac9564c01a4e10d3af196e73537f8cb94c3f
     environment:
       POSTGRES_DB: everyday_policy
       POSTGRES_USER: everyday_policy
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+    # Publish to the host (loopback only) so host-run tools — pnpm db:migrate, pnpm test — can reach
+    # it. Set PGPORT in .env if 5432 is taken locally.
+    ports:
+      - "127.0.0.1:${PGPORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
