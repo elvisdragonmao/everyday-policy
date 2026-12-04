@@ -20,10 +20,10 @@ DATASET = "40"
 SOURCE_NAME = "行政院院會決議"
 STAGE = "院會決議"
 
-# Raw data — open these to see what we parse:
-#   catalog (human landing): https://www.ey.gov.tw/opendata/BF42D887A7B414E2/40
-LIST_URL = "https://www.ey.gov.tw/NewOpenData/json/40"  # full JSON array (~500 records)
-EXAMPLE_URL = "https://www.ey.gov.tw/Page/448DE008087A1971/4985a175-7eee-4607-a673-16ee961b592d"  # one record's 來源網址
+# Open these to see the data source:
+WEBSITE_URL = "https://www.ey.gov.tw/Page/B572E2F7D8DF5CE1"  # 院會議案 page on ey.gov.tw (human view)
+LIST_URL = "https://www.ey.gov.tw/NewOpenData/json/40"  # the open-data API for it (~500 records)
+EXAMPLE_URL = "https://www.ey.gov.tw/Page/448DE008087A1971/4985a175-7eee-4607-a673-16ee961b592d"  # one 議案
 EXAMPLE_ATTACHMENT = "https://www.ey.gov.tw/File/4B6B270F78E03701"  # a 相關檔案 report download
 
 

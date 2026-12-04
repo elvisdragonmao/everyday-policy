@@ -19,10 +19,10 @@ from crawler.sources import base, ey_opendata
 DATASET = "34"
 SOURCE_NAME = "行政院重要政策"
 
-# Raw data — open these to see what we parse:
-#   catalog (human landing): https://www.ey.gov.tw/opendata/BF42D887A7B414E2/34
-LIST_URL = "https://www.ey.gov.tw/NewOpenData/json/34"  # full JSON array (~344 records)
-EXAMPLE_URL = "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/be12aa24-b1b9-40dc-8432-1f549a23bf02"  # one policy's 來源網址
+# Open these to see the data source:
+WEBSITE_URL = "https://www.ey.gov.tw/Page/2124AB8A95F79A75"  # 重要政策 page on ey.gov.tw (human view)
+LIST_URL = "https://www.ey.gov.tw/NewOpenData/json/34"  # the open-data API for it (~344 records)
+EXAMPLE_URL = "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/be12aa24-b1b9-40dc-8432-1f549a23bf02"  # one policy
 
 
 def load(conn: psycopg.Connection, record: dict) -> dict[str, int]:
