@@ -22,8 +22,8 @@ src/crawler/
   http.py        the ONLY code that touches the network: browser headers, ≤1 req/s/host, retries,
                  logs every non-200. Government sites 403 a bare request — send the full header set.
   raw.py         save_raw_document(): content hash + one raw_document row. Parsers read it, never the net.
-  html.py        extract_text(): visible text from an HTML page (shared content-only fallback)
-  keywords.py    from_html(): bold/underlined runs as keyword candidates (抓粗體)
+  html.py        extract_text(html, selector): text from a declared content container (include-only)
+  keywords.py    from_html(html, selector) / from_pdf(data): emphasis runs as keywords (抓粗體)
   pdf.py         PDF text extraction (PyMuPDF)
   dates.py       ROC date conversion (中華民國115年11月27日 → 2026-11-27)
   db.py          connect() + .env loading (shared with pipeline)
@@ -55,6 +55,7 @@ Then add `from crawler.sources import ey_policies  # noqa: F401` to `registered.
 - **Only `http.py` touches the network.** Parsers read `raw_document`; a parser fix never re-downloads.
 - **Save the raw bytes before parsing** (`save_raw_document`) — content hash dedupes re-fetches.
 - **Dates** go through `dates.py`; **text stays Traditional Chinese**.
+- **HTML extraction is include-only**: a source declares its content container's CSS selector and `html.extract_text` / `keywords.from_html` scope to it, so nav and sidebars are never harvested. PDF emphasis is bold only (`keywords.from_pdf`, via font flags/name) — PDF has no underline text attribute, so underline is not detected there.
 - **Every link row records `found_by`** (`keyword` | `similarity` | `llm` | `manual`) so wrong links are traceable.
 - **Only policy-listing sources create `policy` rows** (行政院重要政策, 施政計畫, per-agency hubs). Reports and notices become `source`; otherwise every document turns into its own "policy".
 
