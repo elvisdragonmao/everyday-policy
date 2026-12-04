@@ -226,26 +226,61 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 
 ---
 
+# Group E — 中央統計 (主計總處 總體統計) — probed 2026-12-05
+
+Central-government macro statistics (CPI, 失業率, 薪資, GDP, 家庭收支…). Two access paths were probed. The clean standalone API is **frozen**, so the recommended path is the provider file reached through data.gov.tw's keyless metadata. Both fill `statistic` (爬資料). Numbers here are already structured (not report prose), so no Gemma.
+
+## E1. 主計總處總體統計 — via data.gov.tw metadata → provider XML — ✅ RECOMMENDED
+
+- **Why this path:** the nstatdb SDMX-JSON API (E2) is frozen at 2020–2021, but each statistics dataset's **current** file is published on the agency's own server and indexed by data.gov.tw, whose dataset **metadata is keyless**. So: a curated set of dataset ids → data.gov.tw metadata (current resource URL) → provider `<Obs>` XML (fresh) → `statistic`. The XML is the same `<DataSet><Obs>` shape the PoC `dgbas_stats` already parses, so that parser is reused; resolving the URL from metadata keeps it current instead of hardcoding a file path.
+- **URLs (verified 2026-12-05):**
+  - WEBSITE_URL: `https://data.gov.tw/dataset/6019` (消費者物價基本分類指數)
+  - LIST_URL: a curated dataset-id allowlist (no keyless search — see gotchas). Metadata: `GET https://data.gov.tw/api/v2/rest/dataset/{id}` → `result.distribution[].resourceDownloadUrl` (keyless, 200 JSON).
+  - EXAMPLE_URL: `https://ws.dgbas.gov.tw/001/Upload/461/relfile/11525/230555/pr0101a1m.xml` (CPI; latest period **2026M10**, 81 series — confirmed current).
+- **Data type / structure:** data.gov.tw metadata JSON → provider XML `<DataSet><Obs>` with `Item` (indicator; base/unit often in parens, e.g. 指數基期：民國110年=100), `TIME_PERIOD` (`2026M10`), `FREQ` (M/Q/A), `TYPE` (原始值 / 年增率(%)), `Item_VALUE` (can be empty). One `<Obs>` with a value = one `statistic`.
+- **Extraction:** `requests` → metadata JSON → resource URL → stream-parse the XML (up to ~16 MB; iterate `<Obs>`). → fills `source`, `statistic`, `source_statistic`.
+- **Mapping to `statistic`:** `name` = `{dataset title} / {Item}` (+ TYPE qualifier); `number` = `Item_VALUE`; `unit` = inferred (index base from the `Item` parens; `%` when TYPE=年增率); `period` = normalized `TIME_PERIOD` (2026M10 → 2026-10); `region` = 全國/臺灣地區; `quote` = `行政院主計總處 {table}:{Item}|{TYPE}|{TIME_PERIOD}`.
+- **Gotchas:** no keyless search → curate dataset ids; Cloudflare fronts data.gov.tw (metadata/download OK with a browser UA, keep ≤1 req/s); large XML → stream; mixed ROC/Gregorian (file periods Gregorian, index base years ROC); many data.gov.tw datasets are document indexes, not numbers → whitelist statistical ones only; skip empty `Item_VALUE` rows.
+- **Verdict:** clean, fresh, low-junk **with curation**. Recommended for the central macro indicators.
+
+## E2. 主計總處 nstatdb 總體統計資料庫 SDMX-JSON API — ⚠ INVESTIGATED, SKIP (stale)
+
+- A clean, self-describing SDMX-JSON REST API, no key: `…/dgbasAll/webMain.aspx?sdmx/<CODE>/all` (metadata) and `?sdmx/<CODE>/<dims>.<FREQ>&startTime=&endTime=` (data). Catalog = the API-doc PDF's 附表一 (~230 功能代碼 like `A040101020`). Series keyed by `i:j:k` composite index, decoded via the response `structure`.
+- **Blocker — frozen:** verified CPI `A030601015` ends **2020-M5**, labour `A040101020` ends 2021-M7, despite a fresh `prepared` timestamp. Current figures are not here; they are the provider files (E1).
+- Other gotchas (if ever revived): errors return **HTTP 200** plaintext (sniff content-type, don't trust status); unit is not a field (hardcode per table); per-table filter quirks; the double-slash `sdmx//<CODE>/all` form is broken (use single slash).
+- **Verdict:** nicer than raw XML, but a legacy/dead endpoint. **SKIP** unless DGBAS exposes a current instance.
+
+## E3. 政府資料開放平臺 (data.gov.tw) as a general source — ⚠ SKIP (as a generic crawler)
+
+- Not CKAN; custom **v2 REST + Nuxt SPA + Cloudflare**. Dataset **metadata + resource download are keyless**; **keyword search needs a free API key** (the public search page is a data-less SPA, so datasets cannot be discovered anonymously).
+- Heterogeneous: every dataset invents its own columns, formats vary (XML/CSV/JSON), and many "datasets" are attachment/document indexes, not numeric rows → a blind sweep is very junky.
+- **Verdict:** do **not** build a generic data.gov.tw crawler. Use it only as the keyless metadata resolver for a curated dataset-id allowlist — that is exactly path E1. Optionally register one API key later to discover new candidate ids for manual review.
+
+---
+
 # Summary table
 
-| #   | Source                      | Data type                                                  | Content location        | Primary tool                   | Fills                    |
-| --- | --------------------------- | ---------------------------------------------------------- | ----------------------- | ------------------------------ | ------------------------ |
-| A1  | 全國法規資料庫              | ZIP-of-JSON                                                | inline (`LawArticles`)  | `requests`+`ijson`             | `law`, `law_article`     |
-| A2  | 行政院重要政策 (34)         | JSON array                                                 | inline (`內容`)         | `requests`                     | `policy`                 |
-| A3  | 行政院院會決議 (40)         | JSON array                                                 | inline + `/File` PDFs   | `requests`+`pdfplumber`        | `source`, `policy_event` |
-| A4  | 行政院施政方針與報告 (98)   | JSON (metadata)                                            | `/File` PDFs only       | `requests`+`pdfplumber`        | `source`, `policy_event` |
-| B1  | 行政院進行中法案            | HTML hub→bill list (`/Page/B7DE…`)                         | list HTML + roll-up PDF | `bs4`+`pdfplumber`             | `law`, `source`          |
-| B2  | 行政院重要政策 (HTML)       | ⚠ DUPLICATE of A2 — not implemented (use the API)          | —                       | —                              | — (see A2)               |
-| B3  | 行政院施政方針與報告 (HTML) | ⚠ DUPLICATE of A4 — not implemented (use the API)          | —                       | —                              | — (see A4)               |
-| B4  | 國家施政計劃 (NDC)          | ⚠ Cloudflare                                               | unknown (needs browser) | Playwright / check data.gov.tw | `policy`                 |
-| C1  | 財政部績效報告              | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| C2  | 主計總處績效報告            | HTML list (mixed)→PDF                                      | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| C3  | 人事行政總處績效報告        | HTML list (`informationlist?uid=98`)→detail→PDF            | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| D1  | 新竹市主管法規              | ASP.NET list→detail                                        | `LawContent.aspx` HTML  | `bs4` (print route)            | `law`, `law_article`     |
-| D2  | 新竹市公報                  | JSP list→PDF/ZIP                                           | PDF/ZIP                 | `bs4`+`pdfplumber`             | `source`, `policy_event` |
-| D3  | 新竹市施政計畫              | HTML list→ZIP/PDF                                          | ZIP/PDF                 | `bs4`+`pdfplumber`             | `policy`/`source`        |
-| D4  | 新竹市公開資料 API          | JSON REST                                                  | inline JSON tables      | `requests` (`/API/V3/docs`)    | `statistic`              |
-| D5  | 新竹市施政績效報告          | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
+| #   | Source                             | Data type                                                  | Content location        | Primary tool                   | Fills                    |
+| --- | ---------------------------------- | ---------------------------------------------------------- | ----------------------- | ------------------------------ | ------------------------ |
+| A1  | 全國法規資料庫                     | ZIP-of-JSON                                                | inline (`LawArticles`)  | `requests`+`ijson`             | `law`, `law_article`     |
+| A2  | 行政院重要政策 (34)                | JSON array                                                 | inline (`內容`)         | `requests`                     | `policy`                 |
+| A3  | 行政院院會決議 (40)                | JSON array                                                 | inline + `/File` PDFs   | `requests`+`pdfplumber`        | `source`, `policy_event` |
+| A4  | 行政院施政方針與報告 (98)          | JSON (metadata)                                            | `/File` PDFs only       | `requests`+`pdfplumber`        | `source`, `policy_event` |
+| B1  | 行政院進行中法案                   | HTML hub→bill list (`/Page/B7DE…`)                         | list HTML + roll-up PDF | `bs4`+`pdfplumber`             | `law`, `source`          |
+| B2  | 行政院重要政策 (HTML)              | ⚠ DUPLICATE of A2 — not implemented (use the API)          | —                       | —                              | — (see A2)               |
+| B3  | 行政院施政方針與報告 (HTML)        | ⚠ DUPLICATE of A4 — not implemented (use the API)          | —                       | —                              | — (see A4)               |
+| B4  | 國家施政計劃 (NDC)                 | ⚠ Cloudflare                                               | unknown (needs browser) | Playwright / check data.gov.tw | `policy`                 |
+| C1  | 財政部績效報告                     | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
+| C2  | 主計總處績效報告                   | HTML list (mixed)→PDF                                      | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
+| C3  | 人事行政總處績效報告               | HTML list (`informationlist?uid=98`)→detail→PDF            | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
+| D1  | 新竹市主管法規                     | ASP.NET list→detail                                        | `LawContent.aspx` HTML  | `bs4` (print route)            | `law`, `law_article`     |
+| D2  | 新竹市公報                         | JSP list→PDF/ZIP                                           | PDF/ZIP                 | `bs4`+`pdfplumber`             | `source`, `policy_event` |
+| D3  | 新竹市施政計畫                     | HTML list→ZIP/PDF                                          | ZIP/PDF                 | `bs4`+`pdfplumber`             | `policy`/`source`        |
+| D4  | 新竹市公開資料 API                 | JSON REST                                                  | inline JSON tables      | `requests` (`/API/V3/docs`)    | `statistic`              |
+| D5  | 新竹市施政績效報告                 | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
+| E1  | 主計總處總體統計 (via data.gov.tw) | dataset metadata (keyless) → provider `<Obs>` XML          | XML (fresh)             | `requests`+`xml`               | `source`, `statistic`    |
+| E2  | 主計總處 nstatdb API               | SDMX-JSON (⚠ frozen 2020–2021) — not implemented           | —                       | —                              | — (skip; stale)          |
+| E3  | data.gov.tw (generic)              | ⚠ key-gated search + SPA — not a generic crawler           | —                       | —                              | — (skip; use E1)         |
 
 # Structured relation signals (building source↔entity relations)
 
@@ -284,7 +319,8 @@ The 關聯資訊 stage (see [`docs/workflow.md`](docs/workflow.md) and the compa
 ## Open items
 
 - **Extend the link match-type.** The companion plan tags each link row `keyword` / `llm` / `manual`; add **`link`** (structured, deterministic) for the edges above, and record it in the schema and `CLAUDE.md` in the same PR.
-- **B4 (NDC)** is the only source blocked by anti-bot protection. Before building a Playwright path, check `data.gov.tw` / RSS for the same 國家施政計畫 data. Decide whether NDC is in scope for the first round if it needs a separate browser fetcher.
+- **B4 (NDC)** — implemented via a headless-browser fetch (`crawler.browser`, the optional `browser` extra); Cloudflare clears and the plan PDFs on `ws.ndc.gov.tw` fetch over plain HTTP.
+- **Central statistics (E1).** Reach the current macro stats (CPI, 失業率, 薪資, GDP, 家庭收支) through a curated **data.gov.tw dataset-id allowlist → keyless metadata → provider `<Obs>` XML** (confirmed fresh, CPI latest 2026M10). The nstatdb SDMX-JSON API (E2) is **frozen at 2020–2021** and is not used; a generic data.gov.tw crawler (E3) is skipped (key-gated search, heterogeneous/junky). Decide the first-round dataset-id allowlist; reuse the PoC `dgbas_stats` `<Obs>` parser.
 - **JS pagination** (D2, D3, D5) needs either the backing request replicated or a `PageSize=全部`/`size=500` override; keep a headless-browser fallback ready.
 - **ZIP sources** (D2, D3, A1): extract into isolated dirs, keep raw ZIP in `raw_document`.
 - Confirm no source hides **DOC/DOCX/ODT** (none seen so far) before dropping that extraction path.
