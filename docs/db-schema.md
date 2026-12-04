@@ -1,0 +1,208 @@
+# Database schema plan
+
+The database holds the first-round crawl as linked **Policy / Law / Source / Statistic** records plus the searchable text and the pages the batch generates. This doc is the schema design.
+
+**Sources, in priority order:**
+
+1. **Our plan** — [`../Data Collection & Storage Plan for Policy Page Generation.md`](../Data%20Collection%20%26%20Storage%20Plan%20for%20Policy%20Page%20Generation.md) and the workflow it encodes, [`workflow.md`](workflow.md). **This wins on every conflict.**
+2. **The PoC schema** on branch `pipeline/deploy-embed` (`db/migrations/0001`–`0005`), reused where it already matches the plan.
+
+Where the two differ, this doc follows the plan and flags the change under [Deltas from the PoC](#deltas-from-the-poc).
+
+## Stack and conventions
+
+- **Postgres 17** with **ParadeDB `pg_search`** (BM25) and **`pgvector`** (vector similarity). `pg_search` requires `pgvector`; both are created explicitly in `0001_extensions.sql`.
+  - ⚠️ `compose.yaml` on `main` still runs the stock `postgres:17-bookworm` image, which has neither extension. Building the schema means switching the `db` service to a ParadeDB image (ParadeDB ships `pg_search` + `pgvector`) or a Postgres image with both installed. Tracked as an open question below.
+- **Database / role:** `everyday_policy` / `everyday_policy` (see `compose.yaml`, `apps/api/src/db/pool.ts`).
+- **Keys:** every table has `id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY`.
+- **Migrations:** plain SQL in `db/migrations/NNNN_name.sql`, each with an `-- Up Migration` / `-- Down Migration` split, applied in numeric order by `node-pg-migrate` (`pnpm db:migrate` / `db:migrate:down`). The TS side owns migration so they run in the container Dokploy deploys.
+- **Text stays Traditional Chinese.** Dates are stored as `date` / `timestamptz` after ROC conversion.
+- **Timestamps** default to `now()` and are `timestamptz`.
+
+## ERD
+
+```mermaid
+erDiagram
+    raw_document ||--o{ source : raw_document_id
+    source       ||--o{ statistic : source_id
+    law          ||--o{ law_article : law_id
+
+    policy ||--o{ generated_page : policy_id
+    policy ||--o{ policy_event : policy_id
+    law    ||--o{ policy_event : law_id
+    source ||--o{ policy_event : source_id
+
+    policy    ||--o{ policy_law : ""
+    law       ||--o{ policy_law : ""
+    policy    ||--o{ policy_policy : "(self, related)"
+    policy    ||--o{ policy_source : ""
+    source    ||--o{ policy_source : ""
+    source    ||--o{ source_law : ""
+    law       ||--o{ source_law : ""
+    source    ||--o{ source_statistic : ""
+    statistic ||--o{ source_statistic : ""
+    policy    ||--o{ policy_statistic : ""
+    statistic ||--o{ policy_statistic : ""
+```
+
+`chunk` and `keyword` are **polymorphic** (`owner_type` + `owner_id` over `policy | law_article | source`) and carry no foreign key, so they are left out of the ERD and described below.
+
+## Core tables (`0002_core.sql`)
+
+### `raw_document` — exact copy of every fetched page
+
+Lets parsers re-run without re-crawling, and `content_hash` lets a later scheduler skip unchanged pages.
+
+| Column                  | Type          | Notes                                 |
+| ----------------------- | ------------- | ------------------------------------- |
+| `url`                   | text NOT NULL |                                       |
+| `source_name`           | text NOT NULL | which loader fetched it               |
+| `fetched_at`            | timestamptz   | default `now()`                       |
+| `content_hash`          | text NOT NULL | indexed; `UNIQUE (url, content_hash)` |
+| `mime`                  | text          |                                       |
+| `raw_json` / `raw_text` | jsonb / text  | whichever the fetch produced          |
+
+### `policy` — one row per policy page
+
+`short_summary` is what search matches; `full_summary` feeds the TL;DR. Rows are created **only** from sources that list policies (行政院重要政策, 施政計畫 items, the two pilots), per the plan's "Where policy rows come from" rule.
+
+| Column                          | Type          | Notes                                                                                                                          |
+| ------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                          | text NOT NULL |                                                                                                                                |
+| `agency`, `measure_type`, `url` | text          |                                                                                                                                |
+| `region`                        | text NOT NULL |                                                                                                                                |
+| `plain_keywords`                | text[]        | free-text keywords; default `{}`                                                                                               |
+| `short_summary`, `full_summary` | text          | written once per changed policy (see below)                                                                                    |
+| `summary_input_hash`            | text          | **`0005`** — hash of the evidence the summary was written from; the summarize stage skips a policy whose evidence is unchanged |
+| `summary_model`                 | text          | **`0005`** — which model wrote the summary                                                                                     |
+
+### `law` / `law_article`
+
+`law` holds central and local laws and orders (`moj_pcode` is unique). `law_article` lets a page quote the exact article (`UNIQUE (law_id, article_no)`, `ON DELETE CASCADE`).
+
+### `source` — anything we cite
+
+Reports, plans, news, and **Threads comments** (one row per comment, `is_official = false`).
+
+| Column                         | Type                    | Notes                                                                                                                             |
+| ------------------------------ | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `raw_document_id`              | bigint → `raw_document` | `ON DELETE SET NULL`                                                                                                              |
+| `is_official`                  | boolean NOT NULL        | default `true`; `false` for news / Threads                                                                                        |
+| `link`, `publisher`, `summary` | text                    | 網址 / 網站 / 內文                                                                                                                |
+| `published_at`                 | date                    |                                                                                                                                   |
+| `external_id`                  | text                    | indexed; native id (公報 GazetteId, bill number) for citing and cross-source dedup                                                |
+| `meta`                         | jsonb                   | **proposed (plan)** — type-specific fields that have no column of their own, e.g. a Threads comment's 板 and author; default `{}` |
+
+### `statistic` — one number with its context
+
+`name`, `number numeric`, `unit`, `period`, `region`, `source_id` (→ `source`, `SET NULL`), `quote` (the sentence it came from — every quote must be found word-for-word in its source text).
+
+### `policy_event` — dated process steps
+
+提案 / 預告 / 三讀 / 公布 / 施行 as separate dated events, so 目前階段 is not a single progress field. Anchored to a `policy`, a `law`, or a `source` — a `CHECK` requires at least one anchor, since a 公報 notice becomes an event before law-linking fills in `law_id`/`policy_id`.
+
+### `generated_page` — the page the batch built
+
+Cache of the page Gemma wrote and the records it cited, keyed by `UNIQUE (policy_id, input_hash)`.
+
+| Column         | Type              | Notes                                                                                                     |
+| -------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
+| `policy_id`    | bigint → `policy` | `ON DELETE CASCADE`                                                                                       |
+| `content_json` | jsonb NOT NULL    | one field per section (TL;DR, 和我的關係, 目前階段, 決策依據, 各方論點, 追蹤／行動)                       |
+| `chart_json`   | jsonb             | **proposed (plan)** — the AI-drawn charts (丟給 AI 畫圖表); default `'[]'`                                |
+| `cited_ids`    | jsonb NOT NULL    | the records each sentence used; default `'[]'`                                                            |
+| `model`        | text              |                                                                                                           |
+| `input_hash`   | text NOT NULL     | the batch recomputes this from the policy and every linked record; an unchanged hash is skipped (有 diff) |
+| `generated_at` | timestamptz       | default `now()`                                                                                           |
+
+## Link tables (`0003_links.sql`)
+
+The relation step (關聯資訊) writes these ahead of time, so page generation and query serving read a ready-made graph. Two enums back them:
+
+- `found_by` = `('keyword', 'llm', 'manual')` — how the link was found, so wrong links can be traced and removed. Top-N similarity links from the relation step are recorded as `llm`.
+- `policy_law_relation` = `('reference', 'related')`.
+
+Every link table carries `found_by` and a nullable `score real`, with a uniqueness constraint so re-running the relation step is idempotent.
+
+| Table              | Links              | Unique on                        | Extra                                    |
+| ------------------ | ------------------ | -------------------------------- | ---------------------------------------- |
+| `policy_law`       | policy ↔ law       | `(policy_id, law_id, relation)`  | `relation` (default `related`)           |
+| `policy_policy`    | policy ↔ policy    | `(policy_id, related_policy_id)` | `CHECK (policy_id <> related_policy_id)` |
+| `policy_source`    | policy ↔ source    | `(policy_id, source_id)`         |                                          |
+| `source_law`       | source ↔ law       | `(source_id, law_id)`            |                                          |
+| `source_statistic` | source ↔ statistic | `(source_id, statistic_id)`      |                                          |
+| `policy_statistic` | policy ↔ statistic | `(policy_id, statistic_id)`      |                                          |
+
+Together these are the database's record of 公共政策對於所有東西的 relation.
+
+## Search and derived tables
+
+### `chunk` — the only table search runs on (`0004_chunk_search.sql`, changed by plan)
+
+A paragraph of every policy, law article and source. Polymorphic: `owner_type` ∈ `policy | law_article | source`, `owner_id`, no FK. Chunking is **idempotent** — an owner that already has chunks is skipped; re-chunking a changed owner means deleting its chunks first.
+
+| Column             | Type             | Notes                                                                                              |
+| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------- |
+| `owner_type`       | text NOT NULL    | `policy` / `law_article` / `source`; indexed with `owner_id`                                       |
+| `owner_id`         | bigint NOT NULL  |                                                                                                    |
+| `seq`              | integer NOT NULL | order within the owner                                                                             |
+| `source_paragraph` | int / text       | **proposed (plan)** — pointer back to the exact source paragraph (從 paragraph 對回文件 paragraph) |
+| `text`             | text NOT NULL    | one paragraph (內文切成 paragraph)                                                                 |
+| `embedding`        | vector(1024)     | Qwen3-Embedding-0.6B output, filled by the embed stage                                             |
+
+Indexes:
+
+- `chunk_owner` btree on `(owner_type, owner_id)`.
+- `chunk_search` **BM25** via `paradedb (id, (text::pdb.jieba))`, `key_field = 'id'` — the Jieba tokenizer, because the default splits on spaces. Jieba's dictionary is Simplified-trained, so Jieba-vs-`chinese_compatible` is re-tested on real Traditional-Chinese text (plan §storage).
+- `chunk_embedding` **HNSW** `vector_cosine_ops` — cosine similarity.
+
+> Retrieval runs BM25 **per owner type** then merges with vector results by reciprocal rank fusion, so law articles (≈99% of chunks) cannot crowd policies and sources out of a single global top-k.
+
+### `keyword` — bold terms (proposed, plan)
+
+Bold runs pulled from each cleaned document (抓粗體), stored per owner, feeding keyword search and the link step. Separate from `policy.plain_keywords` (free-text keywords on a policy); this is per-document extracted terms.
+
+| Column       | Type            | Notes                               |
+| ------------ | --------------- | ----------------------------------- |
+| `owner_type` | text NOT NULL   | `policy` / `law_article` / `source` |
+| `owner_id`   | bigint NOT NULL |                                     |
+| `term`       | text NOT NULL   | the bold run                        |
+| `weight`     | real            | frequency / emphasis; nullable      |
+
+Indexes: btree on `(term)` for lookup and on `(owner_type, owner_id)`.
+
+## How tables map to the workflow
+
+| Workflow stage ([workflow.md](workflow.md)) | Tables written / read |
+| --- | --- |
+| **爬取資訊** (crawl + 洗資料) | writes `raw_document`, `policy`, `law`, `law_article`, `source`, `statistic`, `policy_event` |
+| **關聯資訊** (relate) | writes `chunk` (text + `embedding`), `keyword`, all link tables; sets `policy.short_summary` / `full_summary` and their `summary_input_hash` / `summary_model` |
+| **生頁面** (batch generate) | reads everything linked to a policy; writes `generated_page` (gated by `input_hash` diff) |
+| **使用者查詢** (online) | reads `chunk` (BM25 + vector), `policy`, `keyword`; serves `generated_page` — never writes |
+
+## Deltas from the PoC
+
+Changes this plan makes to the `pipeline/deploy-embed` schema. Everything else is reused as-is.
+
+| Change | Table | Why | Migration |
+| --- | --- | --- | --- |
+| Paragraph chunking + back-pointer | `chunk.source_paragraph` (new column); chunks become paragraphs, not 300–500-char slices | Plan: 內文切成 paragraph, 從 paragraph 對回文件 paragraph. PoC `chunk.py` splits by char count and has no back-pointer | `0006` + rewrite `pipeline/chunk.py` |
+| AI charts stored with the page | `generated_page.chart_json` (new column) | Plan: 丟給 AI 畫圖表. PoC has no chart column | `0006` |
+| Bold-text keyword table | `keyword` (new table) | Plan: 抓粗體，存到關鍵字表. PoC has only `policy.plain_keywords` | `0007` |
+| Threads comment fields | `source.meta` (new jsonb column) | Plan stores 板 / author per comment; `source` has no column for them | `0007` |
+
+Proposed migration files:
+
+```text
+db/migrations/0006_chunk_paragraph_and_charts.sql   -- chunk.source_paragraph; generated_page.chart_json
+db/migrations/0007_keywords_and_source_meta.sql     -- keyword table; source.meta
+```
+
+Points that are **already aligned** (no change needed): batch generation gated by `generated_page (policy_id, input_hash)`; summaries cached via `policy.summary_input_hash`; precomputed relations in the six link tables with `found_by`/`score`; per-owner-type BM25 + RRF retrieval.
+
+## Open questions
+
+- [ ] **ParadeDB image.** Pick the `db` image that ships `pg_search` + `pgvector` and update `compose.yaml` + the Dokploy deploy. Until then `0001_extensions.sql` fails on stock Postgres.
+- [ ] **`source_paragraph` type.** An `int` paragraph index into the cleaned Markdown is simplest; a stable anchor (e.g. a paragraph hash) survives re-cleaning better. Decide before `0006`.
+- [ ] **Similarity vs LLM links.** The relation step records Top-N similarity links as `found_by = 'llm'`. If we want to tell embedding-similarity links apart from Gemma-authored ones, add a `'similarity'` value to the `found_by` enum.
+- [ ] **Threads `meta` vs columns.** `source.meta jsonb` keeps Threads-specific fields out of the shared columns; if 板/author become query filters, promote them to real columns later.
