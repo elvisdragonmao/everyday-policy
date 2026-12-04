@@ -38,6 +38,21 @@ _CONTENT_TABLES = (
 
 
 @pytest.fixture
+def report_pdf() -> bytes:
+    """A one-page PDF with a normal line and one bold run ("BOLD METRIC"), for report-source tests."""
+
+    import pymupdf
+
+    doc = pymupdf.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), "annual report body text", fontname="helv", fontsize=12)
+    page.insert_text((72, 100), "BOLD METRIC", fontname="hebo", fontsize=12)  # Helvetica-Bold
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+@pytest.fixture
 def conn():
     """A connection whose transaction starts empty and is always rolled back (never persists)."""
 

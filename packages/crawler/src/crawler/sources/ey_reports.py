@@ -11,10 +11,8 @@ from __future__ import annotations
 
 import psycopg
 
-from crawler import entities, keywords, pdf
 from crawler.http import HttpClient
-from crawler.raw import save_raw_document
-from crawler.sources import base, ey_opendata
+from crawler.sources import base, ey_opendata, report
 
 DATASET = "98"
 SOURCE_NAME = "行政院施政方針與報告"
@@ -42,28 +40,18 @@ def load(conn: psycopg.Connection, record: dict, attachments: list[tuple[str, by
     published_at = ey_opendata.parse_roc(record.get("上版日期"))
     totals = {"sources": 0, "events": 0, "keywords": 0}
     for url, data in attachments:
-        text = pdf.extract_text(data)
-        raw_document_id = save_raw_document(
-            conn, url=url, source_name=SOURCE_NAME, raw_text=text, mime="application/pdf"
+        counts = report.store_pdf(
+            conn,
+            url=url,
+            source_name=SOURCE_NAME,
+            data=data,
+            publisher=ey_opendata.AGENCY,
+            summary=title or None,
+            published_at=published_at,
+            stage=STAGE,
         )
-        with conn.cursor() as cur:
-            source_id, source_created = entities.upsert_source(
-                cur,
-                raw_document_id=raw_document_id,
-                source_name=SOURCE_NAME,
-                external_id=url,
-                link=url,
-                publisher=ey_opendata.AGENCY,
-                published_at=published_at,
-                summary=title or None,
-            )
-            _event_id, event_created = entities.insert_policy_event(
-                cur, stage=STAGE, date=published_at, source_id=source_id
-            )
-            written = entities.save_keywords(cur, "source", source_id, keywords.from_pdf(data))
-        totals["sources"] += int(source_created)
-        totals["events"] += int(event_created)
-        totals["keywords"] += written
+        for key in totals:
+            totals[key] += counts[key]
     return totals
 
 
