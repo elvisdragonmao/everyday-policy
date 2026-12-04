@@ -20,6 +20,7 @@ from __future__ import annotations
 # Skipped on purpose (crawl-data-plan: prefer the API): B2 重要政策 HTML == ey-policies (dataset 34);
 # B3 施政方針報告 HTML == ey-reports (dataset 98). B4 國家施政計畫 (NDC) is Cloudflare-gated and lands
 # with a browser-based fetch path.
+from crawler.sources import central_stats  # noqa: F401  — "central-stats" (E1, 爬資料)
 from crawler.sources import dgbas_perf  # noqa: F401  — "dgbas-perf" (C2, 爬施政報告)
 from crawler.sources import dgpa_perf  # noqa: F401  — "dgpa-perf" (C3, 爬施政報告)
 from crawler.sources import ey_policies  # noqa: F401  — "ey-policies" (dataset 34, 爬公共政策)
