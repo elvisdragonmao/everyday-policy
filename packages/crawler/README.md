@@ -1,0 +1,67 @@
+# `crawler` — the fetching layer
+
+Python package that **crawls official sources once and stores the raw bytes plus the records parsed from them** (`raw_document`, `source`, `policy`, `statistic`, `policy_event`, `keyword`, and the link tables). It is the first half of the pipeline; processing (linking, summaries, chunks, embeddings, search) lives in the sibling `pipeline` package. The two meet only at Postgres.
+
+This stack ships the **harness** — the shared plumbing and the source registry — not the per-source loaders. See the data-collection plan (`../../Data Collection & Storage Plan for Policy Page Generation.md`), the per-source `../../crawl-data-plan.md`, the workflow `../../docs/workflow.md`, and the schema `../../docs/db-schema.md`.
+
+## Run it
+
+```sh
+uv run --project packages/crawler crawler              # dry-run: no request, no writes
+uv run --project packages/crawler crawler --dry-run    # the same, explicitly
+uv run --project packages/crawler crawler --list       # registered source names (none yet)
+uv run --project packages/crawler crawler <source>     # run a source (needs a migrated database)
+```
+
+Connection settings come from the repo `.env` (same `PGHOST`/`PGPORT`/`POSTGRES_PASSWORD` as `pnpm db:migrate`); the schema must already be migrated (`pnpm db:migrate`). The homepage "試跑爬蟲" button and `pnpm crawl:dry-run` hit the dry-run path, which needs no database.
+
+## Layout
+
+```text
+src/crawler/
+  http.py        the ONLY code that touches the network: browser headers, ≤1 req/s/host, retries,
+                 logs every non-200. Government sites 403 a bare request — send the full header set.
+  raw.py         save_raw_document(): content hash + one raw_document row. Parsers read it, never the net.
+  html.py        extract_text(): visible text from an HTML page (shared content-only fallback)
+  keywords.py    from_html(): bold/underlined runs as keyword candidates (抓粗體)
+  pdf.py         PDF text extraction (PyMuPDF)
+  dates.py       ROC date conversion (中華民國115年11月27日 → 2026-11-27)
+  db.py          connect() + .env loading (shared with pipeline)
+  run.py         CLI entry point; dispatches a source name through the registry
+  sources/
+    base.py        the source registry + the run(conn, client, **opts) -> counts contract
+    registered.py  imports every source so it self-registers (one line per source; empty for now)
+    <source>.py    one module per source (added in follow-up work)
+```
+
+## Adding a source
+
+Every source is one module under `sources/` that exposes a single entry point and registers it:
+
+```python
+from crawler.sources import base
+
+@base.source("ey-policies")
+def run(conn, client, **opts) -> dict[str, int]:
+    # fetch with `client` (http.py), save raw_document(s) with raw.save_raw_document,
+    # parse, upsert entities + links; return per-run counts for the CLI/log.
+    ...
+```
+
+Then add `from crawler.sources import ey_policies  # noqa: F401` to `registered.py`. That's it — no edit to `run.py`. `run.py` opens one connection + `HttpClient`, calls your `run`, and commits once on success.
+
+## Rules (enforced by review, some by tests)
+
+- **Only `http.py` touches the network.** Parsers read `raw_document`; a parser fix never re-downloads.
+- **Save the raw bytes before parsing** (`save_raw_document`) — content hash dedupes re-fetches.
+- **Dates** go through `dates.py`; **text stays Traditional Chinese**.
+- **Every link row records `found_by`** (`keyword` | `similarity` | `llm` | `manual`) so wrong links are traceable.
+- **Only policy-listing sources create `policy` rows** (行政院重要政策, 施政計畫, per-agency hubs). Reports and notices become `source`; otherwise every document turns into its own "policy".
+
+## Test
+
+```sh
+uv run --project packages/crawler pytest
+```
+
+Harness tests (`http`, `dates`, `html`, `keywords`, the registry) use mocked transports and pure functions — **never the network**. DB-backed tests (`raw`) share one database with dev, so the `conn` fixture in `tests/conftest.py` TRUNCATEs the content tables inside each test's rolled-back transaction (a clean slate that restores real rows on teardown) and **skips** when no database is reachable.
