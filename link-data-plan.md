@@ -6,12 +6,15 @@ The defining choice, straight from the workflow: **the query is the policy's own
 
 ## The flow (from the workflow)
 
-1. **內文切成 paragraph** — chunk each policy / source / law-article body into paragraphs, keeping `chunk.source_paragraph` back to the source paragraph.
-2. **embedding、BM25** — embed every chunk (vector(1024)) and index it for BM25; both indexes already exist from the infra migration.
-3. **拿公共政策的文件去 Query** — for each policy, use **its own document** (its chunks) as the query.
-4. **取出 Top N 相關政策 / 取出 Top N 相關文件（法律、新聞、等）** — retrieve the Top-N related policies and Top-N related documents (laws, sources/news).
-5. **存 database：公共政策對於所有東西的 relation** — write every match to the link tables with `found_by='similarity'` + `score`.
-6. **丟給 AI 畫圖表，生總結** — Gemma writes each policy's summary and drafts charts from its linked statistics.
+The 關聯資訊 boxes, in execution order:
+
+1. **內文切成 paragraph** — chunk each policy / source / law-article body into paragraphs (natural chunking), keeping `chunk.source_paragraph` back to the source paragraph. The chunk text is BM25-indexed (`chunk_search`, Jieba — already in the schema).
+2. **生總結** — Gemma writes each policy's `short_summary` / `full_summary` (`summarize`). Runs **before** embedding, both because it is part of this flow and so the summary can feed the next step. (The box's **丟給 AI 畫圖表** charts are deferred to the generate stack.)
+3. **embedding** — embed every chunk into its per-model column (`embed`, store-only); when the summary-augmentation toggle is on, also embed each doc's summary as an extra doc-level vector.
+4. **(index)** — build the HNSW index for the active model's column on demand (`index`; auto-ensured before the similarity search below). Not a workflow box — the setup that makes the vector search fast.
+5. **拿公共政策的文件去 Query** — for each policy, use **its own document** (per chunk) as the query.
+6. **取出 Top N 相關政策 / 取出 Top N 相關文件（法律、新聞、等）** — retrieve the Top-N related policies and Top-N related documents (laws, sources/news) via BM25 + vector, fused by RRF.
+7. **存 database：公共政策對於所有東西的 relation** — write every match to the link tables (`found_by='similarity'` + `score`), alongside the deterministic law-name links (`found_by='keyword'`).
 
 (抓粗體 → `keyword` table is already done in the crawler.)
 
