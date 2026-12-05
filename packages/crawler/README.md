@@ -23,8 +23,9 @@ src/crawler/
                  logs every non-200. Government sites 403 a bare request — send the full header set.
   raw.py         save_raw_document(): content hash + one raw_document row. Parsers read it, never the net.
   html.py        extract_text(html, selector): text from a declared content container (include-only)
+  clean.py       enumerated_markdown(): rebuild an unbroken run (EY 內容) into Markdown (洗成 Markdown)
   keywords.py    from_html(html, selector) / from_pdf(data): emphasis runs as keywords (抓粗體)
-  pdf.py         PDF text extraction (PyMuPDF)
+  pdf.py         to_markdown() (PyMuPDF4LLM: headings/lists/GFM tables, OCR off) + extract_text()
   dates.py       ROC date conversion (中華民國115年11月27日 → 2026-11-27)
   db.py          connect() + .env loading (shared with pipeline)
   entities.py    idempotent upserts for policy/source/statistic/policy_event/keyword + links

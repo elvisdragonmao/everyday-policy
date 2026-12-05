@@ -9,7 +9,7 @@ Companion to [`Data Collection & Storage Plan for Policy Page Generation.md`](Da
 Every source, whatever its input type, is normalised to the same shape before it enters the DB:
 
 - **Raw copy first.** Save the exact fetched bytes to `raw_document` (url, content_hash, mime, raw) before parsing. Parsers read the raw copy, never the network.
-- **Clean Markdown body.** Preserve document structure: headings (`#`/`##`/`###`), ordered/unordered lists, tables (GFM pipe tables), blockquotes for forewords/notes. Chinese enumerations (`一、二、三、`, `（一）（二）`, `1. 2.`) become list structure; full-width space (`　`) paragraph indents are stripped and used only as paragraph boundaries.
+- **Clean Markdown body.** Preserve document structure: headings (`#`/`##`/`###`), ordered/unordered lists, tables (GFM pipe tables), blockquotes for forewords/notes. Chinese enumerations (`一、二、三、`, `（一）（二）`, `1. 2.`) become list structure; full-width space (`　`) paragraph indents are stripped and used only as paragraph boundaries. **Implemented:** PDFs via `pymupdf4llm.to_markdown` (`crawler/pdf.py`), the EY `內容` run via `crawler/clean.py`; stored in `raw_document.raw_text` with mime `text/markdown`.
 - **Keywords from emphasis.** Pull **bold** and <u>underlined</u> runs out of the cleaned document into the `keyword` table (`抓粗體`), in addition to free-text `plain_keywords`. In HTML these are `<strong>`/`<b>`/`<u>`; in PDFs they are detected from per-character font weight/flags; in the law and open-data JSON there is no inline emphasis, so keyword candidates come from defined terms, article numbers and quoted law names (`「」`/`《》`).
 - **Metadata.** title, publish/amend date (ROC→Gregorian), category, source URL, attachment links.
 
@@ -34,10 +34,11 @@ These apply to almost every source — handle them once in shared helpers (`craw
 | --- | --- | --- |
 | JSON API / ZIP-of-JSON | `requests` → `.json()`; `ijson` for the ~26 MB law dump (stream) | strip UTF-8 BOM before `json.load` |
 | HTML listing / detail | `requests` + `BeautifulSoup` (lxml) | scope to the main-content container, not site chrome |
-| HTML → Markdown | `markdownify` on the content block | keeps headings/lists/tables/`<strong>`/`<u>` |
-| Digital PDF | `pdfplumber` (text + `extract_tables()`), `pymupdf`/`fitz` as fallback | per-char `fontname`/flags → bold/underline keyword runs |
-| PDF **tables** | ruled/grid tables → `pdfplumber.extract_tables()`; fallback `pymupdf` `page.find_tables()` → `.to_markdown()`/`.to_pandas()`; borderless/merged-cell → `camelot` (lattice/stream) or `tabula` | the 績效報告 budget/KPI tables are mostly ruled, so `pdfplumber` handles them; emit every table as a GFM pipe table |
-| Scanned PDF | `ocrmypdf` + `tesseract` lang `chi_tra` | only when `pdfplumber` returns near-empty text for a page |
+| HTML → Markdown | `markdownify` on the content block | keeps headings/lists/tables/`<strong>`/`<u>`. **Not used yet** — no source stores an HTML page body (EY bodies are JSON `內容`, the rest are PDFs); add it when an HTML-body source appears. `crawler/html.py` |
+| JSON/run text → Markdown | `crawler/clean.py` `enumerated_markdown()` | the EY `內容` field is one run: `一、`/`（一）` → paragraphs, `■`/`●` → bullets, `　` → paragraph break |
+| Digital PDF → Markdown | **`pymupdf4llm.to_markdown(doc, use_ocr=False)`** (`crawler/pdf.py` `to_markdown`) | reconstructs headings, lists and **GFM tables** directly; bold keyword runs come separately from `pymupdf` span flags (`keywords.from_pdf`) |
+| PDF **tables** | handled by `pymupdf4llm` (emits GFM pipe tables) | `pdfplumber.extract_tables()` / `camelot` remain a fallback for hard borderless/merged tables if needed |
+| Scanned PDF (OCR) | `pymupdf4llm` `use_ocr=True` (needs a Tesseract plugin), or `ocrmypdf`+`tesseract` `chi_tra` | **off by default** (bulk speed); a later fallback only when a page's text layer is near-empty |
 | DOC / DOCX / ODT | `python-docx`, or LibreOffice `--headless --convert-to` | none observed yet, but keep the path ready |
 | JS-rendered / Cloudflare | Playwright / headless browser (or `claude-in-chrome`) | NDC and some HCCG JS-paged lists |
 

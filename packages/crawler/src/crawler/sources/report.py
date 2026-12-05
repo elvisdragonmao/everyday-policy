@@ -32,8 +32,8 @@ def store_pdf(
     """Store a report PDF as a source + its bold keywords, optionally a dated ``stage`` event and a
     ``policy_source`` link to ``policy_id``. Idempotent."""
 
-    text = pdf.extract_text(data)
-    raw_document_id = save_raw_document(conn, url=url, source_name=source_name, raw_text=text, mime="application/pdf")
+    markdown = pdf.to_markdown(data)
+    raw_document_id = save_raw_document(conn, url=url, source_name=source_name, raw_text=markdown, mime="text/markdown")
     with conn.cursor() as cur:
         source_id, source_created = entities.upsert_source(
             cur,
