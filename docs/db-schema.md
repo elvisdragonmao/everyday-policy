@@ -141,20 +141,20 @@ Together these are the database's record of 公共政策對於所有東西的 re
 
 A paragraph of every policy, law article and source. Polymorphic: `owner_type` ∈ `policy | law_article | source`, `owner_id`, no FK. Chunking is **idempotent** — an owner that already has chunks is skipped; re-chunking a changed owner means deleting its chunks first.
 
-| Column             | Type             | Notes                                                                                              |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------- |
-| `owner_type`       | text NOT NULL    | `policy` / `law_article` / `source`; indexed with `owner_id`                                       |
-| `owner_id`         | bigint NOT NULL  |                                                                                                    |
-| `seq`              | integer NOT NULL | order within the owner                                                                             |
-| `source_paragraph` | int / text       | **proposed (plan)** — pointer back to the exact source paragraph (從 paragraph 對回文件 paragraph) |
-| `text`             | text NOT NULL    | one paragraph (內文切成 paragraph)                                                                 |
-| `embedding`        | vector(1024)     | Qwen3-Embedding-0.6B output, filled by the embed stage                                             |
+| Column             | Type             | Notes                                                                                                                |
+| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `owner_type`       | text NOT NULL    | `policy` / `law_article` / `source`; indexed with `owner_id`                                                         |
+| `owner_id`         | bigint NOT NULL  |                                                                                                                      |
+| `seq`              | integer NOT NULL | order within the owner                                                                                               |
+| `source_paragraph` | int / text       | **proposed (plan)** — pointer back to the exact source paragraph (從 paragraph 對回文件 paragraph)                   |
+| `text`             | text NOT NULL    | one paragraph (內文切成 paragraph)                                                                                   |
+| `embedding_<key>`  | vector(1024)     | one column per embedding model (`embedding_qwen3`, `embedding_gemini2`; migration `0009`), filled by the embed stage |
 
 Indexes:
 
 - `chunk_owner` btree on `(owner_type, owner_id)`.
 - `chunk_search` **BM25** via `paradedb (id, (text::pdb.jieba))`, `key_field = 'id'` — the Jieba tokenizer, because the default splits on spaces. Jieba's dictionary is Simplified-trained, so Jieba-vs-`chinese_compatible` is re-tested on real Traditional-Chinese text (plan §storage).
-- `chunk_embedding` **HNSW** `vector_cosine_ops` — cosine similarity.
+- `chunk_embedding_<key>_hnsw` **HNSW** `vector_cosine_ops` — one per model, built on demand by `pipeline index` (not by a migration), so a bulk embed pays no index maintenance and unused models stay unindexed.
 
 > Retrieval runs BM25 **per owner type** then merges with vector results by reciprocal rank fusion, so law articles (≈99% of chunks) cannot crowd policies and sources out of a single global top-k.
 
@@ -176,7 +176,7 @@ Indexes: btree on `(term)` for lookup and on `(owner_type, owner_id)`.
 | Workflow stage ([workflow.md](workflow.md)) | Tables written / read |
 | --- | --- |
 | **爬取資訊** (crawl + 洗資料) | writes `raw_document`, `policy`, `law`, `law_article`, `source`, `statistic`, `policy_event` |
-| **關聯資訊** (relate) | writes `chunk` (text + `embedding`), `keyword`, all link tables; sets `policy.short_summary` / `full_summary` and their `summary_input_hash` / `summary_model` |
+| **關聯資訊** (relate) | writes `chunk` (text + `embedding_<key>`), `keyword`, all link tables; sets `policy.short_summary` / `full_summary` and their `summary_input_hash` / `summary_model` |
 | **生頁面** (batch generate) | reads everything linked to a policy; writes `generated_page` (gated by `input_hash` diff) |
 | **使用者查詢** (online) | reads `chunk` (BM25 + vector), `policy`, `keyword`; serves `generated_page` — never writes |
 

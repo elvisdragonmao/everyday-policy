@@ -1,10 +1,14 @@
 """Pipeline CLI entry point (關聯資訊 stages).
 
-    pipeline chunk           slice sources and law articles into paragraph chunks
-    pipeline chunk --check   audit the chunked corpus against the quality guards (exit 1 on failure)
+    pipeline chunk                       slice sources and law articles into paragraph chunks
+    pipeline chunk --check               audit the chunked corpus against the quality guards (exit 1 on failure)
+    pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
+    pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
+    pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
+    pipeline eval chunks [--model M] [--sample N] [--within M2 ...]  semantic chunk-quality report
 
-Stages read the records the crawler stored; more land here as they are built
-(summarize, embed, index, link, relate). Each commits once on success.
+``--model`` defaults to ``EMBED_MODEL`` (else gemini2); known models are in ``pipeline.embedders``.
+Stages read the records the crawler stored; summarize, link and relate land here as they are built.
 """
 
 from __future__ import annotations
@@ -14,44 +18,113 @@ import json
 import sys
 
 
-def _run_chunk() -> dict[str, object]:
+def _connect():
     from crawler.db import connect
 
-    from pipeline import chunk
-
-    with connect() as conn:
-        counts = chunk.chunk(conn)
-        conn.commit()
-    return counts
-
-
-def _check_chunk() -> dict[str, object]:
-    from crawler.db import connect
-
-    from pipeline import quality
-
-    with connect() as conn:
-        return quality.health(conn)
+    return connect()
 
 
 def main(argv: list[str] | None = None) -> int:
+    from pipeline.embedders import MODELS
+
     parser = argparse.ArgumentParser(prog="pipeline", description="日常政策所 pipeline (關聯資訊)")
     sub = parser.add_subparsers(dest="stage")
+
     chunk_parser = sub.add_parser("chunk", help="slice sources and law articles into paragraph chunks")
     chunk_parser.add_argument(
         "--check", action="store_true", help="audit the chunked corpus (no writes); exit 1 if a guard fails"
     )
+
+    def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
+        p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
+        return p
+
+    embed_parser = with_model(sub.add_parser("embed", help="embed chunks into chunk.embedding_<model> (store-only)"))
+    embed_parser.add_argument("--limit", type=int, help="embed at most this many chunks (probe / partial runs)")
+    with_model(sub.add_parser("index", help="build the model's HNSW index if missing"))
+
+    similar = with_model(sub.add_parser("similar", help="print the chunks nearest to a chunk or a text"))
+    target = similar.add_mutually_exclusive_group(required=True)
+    target.add_argument("--chunk", type=int, help="a chunk id: its stored vector is the query")
+    target.add_argument("--text", help="free text: embedded with the model, then searched")
+    similar.add_argument("-k", type=int, default=10)
+
+    evaluate = sub.add_parser("eval", help="quality reports")
+    evaluate.add_argument("what", choices=["chunks"])
+    with_model(evaluate)
+    evaluate.add_argument("--sample", type=int, default=50)
+    evaluate.add_argument("-k", type=int, default=10)
+    evaluate.add_argument("--seed", type=int, default=0)
+    evaluate.add_argument("--no-questions", action="store_true", help="skip self-retrieval (no Gemma calls)")
+    evaluate.add_argument("--within", nargs="+", choices=sorted(MODELS), default=[],
+                          help="also require these models' vectors: compare models on the same pool")
+
     args = parser.parse_args(argv)
+    if args.stage is None:
+        parser.print_help()
+        return 1
 
-    if args.stage == "chunk" and args.check:
-        report = _check_chunk()
-        print(json.dumps({"stage": "chunk-check", **report}, ensure_ascii=False, indent=2))
-        return 0 if report["ok"] else 1
-    if args.stage == "chunk":
-        print(json.dumps({"stage": "chunk", **_run_chunk()}, ensure_ascii=False))
-        return 0
+    from pipeline.embedders import get_model
 
-    parser.print_help()
+    with _connect() as conn:
+        if args.stage == "chunk" and args.check:
+            from pipeline import quality
+
+            report = quality.health(conn)
+            print(json.dumps({"stage": "chunk-check", **report}, ensure_ascii=False, indent=2))
+            return 0 if report["ok"] else 1
+
+        if args.stage == "chunk":
+            from pipeline import chunk
+
+            counts = chunk.chunk(conn)
+            conn.commit()
+            print(json.dumps({"stage": "chunk", **counts}, ensure_ascii=False))
+            return 0
+
+        model = get_model(args.model)
+
+        if args.stage == "embed":
+            from pipeline.embed import embed_chunks
+
+            counts = embed_chunks(conn, model, limit=args.limit, progress=True)
+            print(json.dumps({"stage": "embed", "model": model.key, **counts}, ensure_ascii=False))
+            return 0
+
+        if args.stage == "index":
+            from pipeline.embed import ensure_index
+
+            built = ensure_index(conn, model)
+            conn.commit()
+            print(json.dumps({"stage": "index", "model": model.key, "index": model.index, "built": built}))
+            return 0
+
+        if args.stage == "similar":
+            import httpx
+
+            from pipeline.embedders import embedder
+            from pipeline.search import format_hits, neighbors, vector_of
+
+            if args.chunk is not None:
+                vector = vector_of(conn, model, args.chunk)
+                if vector is None:
+                    raise SystemExit(f"chunk {args.chunk} has no {model.key} embedding")
+            else:
+                with httpx.Client(timeout=120.0) as client:
+                    [vector] = embedder(model, client)([args.text])
+            print(format_hits(neighbors(conn, model, vector, k=args.k)))
+            conn.commit()  # keep the index if this search had to build it
+            return 0
+
+        if args.stage == "eval":
+            from pipeline.evaluate import evaluate as run_eval
+
+            report = run_eval(conn, model, sample=args.sample, k=args.k, seed=args.seed,
+                              questions=not args.no_questions, within=[get_model(m) for m in args.within])
+            conn.commit()  # keep the index if the eval had to build it
+            print(json.dumps(report, ensure_ascii=False, indent=2))
+            return 0
+
     return 1
 
 

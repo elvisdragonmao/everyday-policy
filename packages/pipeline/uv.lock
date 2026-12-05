@@ -390,6 +390,7 @@ version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "crawler" },
+    { name = "httpx" },
     { name = "psycopg", extra = ["binary"] },
 ]
 
@@ -401,6 +402,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "crawler", editable = "../crawler" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
 

@@ -5,6 +5,7 @@ description = "Processing layer for the 日常政策所 data pipeline: chunking,
 requires-python = ">=3.12"
 dependencies = [
     "crawler",
+    "httpx>=0.29.0",
     "psycopg[binary]>=3.2",
 ]
 

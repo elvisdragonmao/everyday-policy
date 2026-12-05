@@ -33,12 +33,12 @@ The retrieval primitives are reused unchanged (BM25 + vector + RRF); only the qu
 | Concern | Tool / decision | Notes |
 | --- | --- | --- |
 | Chunking | `pipeline/chunk.py`, **heading-aware + target-sized** | split on Markdown headings into sections and **pack paragraphs up to ~`TARGET` chars** (configurable: `TARGET`/`HARD_MAX`) — not one-sentence (too noisy), not whole-doc (too coarse); tables/lists kept **atomic**, over-long prose hard-split; **prose only** (`mime='text/markdown'`, so raw-data stats sources are skipped) and **noise chunks dropped** (stray page numbers / lone enumerators, unless atomic); the **heading path is kept as metadata** (`chunk.heading`), **not embedded** — the body stays the clean semantic unit (repeated headings would pull vectors toward the title); per-chunk LLM context is the next option if context in the vector is wanted; `chunk.source_paragraph` back-pointer; idempotent |
-| Embeddings | **pluggable model behind the `embed-service` HTTP boundary** (`EMBED_ENDPOINT`), stored in **per-model columns** | default **Qwen3-Embedding-0.6B**; **BGE-M3** a drop-in (also 1024-d); a hosted model (AI Studio embedding) swappable too. Each model writes its own `chunk.embedding_<model>` column (its own dim); embedding is **store-only** and the **HNSW index is built on demand** for the active model, so experiments compare models **without re-embedding** (the slow step). `embed.py`/`relate.py` speak HTTP only and pick the active column by `EMBED_MODEL` |
-| Vector search | **pgvector HNSW**, cosine (`chunk_embedding`) | `pipeline/embed.py` fills `chunk.embedding`; `--rebuild-index` for bulk backfill |
+| Embeddings | **pluggable models, all over HTTP** (`pipeline/embedders.py` registry), stored in **per-model columns** (migration `0009`) | **`qwen3`** — Qwen3-Embedding-0.6B on the local `embed-service` sidecar (`EMBED_ENDPOINT`; CUDA / Apple MPS / CPU); **`gemini2`** — `gemini-embedding-2` on AI Studio (`batchEmbedContents`, `outputDimensionality=1024`, auto-normalized; no `task_type` on this model). Both 1024-d, so both fit pgvector's 2000-d HNSW limit. Texts are embedded **as-is, no task instruction** — linking is symmetric (chunks query chunks). Each model writes `chunk.embedding_<key>`; embed is **store-only** and resumable (NULL rows only, commit per batch). Adding a model = one registry entry + one `ADD COLUMN`. `--model` / `EMBED_MODEL` picks the column |
+| Vector search | **pgvector HNSW**, cosine, **one index per model, built on demand** (`chunk_embedding_<key>_hnsw`) | `pipeline index` / auto-ensured by `similar`, `eval` and (later) `relate`; queries use `hnsw.iterative_scan = strict_order` so filtered searches (exclude own owner, same-pool comparison) still return k rows |
 | Keyword search | **ParadeDB `pg_search` BM25 + Jieba** (`chunk_search`) | per-owner-type retrieval so law articles (~99% of chunks) can't crowd out policies/sources |
 | Fusion | **reciprocal rank fusion** (k=60), drop the RRF floor | `pipeline/search.py` (`reciprocal_rank_fusion`, `drop_rrf_floor`) |
 | Law-name linking | `pipeline/link.py`, deterministic **full-name** match | authoritative links, `found_by='keyword'`; kept alongside the similarity links |
-| Summaries / charts / (page gen) | **Gemma 4 31B** via Google AI Studio REST (`pipeline/llm.py` `GemmaClient`) | model `gemma-4-31b-it` (`GEMMA_MODEL`), **30 req/min, 10K tokens/min**, retry on 429/5xx, key `GOOGLE_AI_STUDIO_KEY` |
+| Summaries / charts / (page gen) | **Gemma 4 31B** via Google AI Studio REST (`pipeline/gemma.py` `generate`, built in Stage 2 for the eval questions) | model `gemma-4-31b-it` (`GEMMA_MODEL`), **30 req/min, 10K tokens/min**, retry on 429/5xx, key `GOOGLE_AI_STUDIO_KEY` |
 
 Everything above is already written in the PoC on `pipeline/deploy-embed` **except** the policy-as-query relate step. Reuse those modules; add `relate.py`.
 
@@ -71,7 +71,7 @@ The workflow's **生總結** = summary _generation_ (not 生頁面 page generati
 
 ## Data model (already migrated — infra stack)
 
-- `chunk(owner_type, owner_id, seq, source_paragraph, text, embedding_<model>…)` — one vector column per embedding model (`embedding_qwen3 vector(1024)`, `embedding_bge vector(1024)`, `embedding_gemma vector(768)`, …), each with its own HNSW cosine index; BM25 `chunk_search` (Jieba). A linking-stack migration adds the per-model columns (renaming the infra `chunk.embedding` → `embedding_qwen3`).
+- `chunk(owner_type, owner_id, seq, source_paragraph, heading, text, embedding_qwen3, embedding_gemini2)` — one `vector(1024)` column per embedding model (migration `0009` renamed the infra `chunk.embedding` → `embedding_qwen3`, added `embedding_gemini2`, and dropped the always-on HNSW index); per-model HNSW indexes are built on demand; BM25 `chunk_search` (Jieba).
 - Link tables `policy_policy`, `policy_law`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic` — each with `found_by` (`keyword` | `similarity` | `llm` | `manual`) + `score real`.
 - `policy.summary_input_hash` / `summary_model`; `generated_page.chart_json`.
 
@@ -83,8 +83,10 @@ Reuse `pipeline/run.py`; the linking run is:
 pipeline chunk       # paragraph chunks of policy / source / law_article bodies
 pipeline chunk --check   # quality gate over the chunked corpus (no writes); exit 1 on failure
 pipeline summarize   # 生總結: Gemma short/full summaries (cached by input hash) — BEFORE embed
-pipeline embed       # fill chunk.embedding_<EMBED_MODEL> via the sidecar — STORE ONLY, no index
-pipeline index       # setup: (re)build the HNSW index for the active model's column (idempotent)
+pipeline embed --model M     # fill chunk.embedding_<M> — STORE ONLY, no index, resumable
+pipeline index --model M     # setup: build the HNSW index for that model's column (idempotent)
+pipeline similar --chunk ID | --text "..."   # inspect: nearest chunks (ensures the index)
+pipeline eval chunks --model M [--within M2] # semantic chunk-quality report
 pipeline link        # deterministic law-name links (found_by='keyword')
 pipeline relate      # policy-as-query similarity links; ENSURES the index first, found_by='similarity'
 ```
@@ -101,8 +103,13 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 | --- | --- | --- | --- |
 | **Invariants** (built) | CI, every test run | over a varied corpus (headed reports, tables, lists, long prose, PDF noise, mixed CJK/Latin): every chunk is non-empty, ≤ `HARD_MAX` unless atomic, not noise, heading kept out of the body; **no real block lost, reordered or duplicated**; deterministic | `quality.chunk_violations`, `tests/test_chunk_quality.py` — add new tricky shapes to its `CORPUS` |
 | **Corpus health** (built) | after each `pipeline chunk` | no chunk from a non-`text/markdown` source; no owner over `MAX_CHUNKS_PER_OWNER` (2000; a full 施政報告 is ~670, the leaked CPI XML was ~11k); invariants on every edge chunk | `quality.health`, `pipeline chunk --check` |
-| **Semantic** (with the embed stage — needs vectors) | after `pipeline embed`, as a report with optional thresholds | **specific** → _self-retrieval@k_: a query derived from a sampled chunk ranks that chunk top-k (MRR, recall@1); **not blurred** → _intra-chunk cohesion_: mean pairwise cosine of the chunk's sentences; **not noisy** → _near-duplicate rate_: share of chunks with many neighbours above ~0.95 cosine (boilerplate) | `pipeline eval chunks` (planned) |
+| **Semantic** (built, Stage 2) | after `pipeline embed`, a report (thresholds set once baselines exist) | on a deterministic sample of ≥80-char chunks: **specific** → _self-retrieval@k_: Gemma writes one question each chunk answers (cached in `.cache/`, so every model gets the **same** questions), the question is searched against the corpus — recall@1, recall@k, MRR@k, plus the misses to read; **not blurred** → _cohesion_: mean pairwise cosine of the chunk's sentences, reported as **lift over a cross-chunk baseline** (absolute cosines differ by model); **not noisy** → share of sampled chunks with a near-duplicate (≥ 0.95 cosine) + the corpus exact-duplicate rate. `--within M2` restricts sample and search pool to chunks both models embedded — a fair model comparison | `evaluate.py`, `pipeline eval chunks` |
 | **LLM judge** (optional, periodic) | on demand, not a CI gate (non-deterministic, costs tokens) | Gemma scores a sample on a rubric: coherent, self-contained, specific — yes/no + why | opt-in flag on `pipeline eval chunks` (planned) |
+
+## Stage 2 findings (embed)
+
+- **AI Studio free tier is not enough for a full Gemini backfill.** `gemini-embedding-2` counts **every text in a batch as one request**: 100/min and about 1,000/day per project on the free tier, so ~30.7k chunks would take about a month. With billing it is a few dollars (~15M tokens). Until then Gemini embeds subsets (probes, same-pool comparisons), and the full corpus uses Qwen3.
+- **Local Qwen3 throughput on the dev Mac (M4, 10-core GPU):** about 110–160 chunks/min (~600 chars each), so a full backfill takes **3–4 hours**. Requests of 128 texts beat 32 by ~35% (less padding after length-sorting); fp16 measured no faster on MPS, so the model stays fp32. Embedding resumes, so it can run in chunks of time.
 
 ## Scope
 
