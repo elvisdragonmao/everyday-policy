@@ -13,14 +13,18 @@ to disk or executed. Registers no source.
 from __future__ import annotations
 
 import io
+import logging
 import re
 import zipfile
 from dataclasses import dataclass
 from urllib.parse import urljoin
 
+import httpx
 from bs4 import BeautifulSoup
 
 from crawler.http import HttpClient
+
+logger = logging.getLogger("crawler.hccg")
 
 BASE = "https://www.hccg.gov.tw"
 
@@ -82,9 +86,18 @@ def extract_pdfs(data: bytes, url: str) -> list[tuple[str, bytes]]:
 
 
 def pdfs_from_download(client: HttpClient, url: str) -> list[tuple[str, bytes]]:
-    """Fetch a data/doc link and return its PDF(s). Non-200 or non-PDF/ZIP yields an empty list."""
+    """Fetch a data/doc link and return its PDF(s).
 
-    response = client.get(url)
+    Resilient by design: a non-200, a persistent server error (the client raises after retrying a
+    5xx — HCCG 504s on some large ZIPs), or a non-PDF/ZIP body yields an empty list, so one flaky
+    download is skipped instead of aborting the whole source.
+    """
+
+    try:
+        response = client.get(url)
+    except httpx.HTTPError as error:
+        logger.warning("download failed, skipping %s: %s", url, error)
+        return []
     if response.status_code != 200:
         return []
     return extract_pdfs(response.content, url)
