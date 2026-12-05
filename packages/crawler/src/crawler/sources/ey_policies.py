@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import psycopg
 
-from crawler import entities
+from crawler import clean, entities
 from crawler.http import HttpClient
 from crawler.raw import save_raw_document
 from crawler.sources import base, ey_opendata
@@ -31,7 +31,7 @@ def load(conn: psycopg.Connection, record: dict) -> dict[str, int]:
     title = ey_opendata.clean(record.get("標題"))
     if not title:
         return {"policies": 0, "sources": 0, "links": 0}
-    body = ey_opendata.clean(record.get("內容"))
+    body = clean.enumerated_markdown(ey_opendata.clean(record.get("內容")))
     page_url = (record.get("來源網址") or "").strip()
     related = ey_opendata.comma_list(record.get("相關連結"))
 
@@ -40,7 +40,7 @@ def load(conn: psycopg.Connection, record: dict) -> dict[str, int]:
         url=page_url or ey_opendata.data_url(DATASET),
         source_name=SOURCE_NAME,
         raw_text=body,
-        mime="text/plain",
+        mime="text/markdown",
     )
     with conn.cursor() as cur:
         policy_id, policy_created = entities.upsert_policy(

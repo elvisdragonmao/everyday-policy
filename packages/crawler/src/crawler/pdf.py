@@ -1,18 +1,29 @@
-"""Extracting the text layer from a fetched PDF (PyMuPDF).
+"""Turning a fetched PDF into clean Markdown (洗成 Markdown), and plain text.
 
-This is the plain-text path for report PDFs: concatenate each page's text, one non-empty line at a
-time, as the input to later chunking and statistic extraction. Tables where column layout carries
-meaning (some 績效報告 appendices) are better served by pdfplumber; that fallback is a later
-refinement, not needed for the prose body these reports are mostly made of.
+``to_markdown`` is the body path for report PDFs: PyMuPDF4LLM reconstructs headings, lists and GFM
+tables from the PDF layout, so the stored body keeps the structure the plan wants (better chunking and
+citations later). ``extract_text`` remains the plain-text primitive (no structure).
 """
 
 from __future__ import annotations
 
 import pymupdf  # the current name for the PyMuPDF module (the old `fitz` alias is deprecated)
+import pymupdf4llm
+
+
+def to_markdown(data: bytes) -> str:
+    """Return the PDF as Markdown (headings, lists, GFM tables) via PyMuPDF4LLM.
+
+    OCR is disabled (``use_ocr=False``): these reports are digital-born, so the text layer is used
+    directly — fast and deterministic. Per the plan, OCR on image-only pages is a later fallback.
+    """
+
+    with pymupdf.open(stream=data, filetype="pdf") as doc:
+        return pymupdf4llm.to_markdown(doc, use_ocr=False, show_progress=False).strip()
 
 
 def extract_text(data: bytes) -> str:
-    """Return the visible text of a PDF, blank lines collapsed."""
+    """Return the visible text of a PDF, blank lines collapsed (no Markdown structure)."""
 
     lines: list[str] = []
     with pymupdf.open(stream=data, filetype="pdf") as doc:

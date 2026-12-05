@@ -24,7 +24,7 @@ def test_store_pdf_writes_source_and_bold_keywords_no_event(conn, report_pdf):
             (URL,),
         )
         publisher, summary, raw_text, mime = cur.fetchone()
-        assert (publisher, summary, mime) == ("測試部", "114年度報告", "application/pdf")
+        assert (publisher, summary, mime) == ("測試部", "114年度報告", "text/markdown")
         assert "annual report body text" in raw_text
         cur.execute("SELECT term FROM keyword WHERE owner_type = 'source'")
         assert cur.fetchone()[0] == "BOLD METRIC"
