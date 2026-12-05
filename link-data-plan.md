@@ -29,8 +29,8 @@ The retrieval primitives are reused unchanged (BM25 + vector + RRF); only the qu
 
 | Concern | Tool / decision | Notes |
 | --- | --- | --- |
-| Chunking | `pipeline/chunk.py`, **paragraph-level** | `chunk.source_paragraph` back-pointer (內文切成 paragraph); idempotent (skip owners already chunked) |
-| Embeddings | **Qwen3-Embedding-0.6B** via the `embed-service` sidecar (HTTP, `EMBED_ENDPOINT`) | `vector(1024)`, runs locally with no quota; `sentence-transformers` (the `model` extra, CPU torch), a deterministic fake for dev/CI |
+| Chunking | `pipeline/chunk.py`, **natural paragraph chunking** | split on the Markdown's paragraph boundaries (內文切成 paragraph) — **one chunk = one paragraph**, never a fixed-size character window, so each chunk is a whole semantic unit; `chunk.source_paragraph` back-pointer; idempotent |
+| Embeddings | **pluggable model behind the `embed-service` HTTP boundary** (`EMBED_ENDPOINT`) | default **Qwen3-Embedding-0.6B**; **BGE-M3** is a drop-in (also 1024-d); a hosted model (AI Studio embedding) is swappable too but a different dim means changing the `vector(N)` column. The pipeline (`embed.py`, `relate.py`) only speaks HTTP, so the model is a sidecar config knob (`EMBED_MODEL`) — experiment without touching the pipeline |
 | Vector search | **pgvector HNSW**, cosine (`chunk_embedding`) | `pipeline/embed.py` fills `chunk.embedding`; `--rebuild-index` for bulk backfill |
 | Keyword search | **ParadeDB `pg_search` BM25 + Jieba** (`chunk_search`) | per-owner-type retrieval so law articles (~99% of chunks) can't crowd out policies/sources |
 | Fusion | **reciprocal rank fusion** (k=60), drop the RRF floor | `pipeline/search.py` (`reciprocal_rank_fusion`, `drop_rrf_floor`) |
@@ -44,22 +44,24 @@ Everything above is already written in the PoC on `pipeline/deploy-embed` **exce
 Per policy:
 
 1. **Gather the policy's document** = its chunks (`owner_type='policy'`, `owner_id = policy.id`): their text (for BM25) and embeddings (for vector).
-2. **Build the query** from that document (see open question on pooling).
+2. **Query per chunk** (decided). Run a retrieval for **each** of the policy's chunks (one query per paragraph) and aggregate candidate scores up to their owner — the modern RAG / multi-vector approach (ColBERT-style late interaction / max-sim), which keeps a long, multi-topic policy's distinct paragraphs from being averaged into one blurred vector. Mean-pooling the whole policy into a single query vector is cheaper but dilutes recall, so it is rejected.
 3. **Retrieve candidates per owner type** (`policy`, `source`, `law_article`) with BM25 + vector, fuse by RRF, drop the floor — reusing `search.py` primitives.
 4. **Exclude the policy's own chunks/owner** from the candidates.
-5. **Roll chunk hits up to their owner** and keep the **Top-N per type** (N configurable; e.g. Top-5 related policies, Top-10 related documents) above a score threshold.
+5. **Roll chunk hits up to their owner** (aggregate the per-chunk scores, e.g. max or sum) and keep the **Top-N per type**. Top-N, the aggregation, and any score cutoff are **parameters, not hard-coded** — start with a sane default for an early sanity check (e.g. Top-5 related policies, Top-10 related documents, no hard threshold yet) and keep them plug-and-play so they are easy to sweep in experiments; the real values are tuned later.
 6. **Write link rows**, idempotent (`ON CONFLICT DO NOTHING`), `found_by='similarity'`, with `score`:
    - related policies → `policy_policy`
    - related laws → `policy_law` (relation `related`)
    - related sources/news → `policy_source`
 7. **Keep the deterministic law-name links** (`link.py`, `found_by='keyword'`) as the authoritative layer; similarity links add the semantic ones. A sample of `similarity` links is hand-checked.
 
+**Optional precision pass (reserved, decided).** Embedding links are `found_by='similarity'`. If that recall is noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
+
 Together these are the workflow's 公共政策對於所有東西的 relation.
 
-## Summaries + charts (Gemma)
+## Summaries (Gemma)
 
 - **Summaries** (`summarize.py`): `short_summary` + `full_summary` per changed policy, cached by `summary_input_hash` (skip unchanged); `short_summary` is what search matches, `full_summary` feeds the TL;DR.
-- **Charts** (丟給 AI 畫圖表): Gemma drafts charts from the policy's linked `statistic` rows; stored in `generated_page.chart_json` and consumed by 生頁面. (Could run in the generate stack instead — see open questions.)
+- **Charts (丟給 AI 畫圖表) are deferred to the generate stack** (生頁面) — closer to the page that uses them — so they are out of scope here.
 
 ## Data model (already migrated — infra stack)
 
@@ -77,18 +79,24 @@ pipeline embed       # fill chunk.embedding via the embed sidecar
 pipeline link        # deterministic law-name links (found_by='keyword')
 pipeline relate      # NEW: policy-as-query similarity links (found_by='similarity')
 pipeline summarize   # Gemma short/full summaries (cached by input hash)
-# charts: Gemma from linked statistics -> generated_page.chart_json
 ```
+
+(Charts are built in the later generate stack, not here.)
 
 ## Scope
 
 - **Out of scope here:** page generation (生頁面) is the next stack; the online user-query serving loop (使用者查詢) is a separate stack; the Opinion Cluster (各方論點) is out.
 - Laws/Threads data isn't loaded (crawler stack), so `policy_law` similarity links only form against whatever `law`/`law_article` rows exist (none this round) — the mechanism is built, the law data arrives later.
 
+## Settled decisions
+
+- **Query per chunk** (not mean-pooled) — modern multi-vector retrieval; see Relation building step 2.
+- **Top-N / aggregation / threshold are parameters** — sane defaults for an early sanity check, kept plug-and-play for experiments; real values tuned later.
+- **Embedding model is pluggable** behind the `embed-service` HTTP boundary (`EMBED_MODEL`): Qwen3-0.6B default, BGE-M3 drop-in; a different-dim hosted model needs the `vector(N)` column changed.
+- **`similarity` for embedding links; `llm` reserved** for an optional Gemma re-rank.
+- **Charts deferred** to the generate stack.
+
 ## Open questions
 
-- **Policy→query vector:** mean-pool the policy's chunk embeddings into one query vector, or query per chunk and union the candidates? (Pooling is cheaper; per-chunk may recall better for long multi-topic policies.)
-- **Top-N and threshold:** how many related policies/documents to keep, and the minimum fused score to drop weak/junk links.
-- **`similarity` vs `llm`:** embedding links are `found_by='similarity'`; reserve `found_by='llm'` for an optional Gemma relevance re-rank/judge on the top candidates if precision needs it.
+- **Tune the retrieval parameters** via experiments: Top-N per type, per-chunk score aggregation (max vs sum), and whether/where to apply a score cutoff to drop weak links.
 - **Relation scope:** the workflow is policy-centric (policy → everything). Do we also need `source↔law` / `source↔statistic` beyond what the crawler already wrote? (Crawler writes authoritative `source_statistic`; `source_law` could come from the law-name linker on source bodies.)
-- **Charts location:** build charts in this stack (so the graph is complete) or defer to the generate stack (closer to the page)?
