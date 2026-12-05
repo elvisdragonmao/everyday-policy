@@ -63,7 +63,7 @@ Together these are the workflow's 公共政策對於所有東西的 relation.
 The workflow's **生總結** = summary _generation_ (not 生頁面 page generation, which is the next stack).
 
 - **Summaries** (`summarize.py`): `short_summary` + `full_summary` per changed policy, cached by `summary_input_hash` (skip unchanged); `short_summary` is what search matches, `full_summary` feeds the TL;DR.
-- **Summary-augmented embedding (experimental, augmentation only).** Optionally embed each document's AI summary as an **extra doc-level retrieval signal** and fuse it (RRF) with the per-chunk results — strong for _document_-level relatedness, which is what linking wants. **Off by default**, an A/B toggle; raw-chunk retrieval stays the base (a summary embedding reflects Gemma's rephrasing, so it augments, never replaces). When on, `summarize` runs **before** `embed` so the summary can be embedded (otherwise the order below holds). Related pattern: contextual-retrieval / multi-vector summary indexing.
+- **Summary-augmented embedding (experimental, augmentation only).** Optionally embed each document's AI summary as an **extra doc-level retrieval signal** and fuse it (RRF) with the per-chunk results — strong for _document_-level relatedness, which is what linking wants. **Off by default**, an A/B toggle; raw-chunk retrieval stays the base (a summary embedding reflects Gemma's rephrasing, so it augments, never replaces). `summarize` already runs **before** `embed` in the flow, so turning the toggle on just makes `embed` also embed the summary — no reordering needed. Related pattern: contextual-retrieval / multi-vector summary indexing.
 - **Charts (丟給 AI 畫圖表) are deferred to the generate stack** (生頁面) — closer to the page that uses them — so they are out of scope here.
 
 ## Data model (already migrated — infra stack)
@@ -78,18 +78,20 @@ Reuse `pipeline/run.py`; the linking run is:
 
 ```
 pipeline chunk       # paragraph chunks of policy / source / law_article bodies
+pipeline summarize   # 生總結: Gemma short/full summaries (cached by input hash) — BEFORE embed
 pipeline embed       # fill chunk.embedding_<EMBED_MODEL> via the sidecar — STORE ONLY, no index
 pipeline index       # setup: (re)build the HNSW index for the active model's column (idempotent)
 pipeline link        # deterministic law-name links (found_by='keyword')
 pipeline relate      # policy-as-query similarity links; ENSURES the index first, found_by='similarity'
-pipeline summarize   # Gemma short/full summaries (cached by input hash)
 ```
+
+`summarize` (生總結) runs **before** `embed`: it is part of the 關聯資訊 flow we designed, the summaries are needed regardless (`short_summary` is what search matches), and running it first lets `embed` pick up the summary when the summary-augmentation toggle is on.
 
 **Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), and `relate` auto-ensures it (`CREATE INDEX IF NOT EXISTS`) before any embedding similarity search. **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index`/`relate` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
 
 ## Scope
 
-- **In scope (關聯資訊):** chunk → embed → index → link → relate → **summarize (生總結)**. The stack **stops at building relations + summaries.**
+- **In scope (關聯資訊):** chunk → **summarize (生總結)** → embed → index → link → relate. The stack **stops at building relations + summaries.**
 - **Out of scope here:** **page generation (生頁面)** and charts are the next stack; the online user-query serving loop (使用者查詢) is a separate stack; the Opinion Cluster (各方論點) is out.
 - Laws/Threads data isn't loaded (crawler stack), so `policy_law` similarity links only form against whatever `law`/`law_article` rows exist (none this round) — the mechanism is built, the law data arrives later.
 
@@ -100,7 +102,8 @@ pipeline summarize   # Gemma short/full summaries (cached by input hash)
 - **Embedding model is pluggable**, stored in **per-model columns** (`chunk.embedding_<model>`, each its own dim): Qwen3-0.6B default, BGE-M3 drop-in, hosted models swappable. Experiments compare models without re-embedding; `EMBED_MODEL` picks the active column.
 - **Embed and index are separate steps.** `embed` is store-only (no index); the HNSW index is a **setup step built on demand** for the active model and auto-ensured by `relate` before any similarity search. **Indexing of unused models is deferred** — their vectors are kept, but no index is built until that model is the active one.
 - **`similarity` for embedding links; `llm` reserved** for an optional Gemma re-rank.
-- **Summary-augmented embedding is experimental augmentation** — embed each doc's AI summary as an extra doc-level signal, fused (RRF) with per-chunk retrieval; off by default, raw-chunk stays the base. When enabled, `summarize` runs before `embed`.
+- **`summarize` (生總結) runs before `embed`** in the flow — summaries are needed regardless and this lets embed use them.
+- **Summary-augmented embedding is experimental augmentation** — embed each doc's AI summary as an extra doc-level signal, fused (RRF) with per-chunk retrieval; off by default, raw-chunk stays the base.
 - **Relation scope:** policy-centric similarity (`policy_policy`/`policy_source`/`policy_law`) **plus** the deterministic law-name linker for **`source↔law`** (and `policy↔law`), built & kept as a capability even with no law data this round. `source↔statistic` stays authoritative from the crawler.
 - **Charts deferred** to the generate stack.
 
