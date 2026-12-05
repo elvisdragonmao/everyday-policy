@@ -22,7 +22,7 @@ src/crawler/
   http.py        the ONLY code that touches the network: browser headers, ≤1 req/s/host, retries,
                  logs every non-200. Government sites 403 a bare request — send the full header set.
   raw.py         save_raw_document(): content hash + one raw_document row. Parsers read it, never the net.
-  html.py        extract_text(html, selector): text from a declared content container (include-only)
+  html.py        extract_text() / to_markdown() from a declared content container (include-only)
   clean.py       enumerated_markdown(): rebuild an unbroken run (EY 內容) into Markdown (洗成 Markdown)
   keywords.py    from_html(html, selector) / from_pdf(data): emphasis runs as keywords (抓粗體)
   pdf.py         to_markdown() (PyMuPDF4LLM: headings/lists/GFM tables, OCR off) + extract_text()

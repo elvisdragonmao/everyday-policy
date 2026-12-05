@@ -34,7 +34,7 @@ These apply to almost every source — handle them once in shared helpers (`craw
 | --- | --- | --- |
 | JSON API / ZIP-of-JSON | `requests` → `.json()`; `ijson` for the ~26 MB law dump (stream) | strip UTF-8 BOM before `json.load` |
 | HTML listing / detail | `requests` + `BeautifulSoup` (lxml) | scope to the main-content container, not site chrome |
-| HTML → Markdown | `markdownify` on the content block | keeps headings/lists/tables/`<strong>`/`<u>`. **Not used yet** — no source stores an HTML page body (EY bodies are JSON `內容`, the rest are PDFs); add it when an HTML-body source appears. `crawler/html.py` |
+| HTML → Markdown | `markdownify` via `crawler/html.py` `to_markdown()` | keeps headings/lists/GFM tables; include-only (content selector), ATX headings, `-` bullets. **Implemented as the contract** for HTML-body sources — none use it yet (EY bodies are JSON `內容`, the rest are PDFs). |
 | JSON/run text → Markdown | `crawler/clean.py` `enumerated_markdown()` | the EY `內容` field is one run: `一、`/`（一）` → paragraphs, `■`/`●` → bullets, `　` → paragraph break |
 | Digital PDF → Markdown | **`pymupdf4llm.to_markdown(doc, use_ocr=False)`** (`crawler/pdf.py` `to_markdown`) | reconstructs headings, lists and **GFM tables** directly; bold keyword runs come separately from `pymupdf` span flags (`keywords.from_pdf`) |
 | PDF **tables** | handled by `pymupdf4llm` (emits GFM pipe tables) | `pdfplumber.extract_tables()` / `camelot` remain a fallback for hard borderless/merged tables if needed |
