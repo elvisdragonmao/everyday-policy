@@ -5,7 +5,9 @@ Run on a deterministic sample of embedded chunks, per model (``pipeline eval chu
 - **specific → self-retrieval.** Gemma writes one question each sampled chunk answers (cached, so every
   model is scored on the *same* questions). The question is embedded and searched against the whole
   corpus; a hit is the chunk itself (or an identical-text copy) in the top-k. Reports recall@1,
-  recall@k and MRR@k. A blurry chunk loses to many others; a noisy one is never found.
+  recall@k and MRR@k, plus **document recall@1** (the top hit is from the right document — what
+  linking needs, since chunk hits roll up to their owner). A blurry chunk loses to many others; a
+  noisy one is never found.
 - **not blurred → cohesion.** The chunk's sentences are embedded; cohesion is their mean pairwise
   cosine. Absolute cosines differ by model, so it is reported against a **baseline** (sentence pairs
   from *different* chunks) — the **lift** is what to compare.
@@ -134,21 +136,26 @@ def _evaluate(conn, model, *, sample, k, seed, questions, within, client) -> dic
     if questions:
         asked = _questions([text for *_, text in rows], client)
         qvecs = _embed_all(embed, asked, model.batch_size)
-        ranks, misses = [], []
+        ranks, doc_ranks, misses = [], [], []
         for (chunk_id, owner_type, owner_id, text), question, qvec in zip(rows, asked, qvecs):
             hits = neighbors(conn, model, qvec, k=k, within=within)
             rank = next((i for i, h in enumerate(hits, 1) if h.chunk_id == chunk_id or h.text == text), None)
             ranks.append(rank)
+            # linking rolls chunk hits up to their document, so a sibling chunk winning is still a hit
+            doc_ranks.append(next((i for i, h in enumerate(hits, 1)
+                                   if (h.owner_type, h.owner_id) == (owner_type, owner_id)), None))
             if rank != 1:
                 misses.append({"chunk": chunk_id, "rank": rank, "question": question,
                                "target": " ".join(text.split())[:80],
                                "got": " ".join(hits[0].text.split())[:80] if hits else None,
-                               "got_chunk": hits[0].chunk_id if hits else None})
+                               "got_chunk": hits[0].chunk_id if hits else None,
+                               "same_document": bool(hits) and (hits[0].owner_type, hits[0].owner_id) == (owner_type, owner_id)})
         n = len(ranks)
         report["self_retrieval"] = {
             "recall@1": round(sum(r == 1 for r in ranks) / n, 3),
             f"recall@{k}": round(sum(r is not None for r in ranks) / n, 3),
             f"mrr@{k}": round(sum(1 / r for r in ranks if r) / n, 3),
+            "document_recall@1": round(sum(r == 1 for r in doc_ranks) / n, 3),
             "misses": misses[:8],
         }
 
@@ -184,7 +191,7 @@ def _evaluate(conn, model, *, sample, k, seed, questions, within, client) -> dic
         dup_counts.append(sum(1 for h in hits if h.chunk_id != chunk_id and h.similarity >= NEAR_DUP))
     with conn.cursor() as cursor:
         cursor.execute(
-            "SELECT coalesce(sum(n), 0), (SELECT count(*) FROM chunk) FROM "
+            "SELECT coalesce(sum(n), 0)::bigint, (SELECT count(*) FROM chunk) FROM "
             "(SELECT count(*) AS n FROM chunk GROUP BY md5(text) HAVING count(*) > 1) d"
         )
         dup_rows, total = cursor.fetchone()

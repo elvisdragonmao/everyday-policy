@@ -69,8 +69,16 @@ def _retry_delay(response: httpx.Response, attempt: int) -> float:
 
 
 def _post(client: httpx.Client, url: str, *, retries: int = 8, **kwargs) -> httpx.Response:
+    """POST, retrying 429/5xx (server's delay hint, else backoff) and network errors (timeouts, resets)."""
+
     for attempt in range(retries):
-        response = client.post(url, **kwargs)
+        try:
+            response = client.post(url, **kwargs)
+        except httpx.TransportError:
+            if attempt == retries - 1:
+                raise
+            time.sleep(min(2**attempt, 60))
+            continue
         if response.status_code not in (429, 500, 502, 503, 504):
             response.raise_for_status()
             return response

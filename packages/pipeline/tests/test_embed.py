@@ -199,3 +199,18 @@ def test_eval_report_shape_and_perfect_self_retrieval(conn):
     assert set(report["cohesion"]) >= {"median", "cross_chunk_baseline", "lift"}
     assert "corpus_exact_dup_rate" in report["duplicates"]
     assert json.loads(evaluate.QUESTION_CACHE.read_text())  # questions cached for the next model
+    json.dumps(report)  # the CLI prints it: every value must be JSON-serializable
+
+
+def test_network_errors_are_retried():
+    attempts = {"n": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        attempts["n"] += 1
+        if attempts["n"] < 3:
+            raise httpx.ReadTimeout("hung", request=request)
+        return httpx.Response(200, json={"vectors": [fake_vector("甲")]})
+
+    client = httpx.Client(transport=httpx.MockTransport(handler))
+    assert embedders.embedder(MODELS["qwen3"], client)(["甲"]) == [fake_vector("甲")]
+    assert attempts["n"] == 3

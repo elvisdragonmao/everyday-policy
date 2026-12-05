@@ -109,6 +109,16 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 ## Stage 2 findings (embed)
 
 - **AI Studio free tier is not enough for a full Gemini backfill.** `gemini-embedding-2` counts **every text in a batch as one request**: 100/min and about 1,000/day per project on the free tier, so ~30.7k chunks would take about a month. With billing it is a few dollars (~15M tokens). Until then Gemini embeds subsets (probes, same-pool comparisons), and the full corpus uses Qwen3.
+- **First model comparison** (`pipeline eval chunks --within`, same 500-chunk pool — all 行政院重要政策, the first ids — same 30 chunks, same Gemma questions):
+
+  | model   | recall@1 | recall@10 | MRR@10 | document recall@1 | cohesion lift        |
+  | ------- | -------- | --------- | ------ | ----------------- | -------------------- |
+  | qwen3   | 0.60     | 1.00      | 0.78   | 0.80              | +0.23 (0.53 vs 0.30) |
+  | gemini2 | 0.67     | 0.97      | 0.80   | 0.87              | +0.13 (0.77 vs 0.65) |
+
+  With n=30, a 0.07 gap is two questions: **the models are comparable**, so free, local Qwen3 stays the default. Most misses are rank 2 behind a **sibling chunk of the same document** (its 前言 vs its list item), which is harmless for linking because hits roll up to the document. Lift isn't comparable across models: Gemini's cosines sit in a narrower, higher band.
+
+- **Template boilerplate is 12.5% of chunks.** Exact-duplicate chunk text is concentrated in 國家施政計畫 (3,025 chunks / 563 docs) and 新竹市 plans/reports: form legends (`＊管考方式代碼…` in ~6 formatting variants), the risk-level legend table (113 docs), empty 「無」 tables. They would link every plan to every other plan through shared template text. **Open decision:** drop chunks whose normalized text recurs across many documents (document-frequency boilerplate filter) in `chunk`, guarded by `chunk --check`. Related: pymupdf4llm leaves inline-code backticks (`` `等級` ``) in some PDF text.
 - **Local Qwen3 throughput on the dev Mac (M4, 10-core GPU):** about 110–160 chunks/min (~600 chars each), so a full backfill takes **3–4 hours**. Requests of 128 texts beat 32 by ~35% (less padding after length-sorting); fp16 measured no faster on MPS, so the model stays fp32. Embedding resumes, so it can run in chunks of time.
 
 ## Scope

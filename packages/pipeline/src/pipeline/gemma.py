@@ -19,6 +19,7 @@ from pipeline.embedders import _AI_STUDIO, _post
 
 MODELS = ("gemma-4-31b-it", "gemma-4-26b-a4b-it")
 ROUNDS = 6  # each round tries every model (with a few quick retries) before backing off
+REQUEST_TIMEOUT = 120.0  # a healthy call takes 8-35 s; an overloaded one can hang, so give up and switch
 
 
 def generate(
@@ -40,10 +41,13 @@ def generate(
         for model in models:
             try:
                 response = _post(client, f"{_AI_STUDIO}/{model}:generateContent",
-                                 headers={"x-goog-api-key": key}, json=body, retries=3)
+                                 headers={"x-goog-api-key": key}, json=body, retries=2, timeout=REQUEST_TIMEOUT)
             except httpx.HTTPStatusError as error:
                 if error.response.status_code not in (429, 500, 502, 503, 504):
                     raise
+                last = error
+                continue
+            except httpx.TransportError as error:  # hung / reset: try the other model
                 last = error
                 continue
             parts = response.json()["candidates"][0]["content"]["parts"]
