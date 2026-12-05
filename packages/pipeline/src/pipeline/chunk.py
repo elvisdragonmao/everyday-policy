@@ -3,9 +3,11 @@
 `chunk` is the only table search runs on. The crawler stores bodies as Markdown, so we chunk on the
 document's own structure rather than a blind size window:
 
-- **Markdown headings** (`#`/`##`/…) start a new section (內文切成 paragraph → by section), and the
-  current heading path is prepended to each chunk as context, so a stray paragraph still carries its
-  section (contextual chunking).
+- **Markdown headings** (`#`/`##`/…) start a new section (內文切成 paragraph → by section). The current
+  heading path is kept as **metadata** (``chunk.heading``), **not embedded** into ``text`` — repeated
+  headings would pull every chunk's vector toward the document title, so the body stays the clean
+  semantic unit (the mainstream "headers as metadata" approach; per-chunk LLM context would be the
+  next step if we want context in the vector). The path is de-duped (``報告 > 報告`` → ``報告``).
 - Within a section, paragraphs (blank-line blocks) are **packed up to ``TARGET``** chars and flushed,
   never exceeding ``HARD_MAX`` — so we avoid both one-sentence chunks (too noisy to match) and
   whole-document chunks (too coarse). Tables and list blocks are kept **atomic** (never split
@@ -66,11 +68,11 @@ def _hard_split(paragraph: str, hard_max: int) -> list[str]:
     return pieces
 
 
-def split_markdown(text: str, *, target: int = TARGET, hard_max: int = HARD_MAX) -> list[tuple[int, str]]:
-    """Split Markdown into ``(source_paragraph, chunk_text)`` — heading-aware, packed to ``target``.
+def split_markdown(text: str, *, target: int = TARGET, hard_max: int = HARD_MAX) -> list[tuple[int, str, str]]:
+    """Split Markdown into ``(source_paragraph, heading, body)`` — heading-aware, packed to ``target``.
 
-    Each chunk is prefixed with the current heading path. ``source_paragraph`` is the index (among
-    non-empty blocks) of the first content paragraph in the chunk.
+    ``heading`` is the de-duped heading path (metadata, not embedded); ``body`` is the packed content.
+    ``source_paragraph`` is the index (among non-empty blocks) of the first content paragraph.
     """
 
     text = (text or "").strip()
@@ -79,20 +81,23 @@ def split_markdown(text: str, *, target: int = TARGET, hard_max: int = HARD_MAX)
 
     blocks = [b.strip() for b in _BLANK_LINE.split(text) if b.strip()]
     headings: dict[int, str] = {}  # level -> heading text (the path above the current block)
-    out: list[tuple[int, str]] = []
+    out: list[tuple[int, str, str]] = []
     buf: list[str] = []
     buf_start: int | None = None
 
-    def heading_prefix() -> str:
-        return " > ".join(headings[level] for level in sorted(headings))
+    def heading_path() -> str:
+        parts: list[str] = []
+        for level in sorted(headings):
+            name = headings[level]
+            if not parts or parts[-1] != name:  # drop a repeated heading (報告 > 報告 → 報告)
+                parts.append(name)
+        return " > ".join(parts)
 
     def flush() -> None:
         nonlocal buf, buf_start
         if not buf:
             return
-        prefix = heading_prefix()
-        body = "\n\n".join(buf)
-        out.append((buf_start if buf_start is not None else 0, f"{prefix}\n\n{body}" if prefix else body))
+        out.append((buf_start if buf_start is not None else 0, heading_path(), "\n\n".join(buf)))
         buf = []
         buf_start = None
 
@@ -134,7 +139,7 @@ _OWNERS: dict[str, str] = {
     """,
 }
 
-_INSERT = "INSERT INTO chunk (owner_type, owner_id, seq, source_paragraph, text) VALUES (%s, %s, %s, %s, %s)"
+_INSERT = "INSERT INTO chunk (owner_type, owner_id, seq, source_paragraph, heading, text) VALUES (%s, %s, %s, %s, %s, %s)"
 _BATCH = 5000
 
 
@@ -147,7 +152,7 @@ def chunk(conn: psycopg.Connection) -> dict[str, int]:
 
     owners = 0
     rows = 0
-    batch: list[tuple[str, int, int, int, str]] = []
+    batch: list[tuple[str, int, int, int, str | None, str]] = []
     with conn.cursor() as read, conn.cursor() as write:
         for owner_type, query in _OWNERS.items():
             read.execute(query)
@@ -158,8 +163,8 @@ def chunk(conn: psycopg.Connection) -> dict[str, int]:
                 if not pieces:
                     continue
                 batch.extend(
-                    (owner_type, owner_id, seq, source_paragraph, piece)
-                    for seq, (source_paragraph, piece) in enumerate(pieces)
+                    (owner_type, owner_id, seq, source_paragraph, heading or None, body)
+                    for seq, (source_paragraph, heading, body) in enumerate(pieces)
                 )
                 owners += 1
                 rows += len(pieces)
