@@ -2,6 +2,8 @@
 
     pipeline chunk                       slice sources and law articles into paragraph chunks
     pipeline chunk --check               audit the chunked corpus against the quality guards (exit 1 on failure)
+    pipeline summarize [--dry-run] [--policy ID ...] [--max-chars N] [--limit N]
+                                         生總結: policy short/full summaries via Gemma (layered when long)
     pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
@@ -34,6 +36,12 @@ def main(argv: list[str] | None = None) -> int:
     chunk_parser.add_argument(
         "--check", action="store_true", help="audit the chunked corpus (no writes); exit 1 if a guard fails"
     )
+
+    summarize = sub.add_parser("summarize", help="生總結: Gemma policy summaries (cached, layered when long)")
+    summarize.add_argument("--dry-run", action="store_true", help="estimate calls / tokens / hours; no Gemma calls")
+    summarize.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
+    summarize.add_argument("--max-chars", type=int, help="only policies with at most this much evidence")
+    summarize.add_argument("--limit", type=int, help="summarize at most this many policies")
 
     def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
         p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
@@ -80,6 +88,20 @@ def main(argv: list[str] | None = None) -> int:
             counts = chunk.chunk(conn)
             conn.commit()
             print(json.dumps({"stage": "chunk", **counts}, ensure_ascii=False))
+            return 0
+
+        if args.stage == "summarize":
+            from pipeline import summarize as summ
+
+            if args.dry_run:
+                todo = summ.pending(conn, summ.load_evidence(conn, args.policy))
+                if args.max_chars:
+                    todo = [e for e in todo if e.chars <= args.max_chars]
+                todo = todo[: args.limit] if args.limit else todo
+                print(json.dumps({"stage": "summarize-plan", **summ.plan(todo)}, ensure_ascii=False, indent=2))
+                return 0
+            report = summ.summarize(conn, policy_ids=args.policy, max_chars=args.max_chars, limit=args.limit)
+            print(json.dumps({"stage": "summarize", **report}, ensure_ascii=False, indent=2))
             return 0
 
         model = get_model(args.model)

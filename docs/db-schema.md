@@ -158,6 +158,14 @@ Indexes:
 
 > Retrieval runs BM25 **per owner type** then merges with vector results by reciprocal rank fusion, so law articles (≈99% of chunks) cannot crowd policies and sources out of a single global top-k.
 
+### AI summaries (`0010_ai_summaries.sql`)
+
+AI-written text is kept apart from official text: the crawler's `source.summary` (official title/description) is never overwritten.
+
+- `source_ai_summary(source_id PK → source, summary, input_hash, model, unverified text[], created_at)` — a source's Gemma summary, written when a policy's evidence is too long to summarize in one request.
+- `summary_cache(input_hash PK, output, model, created_at)` — memo of every summarization call (hash of prompt version + input): resumable runs, identical inputs paid once.
+- `policy.summary_unverified text[]` — numbers in the policy summary that do not appear in the official evidence, kept for review (`source_ai_summary.unverified` is the same for sources).
+
 ### `keyword` — bold terms (proposed, plan)
 
 Bold runs pulled from each cleaned document (抓粗體), stored per owner, feeding keyword search and the link step. Separate from `policy.plain_keywords` (free-text keywords on a policy); this is per-document extracted terms.

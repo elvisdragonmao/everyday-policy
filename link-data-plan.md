@@ -65,7 +65,13 @@ Together these are the workflow's 公共政策對於所有東西的 relation.
 
 The workflow's **生總結** = summary _generation_ (not 生頁面 page generation, which is the next stack).
 
-- **Summaries** (`summarize.py`): `short_summary` + `full_summary` per changed policy, cached by `summary_input_hash` (skip unchanged); `short_summary` is what search matches, `full_summary` feeds the TL;DR.
+- **Summaries** (`summarize.py`, built in Stage 3): `short_summary` (≤40 字) + `full_summary` (≤300 字) per changed policy, skipped when `summary_input_hash` (hash of the evidence) is unchanged; `short_summary` is what search matches, `full_summary` feeds the TL;DR.
+  - **Evidence** = the policy's linked sources' official Markdown, each labelled with its official title.
+  - **Layered when long.** The free tier caps input at **16,000 tokens/min per Gemma model** (measured from a 429; ~1.38 chars/token), so one request carries ≤ ~14k tokens. If the evidence fits, the policy summary is written **directly from the official text**. Otherwise each source is summarized (`source_ai_summary`); a long source is cut into sections on paragraph boundaries, the sections are summarized, and those summaries are merged. The policy summary is then written from its sources' summaries.
+  - **Resumable and deduped.** Every Gemma call is memoized in `summary_cache` (hash of prompt version + input), committed as it lands, so identical inputs are paid once — e.g. a plan's 草案版 and 核定版 sharing a ministry PDF.
+  - **Fidelity.** Prompts forbid outside knowledge, require numbers and names exactly as written, and keep 計畫/目標 apart from achieved results. A deterministic **number check** requires every number in a summary to appear in the official text (full-width digits and thousands separators normalized). On a miss Gemma gets one retry naming the numbers; anything still unmatched is stored in `summary_unverified` / `source_ai_summary.unverified` — **flagged for review, never hidden or dropped**. AI text never goes into the crawler's official `source.summary`.
+  - **Pacing.** The Gemma client keeps a per-model budget (16k input tokens and 30 requests per minute), sends each call to the model whose budget frees soonest (31B and the 26B MoE), and switches model on 503/timeout.
+  - **Cost before running** (`pipeline summarize --dry-run`, Dec 2026 corpus): 448 policies, ~1,800 calls, ~9.1M input tokens, **~4.7 h on the free tier** with no 503s (行政院重要政策 0.3 h, all direct; 新竹市施政計畫 1.2 h; 國家施政計畫 3.3 h, all layered — each is a whole yearly national plan of ~35 ministry PDFs). **Decided: built but not run on the corpus** (time and money); run selectively with `--policy` / `--max-chars` / `--limit`.
 - **Summary-augmented embedding (experimental, augmentation only).** Optionally embed each document's AI summary as an **extra doc-level retrieval signal** and fuse it (RRF) with the per-chunk results — strong for _document_-level relatedness, which is what linking wants. **Off by default**, an A/B toggle; raw-chunk retrieval stays the base (a summary embedding reflects Gemma's rephrasing, so it augments, never replaces). `summarize` already runs **before** `embed` in the flow, so turning the toggle on just makes `embed` also embed the summary — no reordering needed. Related pattern: contextual-retrieval / multi-vector summary indexing.
 - **Charts (丟給 AI 畫圖表) are deferred to the generate stack** (生頁面) — closer to the page that uses them — so they are out of scope here.
 
@@ -82,7 +88,7 @@ Reuse `pipeline/run.py`; the linking run is:
 ```
 pipeline chunk       # paragraph chunks of policy / source / law_article bodies
 pipeline chunk --check   # quality gate over the chunked corpus (no writes); exit 1 on failure
-pipeline summarize   # 生總結: Gemma short/full summaries (cached by input hash) — BEFORE embed
+pipeline summarize [--dry-run] [--policy ID…] [--max-chars N] [--limit N]   # 生總結 — BEFORE embed
 pipeline embed --model M     # fill chunk.embedding_<M> — STORE ONLY, no index, resumable
 pipeline index --model M     # setup: build the HNSW index for that model's column (idempotent)
 pipeline similar --chunk ID | --text "..."   # inspect: nearest chunks (ensures the index)
