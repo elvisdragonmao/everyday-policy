@@ -30,7 +30,7 @@ The retrieval primitives are reused unchanged (BM25 + vector + RRF); only the qu
 | Concern | Tool / decision | Notes |
 | --- | --- | --- |
 | Chunking | `pipeline/chunk.py`, **natural paragraph chunking** | split on the Markdown's paragraph boundaries (內文切成 paragraph) — **one chunk = one paragraph**, never a fixed-size character window, so each chunk is a whole semantic unit; `chunk.source_paragraph` back-pointer; idempotent |
-| Embeddings | **pluggable model behind the `embed-service` HTTP boundary** (`EMBED_ENDPOINT`), stored in **per-model columns** | default **Qwen3-Embedding-0.6B**; **BGE-M3** a drop-in (also 1024-d); a hosted model (AI Studio embedding) swappable too. Each model writes its own `chunk.embedding_<model>` column (its own dim + HNSW index), so experiments compare models **without re-embedding** (the slow step). `embed.py`/`relate.py` speak HTTP only and pick the active column by `EMBED_MODEL` |
+| Embeddings | **pluggable model behind the `embed-service` HTTP boundary** (`EMBED_ENDPOINT`), stored in **per-model columns** | default **Qwen3-Embedding-0.6B**; **BGE-M3** a drop-in (also 1024-d); a hosted model (AI Studio embedding) swappable too. Each model writes its own `chunk.embedding_<model>` column (its own dim); embedding is **store-only** and the **HNSW index is built on demand** for the active model, so experiments compare models **without re-embedding** (the slow step). `embed.py`/`relate.py` speak HTTP only and pick the active column by `EMBED_MODEL` |
 | Vector search | **pgvector HNSW**, cosine (`chunk_embedding`) | `pipeline/embed.py` fills `chunk.embedding`; `--rebuild-index` for bulk backfill |
 | Keyword search | **ParadeDB `pg_search` BM25 + Jieba** (`chunk_search`) | per-owner-type retrieval so law articles (~99% of chunks) can't crowd out policies/sources |
 | Fusion | **reciprocal rank fusion** (k=60), drop the RRF floor | `pipeline/search.py` (`reciprocal_rank_fusion`, `drop_rrf_floor`) |
@@ -75,13 +75,14 @@ Reuse `pipeline/run.py`; the linking run is:
 
 ```
 pipeline chunk       # paragraph chunks of policy / source / law_article bodies
-pipeline embed       # fill chunk.embedding via the embed sidecar
+pipeline embed       # fill chunk.embedding_<EMBED_MODEL> via the sidecar — STORE ONLY, no index
+pipeline index       # setup: (re)build the HNSW index for the active model's column (idempotent)
 pipeline link        # deterministic law-name links (found_by='keyword')
-pipeline relate      # NEW: policy-as-query similarity links (found_by='similarity')
+pipeline relate      # policy-as-query similarity links; ENSURES the index first, found_by='similarity'
 pipeline summarize   # Gemma short/full summaries (cached by input hash)
 ```
 
-(Charts are built in the later generate stack, not here.)
+**Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), and `relate` auto-ensures it (`CREATE INDEX IF NOT EXISTS`) before any embedding similarity search. **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index`/`relate` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
 
 ## Scope
 
@@ -92,7 +93,8 @@ pipeline summarize   # Gemma short/full summaries (cached by input hash)
 
 - **Query per chunk** (not mean-pooled) — modern multi-vector retrieval; see Relation building step 2.
 - **Top-N / aggregation / threshold are parameters** — sane defaults for an early sanity check, kept plug-and-play for experiments; real values tuned later.
-- **Embedding model is pluggable**, stored in **per-model columns** (`chunk.embedding_<model>`, each its own dim + HNSW index): Qwen3-0.6B default, BGE-M3 drop-in, hosted models swappable. Experiments compare models without re-embedding; `EMBED_MODEL` picks the active column. (Only index columns you query; harmless extra storage in prod.)
+- **Embedding model is pluggable**, stored in **per-model columns** (`chunk.embedding_<model>`, each its own dim): Qwen3-0.6B default, BGE-M3 drop-in, hosted models swappable. Experiments compare models without re-embedding; `EMBED_MODEL` picks the active column.
+- **Embed and index are separate steps.** `embed` is store-only (no index); the HNSW index is a **setup step built on demand** for the active model and auto-ensured by `relate` before any similarity search. **Indexing of unused models is deferred** — their vectors are kept, but no index is built until that model is the active one.
 - **`similarity` for embedding links; `llm` reserved** for an optional Gemma re-rank.
 - **Relation scope:** policy-centric similarity (`policy_policy`/`policy_source`/`policy_law`) **plus** the deterministic law-name linker for **`source↔law`** (and `policy↔law`), built & kept as a capability even with no law data this round. `source↔statistic` stays authoritative from the crawler.
 - **Charts deferred** to the generate stack.
@@ -100,4 +102,3 @@ pipeline summarize   # Gemma short/full summaries (cached by input hash)
 ## Open questions
 
 - **Tune the retrieval parameters** via experiments: Top-N per type, per-chunk score aggregation (max vs sum), and whether/where to apply a score cutoff to drop weak links.
-- **Which embedding models to actually index** (build HNSW for) vs. store unindexed for later — decide per experiment to bound index build/storage cost.
