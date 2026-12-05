@@ -61,6 +61,18 @@ def test_long_prose_hard_splits_sharing_source_paragraph():
     assert all(len(body) <= 120 for _, _, body in out)
 
 
+def test_stray_number_block_is_dropped_as_noise():
+    out = chunk.split_markdown("推動育兒津貼政策說明。\n\n6\n\n擴大公共托育服務。", target=100)
+    bodies = [body for _, _, body in out]
+    assert all(body.strip() != "6" for body in bodies)  # lone page number dropped
+    assert any("推動育兒津貼" in body for body in bodies)
+
+
+def test_number_only_list_is_kept():
+    out = chunk.split_markdown("1. 114\n2. 115\n3. 116", target=2, hard_max=10)
+    assert any("1. 114" in body for _, _, body in out)  # atomic list survives the noise filter
+
+
 def test_empty():
     assert chunk.split_markdown("") == []
 
@@ -71,6 +83,21 @@ def test_chunk_stage_writes_body_and_heading(conn):
     with conn.cursor() as cur:
         cur.execute("SELECT seq, heading, text FROM chunk ORDER BY seq")
         assert cur.fetchall() == [(0, "甲", "內容一。"), (1, "乙", "內容二。")]
+
+
+def test_non_markdown_source_is_not_chunked(conn):
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO raw_document (url, source_name, content_hash, mime, raw_text) "
+            "VALUES ('https://stats.gov.tw/cpi.xml', 'test', md5('x'), 'application/xml', "
+            "'<root><v>1</v><v>2</v></root>') RETURNING id"
+        )
+        raw_id = cur.fetchone()[0]
+        cur.execute("INSERT INTO source (raw_document_id) VALUES (%s)", (raw_id,))
+    assert chunk.chunk(conn) == {"owners": 0, "chunks": 0}  # XML stats data excluded
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM chunk")
+        assert cur.fetchone()[0] == 0
 
 
 def test_chunk_stage_is_idempotent(conn):

@@ -13,10 +13,15 @@ document's own structure rather than a blind size window:
   whole-document chunks (too coarse). Tables and list blocks are kept **atomic** (never split
   mid-row); only an over-long prose paragraph is hard-split on sentence boundaries.
 - ``source_paragraph`` records the first source paragraph in each chunk (從 paragraph 對回文件).
+- A chunk with fewer than two "meaningful" (letter/CJK) characters — a stray page number, a lone
+  enumerator left dangling by the PDF extractor — is dropped as noise, unless it is an atomic
+  table/list (which can legitimately be number-only).
 
 ``TARGET`` / ``HARD_MAX`` are parameters (tune per experiment). Owners: ``source`` (raw_document
-Markdown) and ``law_article``; a policy is represented by the chunks of its linked sources. Idempotent:
-an owner that already has chunks is skipped.
+Markdown — only ``mime = 'text/markdown'``, so the stats-data sources holding raw XML/JSON/CSV are
+excluded; those are not prose and would chunk into gibberish) and ``law_article``; a policy is
+represented by the chunks of its linked sources. Idempotent: an owner that already has chunks is
+skipped.
 """
 
 from __future__ import annotations
@@ -30,6 +35,10 @@ HARD_MAX = 1200  # a chunk never exceeds this; an over-long prose paragraph is h
 
 _BLANK_LINE = re.compile(r"\n\s*\n")
 _SEGMENT = re.compile(r"[^。！？；\n]*[。！？；\n]|[^。！？；\n]+")
+# A "meaningful" character is a letter or CJK — not a digit or punctuation. A chunk with fewer than
+# two of these (a stray page number "6", a lone enumerator "一、") is noise and dropped, unless it is
+# an atomic table/list (which can be legitimately number-only).
+_MEANINGFUL = re.compile(r"[A-Za-z一-鿿]")
 
 
 def _heading_level(block: str) -> int:
@@ -97,7 +106,9 @@ def split_markdown(text: str, *, target: int = TARGET, hard_max: int = HARD_MAX)
         nonlocal buf, buf_start
         if not buf:
             return
-        out.append((buf_start if buf_start is not None else 0, heading_path(), "\n\n".join(buf)))
+        body = "\n\n".join(buf)
+        if _is_atomic(body) or len(_MEANINGFUL.findall(body)) >= 2:  # drop stray-number / lone-marker noise
+            out.append((buf_start if buf_start is not None else 0, heading_path(), body))
         buf = []
         buf_start = None
 
@@ -135,7 +146,7 @@ _OWNERS: dict[str, str] = {
     "source": """
         SELECT s.id, r.raw_text
         FROM source s JOIN raw_document r ON r.id = s.raw_document_id
-        WHERE r.raw_text IS NOT NULL AND r.raw_text <> ''
+        WHERE r.raw_text IS NOT NULL AND r.raw_text <> '' AND r.mime = 'text/markdown'
     """,
 }
 
