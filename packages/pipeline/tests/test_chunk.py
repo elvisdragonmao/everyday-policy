@@ -1,4 +1,4 @@
-"""Paragraph chunking: the splitter (pure) and the DB stage (rollback conn)."""
+"""Heading-aware, target-sized chunking: the splitter (pure) and the DB stage (rollback conn)."""
 
 from __future__ import annotations
 
@@ -19,53 +19,57 @@ def insert_source_markdown(conn, markdown: str, *, url: str = "https://example.g
         return cur.fetchone()[0]
 
 
-def test_split_one_chunk_per_paragraph():
-    md = "第一段內容。\n\n第二段內容。\n\n第三段內容。"
-    out = chunk.split_paragraphs(md)
-    assert out == [(0, "第一段內容。"), (1, "第二段內容。"), (2, "第三段內容。")]
+def test_packs_small_paragraphs_into_one_chunk():
+    out = chunk.split_markdown("甲。\n\n乙。\n\n丙。", target=100, hard_max=200)
+    assert out == [(0, "甲。\n\n乙。\n\n丙。")]  # merged, not one-per-sentence
 
 
-def test_split_keeps_a_table_block_together():
-    md = "前言段落。\n\n| 年度 | 金額 |\n| --- | --- |\n| 114 | 100 |\n\n後記段落。"
-    out = chunk.split_paragraphs(md)
-    assert len(out) == 3
-    table = out[1][1]
-    assert table.startswith("| 年度 | 金額 |") and "| 114 | 100 |" in table  # one intact chunk
+def test_heading_starts_new_chunk():
+    out = chunk.split_markdown("## 安心生養\n\n推動育兒津貼。\n\n## 強化托育\n\n擴大公托。", target=100)
+    assert out == [(1, "安心生養\n\n推動育兒津貼。"), (3, "強化托育\n\n擴大公托。")]
 
 
-def test_split_keeps_a_list_block_together():
-    md = "標題段。\n\n- 第一項\n- 第二項\n- 第三項"
-    out = chunk.split_paragraphs(md)
-    assert out[1] == (1, "- 第一項\n- 第二項\n- 第三項")
+def test_heading_path_is_prefixed_for_context():
+    out = chunk.split_markdown("# 施政報告\n\n## 壹、內政\n\n### 一、民政\n\n推動戶政數位化。", target=100)
+    assert out == [(3, "施政報告 > 壹、內政 > 一、民政\n\n推動戶政數位化。")]
 
 
-def test_hard_split_shares_one_source_paragraph():
-    long = "。".join(f"第{i}句很長的內容" for i in range(400))  # one huge paragraph
-    out = chunk.split_paragraphs(long, hard_max=200)
+def test_table_block_is_kept_atomic():
+    table = "| 年度 | 金額 |\n| --- | --- |\n| 114 | 100 |"
+    out = chunk.split_markdown(f"## 預算\n\n{table}", target=5, hard_max=10)  # tiny limits, still intact
+    assert len(out) == 1
+    assert "| 114 | 100 |" in out[0][1] and out[0][1].startswith("預算")
+
+
+def test_list_block_is_kept_atomic():
+    out = chunk.split_markdown("- 甲\n- 乙\n- 丙", target=2, hard_max=5)
+    assert any("- 甲\n- 乙\n- 丙" in text for _, text in out)
+
+
+def test_long_prose_hard_splits_sharing_source_paragraph():
+    long = "。".join(f"第{i}句內容" for i in range(300))
+    out = chunk.split_markdown(long, target=100, hard_max=120)
     assert len(out) > 1
-    assert {sp for sp, _ in out} == {0}  # all pieces trace back to paragraph 0
-    assert all(len(text) <= 200 for _, text in out)
+    assert {sp for sp, _ in out} == {0}
+    assert all(len(text) <= 120 for _, text in out)
 
 
 def test_empty():
-    assert chunk.split_paragraphs("") == []
+    assert chunk.split_markdown("") == []
 
 
-def test_chunk_stage_writes_paragraph_rows(conn):
-    insert_source_markdown(conn, "一、前言說明。\n\n二、措施內容。")
-    counts = chunk.chunk(conn)
-    assert counts == {"owners": 1, "chunks": 2}
+def test_chunk_stage_writes_rows(conn):
+    insert_source_markdown(conn, "## 甲\n\n內容一。\n\n## 乙\n\n內容二。")
+    assert chunk.chunk(conn) == {"owners": 1, "chunks": 2}
     with conn.cursor() as cur:
-        cur.execute("SELECT owner_type, seq, source_paragraph, text FROM chunk ORDER BY seq")
-        rows = cur.fetchall()
-    assert rows == [("source", 0, 0, "一、前言說明。"), ("source", 1, 1, "二、措施內容。")]
+        cur.execute("SELECT owner_type, seq, text FROM chunk ORDER BY seq")
+        assert cur.fetchall() == [("source", 0, "甲\n\n內容一。"), ("source", 1, "乙\n\n內容二。")]
 
 
 def test_chunk_stage_is_idempotent(conn):
     insert_source_markdown(conn, "段一。\n\n段二。")
     chunk.chunk(conn)
-    again = chunk.chunk(conn)
-    assert again == {"owners": 0, "chunks": 0}
+    assert chunk.chunk(conn) == {"owners": 0, "chunks": 0}
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM chunk")
-        assert cur.fetchone()[0] == 2
+        assert cur.fetchone()[0] == 1  # both tiny paragraphs packed into one chunk

@@ -1,19 +1,20 @@
-"""Chunking: slice each source and law article into **paragraphs** (內文切成 paragraph).
+"""Chunking: slice each source and law article into **heading-aware, target-sized** chunks.
 
-`chunk` is the only table search runs on. The crawler stores bodies as Markdown, so the natural unit
-is the paragraph: we split on blank lines and keep **one chunk per paragraph**, never a fixed-size
-character window, so each chunk stays a whole semantic unit (a prose paragraph, a list block, or a
-GFM table block, which Markdown already separates by blank lines). Each chunk records
-``source_paragraph`` — the index of the paragraph it came from (從 paragraph 對回文件 paragraph) — so a
-retrieved chunk traces back to its place. A paragraph longer than ``HARD_MAX`` is split on sentence
-boundaries as a safety valve; those pieces share the one ``source_paragraph``.
+`chunk` is the only table search runs on. The crawler stores bodies as Markdown, so we chunk on the
+document's own structure rather than a blind size window:
 
-Owners: ``source`` (raw_document Markdown) and ``law_article`` (article text). A policy is represented
-by the chunks of the sources linked to it (``policy_source``), so there is no policy-owned chunk here;
-the policy summary vector, if used, is added with the summary-augmentation (a later step).
+- **Markdown headings** (`#`/`##`/…) start a new section (內文切成 paragraph → by section), and the
+  current heading path is prepended to each chunk as context, so a stray paragraph still carries its
+  section (contextual chunking).
+- Within a section, paragraphs (blank-line blocks) are **packed up to ``TARGET``** chars and flushed,
+  never exceeding ``HARD_MAX`` — so we avoid both one-sentence chunks (too noisy to match) and
+  whole-document chunks (too coarse). Tables and list blocks are kept **atomic** (never split
+  mid-row); only an over-long prose paragraph is hard-split on sentence boundaries.
+- ``source_paragraph`` records the first source paragraph in each chunk (從 paragraph 對回文件).
 
-Idempotent: an owner that already has chunks is skipped, so a re-run neither duplicates rows nor wipes
-the embeddings a later stage fills in. Re-chunking a changed owner means deleting its chunks first.
+``TARGET`` / ``HARD_MAX`` are parameters (tune per experiment). Owners: ``source`` (raw_document
+Markdown) and ``law_article``; a policy is represented by the chunks of its linked sources. Idempotent:
+an owner that already has chunks is skipped.
 """
 
 from __future__ import annotations
@@ -22,23 +23,35 @@ import re
 
 import psycopg
 
-# A paragraph is a semantic unit; only split one that is pathologically long (a dense 法條, a huge
-# table) so it still fits an embedding model's context. This is a safety valve, not the chunk size.
-HARD_MAX = 2000
+TARGET = 450  # pack paragraphs up to ~this many characters (CJK ≈ tokens)
+HARD_MAX = 1200  # a chunk never exceeds this; an over-long prose paragraph is hard-split
 
 _BLANK_LINE = re.compile(r"\n\s*\n")
-# A sentence-ish segment for the rare hard split: up to a terminator (。！？；) or newline.
 _SEGMENT = re.compile(r"[^。！？；\n]*[。！？；\n]|[^。！？；\n]+")
 
 
+def _heading_level(block: str) -> int:
+    match = re.match(r"^(#{1,6})\s", block)
+    return len(match.group(1)) if match else 0
+
+
+def _is_atomic(block: str) -> bool:
+    """A table or list block is kept whole (never sentence-split)."""
+
+    stripped = block.lstrip()
+    if "|" in block and re.search(r"\|\s*-{2,}", block):  # GFM table (has a --- separator row)
+        return True
+    return bool(re.match(r"(-|\*|\+|\d+[.、])\s", stripped))  # bullet / ordered list
+
+
 def _hard_split(paragraph: str, hard_max: int) -> list[str]:
-    """Split an over-long paragraph on sentence boundaries, packing up to ``hard_max``."""
+    """Split an over-long prose paragraph on sentence boundaries, packing up to ``hard_max``."""
 
     pieces: list[str] = []
     current = ""
     for segment in _SEGMENT.findall(paragraph):
         segment = segment.strip()
-        while len(segment) > hard_max:  # a single run with no boundaries (rare)
+        while len(segment) > hard_max:
             pieces.append(segment[:hard_max])
             segment = segment[hard_max:]
         if not segment:
@@ -53,27 +66,65 @@ def _hard_split(paragraph: str, hard_max: int) -> list[str]:
     return pieces
 
 
-def split_paragraphs(text: str, *, hard_max: int = HARD_MAX) -> list[tuple[int, str]]:
-    """Split Markdown into ``(source_paragraph, chunk_text)`` — one chunk per paragraph.
+def split_markdown(text: str, *, target: int = TARGET, hard_max: int = HARD_MAX) -> list[tuple[int, str]]:
+    """Split Markdown into ``(source_paragraph, chunk_text)`` — heading-aware, packed to ``target``.
 
-    Paragraphs are separated by blank lines. ``source_paragraph`` indexes the non-empty paragraphs in
-    order; an over-long paragraph yields several chunks that all carry its index.
+    Each chunk is prefixed with the current heading path. ``source_paragraph`` is the index (among
+    non-empty blocks) of the first content paragraph in the chunk.
     """
 
     text = (text or "").strip()
     if not text:
         return []
+
+    blocks = [b.strip() for b in _BLANK_LINE.split(text) if b.strip()]
+    headings: dict[int, str] = {}  # level -> heading text (the path above the current block)
     out: list[tuple[int, str]] = []
-    paragraphs = [p.strip() for p in _BLANK_LINE.split(text) if p.strip()]
-    for index, paragraph in enumerate(paragraphs):
-        if len(paragraph) <= hard_max:
-            out.append((index, paragraph))
-        else:
-            out.extend((index, piece) for piece in _hard_split(paragraph, hard_max))
+    buf: list[str] = []
+    buf_start: int | None = None
+
+    def heading_prefix() -> str:
+        return " > ".join(headings[level] for level in sorted(headings))
+
+    def flush() -> None:
+        nonlocal buf, buf_start
+        if not buf:
+            return
+        prefix = heading_prefix()
+        body = "\n\n".join(buf)
+        out.append((buf_start if buf_start is not None else 0, f"{prefix}\n\n{body}" if prefix else body))
+        buf = []
+        buf_start = None
+
+    for index, block in enumerate(blocks):
+        level = _heading_level(block)
+        if level:
+            flush()
+            headings[level] = re.sub(r"^#{1,6}\s+", "", block).strip()
+            for deeper in [lvl for lvl in headings if lvl > level]:
+                del headings[deeper]
+            continue
+
+        over_long = len(block) > hard_max
+        if over_long and not _is_atomic(block):
+            flush()
+            for piece in _hard_split(block, hard_max):
+                buf = [piece]
+                buf_start = index
+                flush()
+            continue
+
+        if buf and sum(len(b) for b in buf) + len(block) > hard_max:
+            flush()
+        if buf_start is None:
+            buf_start = index
+        buf.append(block)
+        if sum(len(b) for b in buf) >= target:
+            flush()
+    flush()
     return out
 
 
-# Each owner kind and the SQL that yields (owner_id, text) for it.
 _OWNERS: dict[str, str] = {
     "law_article": "SELECT id, text FROM law_article WHERE text IS NOT NULL AND text <> ''",
     "source": """
@@ -88,7 +139,7 @@ _BATCH = 5000
 
 
 def chunk(conn: psycopg.Connection) -> dict[str, int]:
-    """Chunk every not-yet-chunked owner into paragraphs. Returns owners processed and rows written."""
+    """Chunk every not-yet-chunked owner. Returns owners processed and chunk rows written."""
 
     with conn.cursor() as cursor:
         cursor.execute("SELECT DISTINCT owner_type, owner_id FROM chunk")
@@ -103,7 +154,7 @@ def chunk(conn: psycopg.Connection) -> dict[str, int]:
             for owner_id, text in read.fetchall():
                 if (owner_type, owner_id) in done:
                     continue
-                pieces = split_paragraphs(text)
+                pieces = split_markdown(text)
                 if not pieces:
                     continue
                 batch.extend(
