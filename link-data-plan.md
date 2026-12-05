@@ -81,6 +81,7 @@ Reuse `pipeline/run.py`; the linking run is:
 
 ```
 pipeline chunk       # paragraph chunks of policy / source / law_article bodies
+pipeline chunk --check   # quality gate over the chunked corpus (no writes); exit 1 on failure
 pipeline summarize   # 生總結: Gemma short/full summaries (cached by input hash) — BEFORE embed
 pipeline embed       # fill chunk.embedding_<EMBED_MODEL> via the sidecar — STORE ONLY, no index
 pipeline index       # setup: (re)build the HNSW index for the active model's column (idempotent)
@@ -91,6 +92,17 @@ pipeline relate      # policy-as-query similarity links; ENSURES the index first
 `summarize` (生總結) runs **before** `embed`: it is part of the 關聯資訊 flow we designed, the summaries are needed regardless (`short_summary` is what search matches), and running it first lets `embed` pick up the summary when the summary-augmentation toggle is on.
 
 **Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), and `relate` auto-ensures it (`CREATE INDEX IF NOT EXISTS`) before any embedding similarity search. **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index`/`relate` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
+
+## Chunk-quality guards
+
+The goal of a chunk: it **represents one part of its document** — specific, not blurred across topics, not noise. Guarded in layers, so expanding sources/formats later trips an alarm instead of silently degrading retrieval:
+
+| Layer | When | What it checks | Where |
+| --- | --- | --- | --- |
+| **Invariants** (built) | CI, every test run | over a varied corpus (headed reports, tables, lists, long prose, PDF noise, mixed CJK/Latin): every chunk is non-empty, ≤ `HARD_MAX` unless atomic, not noise, heading kept out of the body; **no real block lost, reordered or duplicated**; deterministic | `quality.chunk_violations`, `tests/test_chunk_quality.py` — add new tricky shapes to its `CORPUS` |
+| **Corpus health** (built) | after each `pipeline chunk` | no chunk from a non-`text/markdown` source; no owner over `MAX_CHUNKS_PER_OWNER` (2000; a full 施政報告 is ~670, the leaked CPI XML was ~11k); invariants on every edge chunk | `quality.health`, `pipeline chunk --check` |
+| **Semantic** (with the embed stage — needs vectors) | after `pipeline embed`, as a report with optional thresholds | **specific** → _self-retrieval@k_: a query derived from a sampled chunk ranks that chunk top-k (MRR, recall@1); **not blurred** → _intra-chunk cohesion_: mean pairwise cosine of the chunk's sentences; **not noisy** → _near-duplicate rate_: share of chunks with many neighbours above ~0.95 cosine (boilerplate) | `pipeline eval chunks` (planned) |
+| **LLM judge** (optional, periodic) | on demand, not a CI gate (non-deterministic, costs tokens) | Gemma scores a sample on a rubric: coherent, self-contained, specific — yes/no + why | opt-in flag on `pipeline eval chunks` (planned) |
 
 ## Scope
 
