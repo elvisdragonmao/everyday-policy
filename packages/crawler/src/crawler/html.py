@@ -1,21 +1,25 @@
-"""Turning a fetched HTML page into the plain text we store and later chunk.
+"""Turning a fetched HTML page into the text / Markdown we store and later chunk.
 
 Agency and news pages wrap the real content in navigation, scripts and styling. We take the
 **include-only** path: a source declares the CSS selector of its content container (e.g. the EY
-``中間主要內容區``), and we extract text from that element alone. This is more precise and declarative
-than stripping a denylist of chrome tags — the content we keep is stated, not inferred — and it
-fails loudly when a selector stops matching (a site changed), instead of silently absorbing nav text.
+``中間主要內容區``), and we read that element alone. This is more precise and declarative than
+stripping a denylist of chrome tags — the content we keep is stated, not inferred — and it fails
+loudly when a selector stops matching (a site changed), instead of silently absorbing nav text.
 
-``selector`` is optional: with it, extraction is scoped to the first matching element (the wanted
-path); without it, we fall back to the whole ``<body>`` minus script/style (a generic path for
-sources with no stable container). Structured per-agency parsing (tables, specific fields) is a
-separate concern that lives in each ``sources/*`` module.
+Two outputs: ``extract_text`` (plain text) and ``to_markdown`` (洗成 Markdown — headings, lists and
+GFM tables preserved, the body form the plan stores). ``to_markdown`` is the HTML counterpart of
+``pdf.to_markdown`` and ``clean.enumerated_markdown``; it is the documented contract for any source
+whose body is an HTML page, even though every current source's body is JSON (EY ``內容``) or a PDF.
+
+``selector`` is optional: with it, scope to the first matching element (the wanted path); without it,
+fall back to the whole ``<body>`` minus script/style.
 """
 
 from __future__ import annotations
 
 from bs4 import BeautifulSoup
 from bs4.element import Tag
+from markdownify import markdownify
 
 # Tags whose contents are never page text for our purposes (defensive: dropped inside the container).
 _DROP = ("script", "style", "noscript", "template", "svg")
@@ -54,3 +58,20 @@ def extract_text(html: bytes | str, *, selector: str | None = None) -> str:
         return text_of(select_content(html, selector))
     soup = BeautifulSoup(html, "lxml")
     return text_of(soup.body or soup)
+
+
+def to_markdown(html: bytes | str, *, selector: str | None = None) -> str:
+    """Markdown of an HTML document's content (headings, lists, GFM tables), script/style dropped.
+
+    Include-only like ``extract_text``: with ``selector`` scope to that content container (raises if
+    it matches nothing); without it, fall back to the document ``<body>``. ATX headings (``#``).
+    """
+
+    if selector is not None:
+        node = select_content(html, selector)
+    else:
+        soup = BeautifulSoup(html, "lxml")
+        node = soup.body or soup
+    for tag in node(_DROP):
+        tag.decompose()
+    return markdownify(str(node), heading_style="ATX", bullets="-").strip()

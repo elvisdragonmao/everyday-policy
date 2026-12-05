@@ -1,6 +1,6 @@
 import pytest
 
-from crawler.html import extract_text, select_content, text_of
+from crawler.html import extract_text, select_content, text_of, to_markdown
 
 PAGE = """
 <!doctype html>
@@ -58,3 +58,35 @@ def test_select_content_and_text_of_compose():
 
 def test_accepts_bytes():
     assert "先導公車" in extract_text("<main id=c><p>先導公車</p></main>".encode("utf-8"), selector="#c")
+
+
+MD_PAGE = """
+<html><body>
+  <nav>導覽 側欄</nav>
+  <main id="content">
+    <h2>施政重點</h2>
+    <p>說明文字</p>
+    <ul><li>第一項</li><li>第二項</li></ul>
+    <table><tr><th>年度</th><th>金額</th></tr><tr><td>114</td><td>100</td></tr></table>
+    <script>var a=1;</script>
+  </main>
+</body></html>
+"""
+
+
+def test_to_markdown_preserves_structure():
+    md = to_markdown(MD_PAGE, selector="#content")
+    assert "## 施政重點" in md  # ATX heading
+    assert "- 第一項" in md and "- 第二項" in md  # list
+    assert "| 年度 | 金額 |" in md or ("年度" in md and "|" in md)  # GFM table
+    assert "var a" not in md  # script dropped
+
+
+def test_to_markdown_is_include_only():
+    md = to_markdown(MD_PAGE, selector="#content")
+    assert "導覽 側欄" not in md  # nav outside the container excluded
+
+
+def test_to_markdown_missing_selector_raises():
+    with pytest.raises(ValueError, match="matched nothing"):
+        to_markdown(MD_PAGE, selector="#nope")
