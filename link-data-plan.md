@@ -30,7 +30,7 @@ The retrieval primitives are reused unchanged (BM25 + vector + RRF); only the qu
 | Concern | Tool / decision | Notes |
 | --- | --- | --- |
 | Chunking | `pipeline/chunk.py`, **natural paragraph chunking** | split on the Markdown's paragraph boundaries (內文切成 paragraph) — **one chunk = one paragraph**, never a fixed-size character window, so each chunk is a whole semantic unit; `chunk.source_paragraph` back-pointer; idempotent |
-| Embeddings | **pluggable model behind the `embed-service` HTTP boundary** (`EMBED_ENDPOINT`) | default **Qwen3-Embedding-0.6B**; **BGE-M3** is a drop-in (also 1024-d); a hosted model (AI Studio embedding) is swappable too but a different dim means changing the `vector(N)` column. The pipeline (`embed.py`, `relate.py`) only speaks HTTP, so the model is a sidecar config knob (`EMBED_MODEL`) — experiment without touching the pipeline |
+| Embeddings | **pluggable model behind the `embed-service` HTTP boundary** (`EMBED_ENDPOINT`), stored in **per-model columns** | default **Qwen3-Embedding-0.6B**; **BGE-M3** a drop-in (also 1024-d); a hosted model (AI Studio embedding) swappable too. Each model writes its own `chunk.embedding_<model>` column (its own dim + HNSW index), so experiments compare models **without re-embedding** (the slow step). `embed.py`/`relate.py` speak HTTP only and pick the active column by `EMBED_MODEL` |
 | Vector search | **pgvector HNSW**, cosine (`chunk_embedding`) | `pipeline/embed.py` fills `chunk.embedding`; `--rebuild-index` for bulk backfill |
 | Keyword search | **ParadeDB `pg_search` BM25 + Jieba** (`chunk_search`) | per-owner-type retrieval so law articles (~99% of chunks) can't crowd out policies/sources |
 | Fusion | **reciprocal rank fusion** (k=60), drop the RRF floor | `pipeline/search.py` (`reciprocal_rank_fusion`, `drop_rrf_floor`) |
@@ -52,7 +52,7 @@ Per policy:
    - related policies → `policy_policy`
    - related laws → `policy_law` (relation `related`)
    - related sources/news → `policy_source`
-7. **Keep the deterministic law-name links** (`link.py`, `found_by='keyword'`) as the authoritative layer; similarity links add the semantic ones. A sample of `similarity` links is hand-checked.
+7. **Deterministic law-name links (built & kept as a capability).** `link.py` scans every **policy and source** body for full law names from the `law` dictionary and writes `policy_law` / `source_law` (`found_by='keyword'`) — this is the **source↔law** relation (beyond the policy-centric similarity links). It is built and kept even though no law data is loaded this round (the `law` table is empty → no links form yet), the same way `html.to_markdown` is kept as a contract: the mechanism is ready for when the laws stack lands. Similarity links add the semantic layer on top; a sample of `similarity` links is hand-checked.
 
 **Optional precision pass (reserved, decided).** Embedding links are `found_by='similarity'`. If that recall is noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
 
@@ -65,7 +65,7 @@ Together these are the workflow's 公共政策對於所有東西的 relation.
 
 ## Data model (already migrated — infra stack)
 
-- `chunk(owner_type, owner_id, seq, source_paragraph, text, embedding vector(1024))` — `chunk_search` (BM25 Jieba), `chunk_embedding` (HNSW cosine).
+- `chunk(owner_type, owner_id, seq, source_paragraph, text, embedding_<model>…)` — one vector column per embedding model (`embedding_qwen3 vector(1024)`, `embedding_bge vector(1024)`, `embedding_gemma vector(768)`, …), each with its own HNSW cosine index; BM25 `chunk_search` (Jieba). A linking-stack migration adds the per-model columns (renaming the infra `chunk.embedding` → `embedding_qwen3`).
 - Link tables `policy_policy`, `policy_law`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic` — each with `found_by` (`keyword` | `similarity` | `llm` | `manual`) + `score real`.
 - `policy.summary_input_hash` / `summary_model`; `generated_page.chart_json`.
 
@@ -92,11 +92,12 @@ pipeline summarize   # Gemma short/full summaries (cached by input hash)
 
 - **Query per chunk** (not mean-pooled) — modern multi-vector retrieval; see Relation building step 2.
 - **Top-N / aggregation / threshold are parameters** — sane defaults for an early sanity check, kept plug-and-play for experiments; real values tuned later.
-- **Embedding model is pluggable** behind the `embed-service` HTTP boundary (`EMBED_MODEL`): Qwen3-0.6B default, BGE-M3 drop-in; a different-dim hosted model needs the `vector(N)` column changed.
+- **Embedding model is pluggable**, stored in **per-model columns** (`chunk.embedding_<model>`, each its own dim + HNSW index): Qwen3-0.6B default, BGE-M3 drop-in, hosted models swappable. Experiments compare models without re-embedding; `EMBED_MODEL` picks the active column. (Only index columns you query; harmless extra storage in prod.)
 - **`similarity` for embedding links; `llm` reserved** for an optional Gemma re-rank.
+- **Relation scope:** policy-centric similarity (`policy_policy`/`policy_source`/`policy_law`) **plus** the deterministic law-name linker for **`source↔law`** (and `policy↔law`), built & kept as a capability even with no law data this round. `source↔statistic` stays authoritative from the crawler.
 - **Charts deferred** to the generate stack.
 
 ## Open questions
 
 - **Tune the retrieval parameters** via experiments: Top-N per type, per-chunk score aggregation (max vs sum), and whether/where to apply a score cutoff to drop weak links.
-- **Relation scope:** the workflow is policy-centric (policy → everything). Do we also need `source↔law` / `source↔statistic` beyond what the crawler already wrote? (Crawler writes authoritative `source_statistic`; `source_law` could come from the law-name linker on source bodies.)
+- **Which embedding models to actually index** (build HNSW for) vs. store unindexed for later — decide per experiment to bound index build/storage cost.
