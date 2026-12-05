@@ -12,7 +12,6 @@
 	},
 	"dependencies": {
 		"@everyday-policy/contracts": "workspace:*",
-		"@everyday-policy/crawler": "workspace:*",
 		"@fastify/static": "^10",
 		"fastify": "^5",
 		"pg": "^8",
