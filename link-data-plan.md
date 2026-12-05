@@ -118,7 +118,7 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 
   With n=30, a 0.07 gap is two questions: **the models are comparable**, so free, local Qwen3 stays the default. Most misses are rank 2 behind a **sibling chunk of the same document** (its 前言 vs its list item), which is harmless for linking because hits roll up to the document. Lift isn't comparable across models: Gemini's cosines sit in a narrower, higher band.
 
-- **Template boilerplate is 12.5% of chunks.** Exact-duplicate chunk text is concentrated in 國家施政計畫 (3,025 chunks / 563 docs) and 新竹市 plans/reports: form legends (`＊管考方式代碼…` in ~6 formatting variants), the risk-level legend table (113 docs), empty 「無」 tables. They would link every plan to every other plan through shared template text. **Open decision:** drop chunks whose normalized text recurs across many documents (document-frequency boilerplate filter) in `chunk`, guarded by `chunk --check`. Related: pymupdf4llm leaves inline-code backticks (`` `等級` ``) in some PDF text.
+- **Template boilerplate is 12.5% of chunks.** Exact-duplicate chunk text is concentrated in 國家施政計畫 (3,025 chunks / 563 docs) and 新竹市 plans/reports: form legends (`＊管考方式代碼…` in ~6 formatting variants), the risk-level legend table (113 docs), empty 「無」 tables. They can link plans to each other through shared template text. **Decided: not filtered** — see Settled decisions. Related: pymupdf4llm leaves inline-code backticks (`` `等級` ``) in some PDF text.
 - **Local Qwen3 throughput on the dev Mac (M4, 10-core GPU):** about 110–160 chunks/min (~600 chars each), so a full backfill takes **3–4 hours**. Requests of 128 texts beat 32 by ~35% (less padding after length-sorting); fp16 measured no faster on MPS, so the model stays fp32. Embedding resumes, so it can run in chunks of time.
 
 ## Scope
@@ -138,6 +138,8 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 - **Summary-augmented embedding is experimental augmentation** — embed each doc's AI summary as an extra doc-level signal, fused (RRF) with per-chunk retrieval; off by default, raw-chunk stays the base.
 - **Relation scope:** policy-centric similarity (`policy_policy`/`policy_source`/`policy_law`) **plus** the deterministic law-name linker for **`source↔law`** (and `policy↔law`), built & kept as a capability even with no law data this round. `source↔statistic` stays authoritative from the crawler.
 - **Charts deferred** to the generate stack.
+- **Embedding model: Qwen3-Embedding-0.6B** (local sidecar) for the full corpus. It matched Gemini Embedding 2 within noise on the first comparison, and it is free and has no quota. `gemini2` stays in the registry for future comparisons.
+- **No template-text filtering.** The database holds official claims and must stay a faithful record of the source documents, so chunking never drops content by a "this looks like boilerplate" heuristic: what counts as template text is arguable, and a wrong call would silently delete an official statement. Repeated form text stays in `chunk`; if it causes spurious links, that is handled where links are judged, not by deleting data.
 
 ## Open questions
 
