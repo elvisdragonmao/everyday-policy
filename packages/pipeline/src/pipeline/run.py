@@ -4,6 +4,7 @@
     pipeline chunk --check               audit the chunked corpus against the quality guards (exit 1 on failure)
     pipeline summarize [--dry-run] [--policy ID ...] [--max-chars N] [--limit N]
                                          生總結: policy short/full summaries via Gemma (layered when long)
+    pipeline link                        refresh law-name links (source_law / policy_law, found_by='keyword')
     pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
@@ -42,6 +43,8 @@ def main(argv: list[str] | None = None) -> int:
     summarize.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
     summarize.add_argument("--max-chars", type=int, help="only policies with at most this much evidence")
     summarize.add_argument("--limit", type=int, help="summarize at most this many policies")
+
+    sub.add_parser("link", help="refresh law-name links (found_by='keyword') from official text")
 
     def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
         p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
@@ -102,6 +105,14 @@ def main(argv: list[str] | None = None) -> int:
                 return 0
             report = summ.summarize(conn, policy_ids=args.policy, max_chars=args.max_chars, limit=args.limit)
             print(json.dumps({"stage": "summarize", **report}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.stage == "link":
+            from pipeline import link
+
+            report = link.link(conn)
+            conn.commit()
+            print(json.dumps({"stage": "link", **report}, ensure_ascii=False, indent=2))
             return 0
 
         model = get_model(args.model)

@@ -55,7 +55,23 @@ Per policy:
    - related policies → `policy_policy`
    - related laws → `policy_law` (relation `related`)
    - related sources/news → `policy_source`
-7. **Deterministic law-name links (built & kept as a capability).** `link.py` scans every **policy and source** body for full law names from the `law` dictionary and writes `policy_law` / `source_law` (`found_by='keyword'`) — this is the **source↔law** relation (beyond the policy-centric similarity links). It is built and kept even though no law data is loaded this round (the `law` table is empty → no links form yet), the same way `html.to_markdown` is kept as a contract: the mechanism is ready for when the laws stack lands. Similarity links add the semantic layer on top; a sample of `similarity` links is hand-checked.
+7. **Deterministic law-name links (Stage 4, built; `pipeline link`).** `link.py` scans every source's official title and cleaned Markdown body for full law names from the `law` dictionary and writes `source_law`. A policy gets `policy_law` (relation `reference`) for every law named in its name or its sources. Both carry `found_by='keyword'`. This is the **source↔law** relation, beyond the policy-centric similarity links. It is built and kept even though no law data is loaded this round (the `law` table is empty, so no links form yet), the same way `html.to_markdown` is kept as a contract: the mechanism is ready for when the laws stack lands. Similarity links add the semantic layer on top.
+
+   **Matching rules**, all mechanical:
+   - Full dictionary names only; no abbreviations such as 勞基法.
+   - Longest name at each position: 全民健康保險法 does not also link 保險法, but a separate, quoted 保險法 elsewhere still does.
+   - PDF line wraps are closed in the matcher's working copy only (「個 人資料保護法」), and full-width forms are normalized. Stored text is never changed.
+   - Names under 4 characters (民法, 刑法, 銀行法) must follow an opening quote 《「. They otherwise occur inside other words and names (國民法治, 「移民法」); unquoted 依民法第184條 is not linked, because a missed link is preferred over a wrong one.
+   - AI summaries are never scanned.
+
+   A run is a **refresh**: keyword links no longer supported by the text are removed. `manual`, `similarity` and `llm` links are never touched.
+
+   **Why bodies, not titles only (changed from the PoC):** the PoC scanned titles only, because full HTML pages carried .gov.tw footer links (遊說法, 公益揭弊者保護法). Every such mention in today's cleaned Markdown is real content (16 checked, Dec 2026).
+
+   **Probe on the real corpus:** a rolled-back run, with the 932 names the corpus itself quotes in 《》/「」 standing in for the law table. Nothing persisted.
+   - 7,723 name matches, giving 5,488 source→law links over 1,038 documents, in 4 s.
+   - 2,732 matches are unquoted mentions that a quotes-only rule would miss. A random 15 were all genuine (恪遵公共債務法, 依食品安全衛生管理法規定…), as were a random 12 of the 481 short-name matches (「羈押法」, 「民法」部分條文修正草案).
+   - 國家施政計畫 policies inherit a median of 64 laws each from their ~35 ministry documents. That is faithful, but too broad to list as-is on a page; ordering or grouping them is page generation's job.
 
 **Optional precision pass (reserved, decided).** Embedding links are `found_by='similarity'`. If that recall is noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
 

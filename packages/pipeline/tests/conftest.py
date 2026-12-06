@@ -29,6 +29,8 @@ _CONTENT_TABLES = (
     "source_law",
     "source_statistic",
     "policy_statistic",
+    "source_ai_summary",
+    "summary_cache",
 )
 
 
