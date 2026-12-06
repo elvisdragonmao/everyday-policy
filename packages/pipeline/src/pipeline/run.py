@@ -10,6 +10,8 @@
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
     pipeline eval chunks [--model M] [--sample N] [--within M2 ...]  semantic chunk-quality report
     pipeline eval links  [--model M] [--judge]   rank the link-scoring methods on the judged test set
+    pipeline eval cutoff                         can a score cutoff drop weak bm25 links? (no LLM calls)
+    pipeline eval chapters [--judge]             per-chapter vs whole-plan links for 國家施政計畫
 
 ``--model`` defaults to ``EMBED_MODEL`` (else gemini2); known models are in ``pipeline.embedders``.
 Stages read the records the crawler stored; summarize, link and relate land here as they are built.
@@ -67,7 +69,7 @@ def main(argv: list[str] | None = None) -> int:
     similar.add_argument("-k", type=int, default=10)
 
     evaluate = sub.add_parser("eval", help="quality reports")
-    evaluate.add_argument("what", choices=["chunks", "links"])
+    evaluate.add_argument("what", choices=["chunks", "links", "cutoff", "chapters"])
     with_model(evaluate)
     evaluate.add_argument("--sample", type=int, default=50)
     evaluate.add_argument("-k", type=int, default=10)
@@ -163,6 +165,16 @@ def main(argv: list[str] | None = None) -> int:
                     [vector] = embedder(model, client)([args.text])
             print(format_hits(neighbors(conn, model, vector, k=args.k)))
             conn.commit()  # keep the index if this search had to build it
+            return 0
+
+        if args.stage == "eval" and args.what in ("cutoff", "chapters"):
+            from pipeline import relate_tuning
+
+            if args.what == "cutoff":
+                report = relate_tuning.evaluate_cutoff(conn)
+            else:
+                report = relate_tuning.evaluate_chapters(conn, run_judge=args.judge, seed=args.seed)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
 
         if args.stage == "eval" and args.what == "links":

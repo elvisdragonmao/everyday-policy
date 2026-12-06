@@ -1,0 +1,103 @@
+{
+	"links": 400,
+	"relevant": 259,
+	"precision_no_cutoff": 0.6475,
+	"rank_auc_relevant": 0.6265094882116159,
+	"signals": {
+		"score": {
+			"auc_relevant": 0.548043484213697,
+			"auc_nonzero": 0.5608666517757427,
+			"median_by_grade": {
+				"0": 0.67377425,
+				"1": 0.6981664166666667,
+				"2": 0.734954,
+				"3": 0.7320503333333332
+			},
+			"utility": {
+				"2": {
+					"no_cutoff": 377,
+					"best_threshold_in_sample": null,
+					"best_in_sample": 377,
+					"leave_one_out": 377
+				},
+				"1": {
+					"no_cutoff": 118,
+					"best_threshold_in_sample": null,
+					"best_in_sample": 118,
+					"leave_one_out": 111
+				}
+			},
+			"thresholds": [
+				{
+					"drop_below_percentile": 10,
+					"threshold": 0.5869,
+					"relevant_dropped": 31,
+					"other_dropped": 9,
+					"precision_kept": 0.6333333333333333
+				},
+				{
+					"drop_below_percentile": 25,
+					"threshold": 0.643,
+					"relevant_dropped": 61,
+					"other_dropped": 39,
+					"precision_kept": 0.66
+				},
+				{
+					"drop_below_percentile": 50,
+					"threshold": 0.7193,
+					"relevant_dropped": 116,
+					"other_dropped": 84,
+					"precision_kept": 0.715
+				}
+			]
+		},
+		"relative": {
+			"auc_relevant": 0.6258112215559024,
+			"auc_nonzero": 0.586441813714541,
+			"median_by_grade": {
+				"0": 0.7221476056427628,
+				"1": 0.7559155804897217,
+				"2": 0.8115027949591236,
+				"3": 0.8576599071472274
+			},
+			"utility": {
+				"2": {
+					"no_cutoff": 377,
+					"best_threshold_in_sample": null,
+					"best_in_sample": 377,
+					"leave_one_out": 377
+				},
+				"1": {
+					"no_cutoff": 118,
+					"best_threshold_in_sample": null,
+					"best_in_sample": 118,
+					"leave_one_out": 82
+				}
+			},
+			"thresholds": [
+				{
+					"drop_below_percentile": 10,
+					"threshold": 0.6349,
+					"relevant_dropped": 25,
+					"other_dropped": 15,
+					"precision_kept": 0.65
+				},
+				{
+					"drop_below_percentile": 25,
+					"threshold": 0.7044,
+					"relevant_dropped": 52,
+					"other_dropped": 48,
+					"precision_kept": 0.69
+				},
+				{
+					"drop_below_percentile": 50,
+					"threshold": 0.8129,
+					"relevant_dropped": 112,
+					"other_dropped": 88,
+					"precision_kept": 0.735
+				}
+			]
+		}
+	},
+	"corr_top_score_vs_policy_p@10": -0.35004705518264007
+}

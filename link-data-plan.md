@@ -166,9 +166,29 @@ The literature cannot set these values; they are fixed parameters, recorded in t
   2. **Table templates.** The table-only 新竹市 plans (殯葬管理所) still rank other departments' plans 4–10, because the shared column headers match.
   3. **Near-duplicate versions.** A 草案版 and a 核定版 of the same yearly plan are separate sources, so both take a slot, among documents and among related policies.
 - Candidate fixes, each to be measured on the eval before adoption:
-  - a score cutoff;
-  - collapsing 草案/核定 versions;
-  - for the national-plan policies, linking per ministry chapter rather than per policy.
+  - a score cutoff (measured below: rejected);
+  - collapsing 草案/核定 versions (not yet measured);
+  - for the national-plan policies, linking per ministry chapter rather than per policy (measured below: much better, not yet adopted).
+
+**Tuning measurements (Dec 2026).** Both are scripted and reproducible: `pipeline eval cutoff` and `pipeline eval chapters`, with outputs and judgments in `packages/pipeline/evals/relate/tuning/` (see its README).
+
+- **Score cutoff: rejected.** It was measured on the 400 judged `bm25` top-10 links of the link-scoring test set, with no new judging.
+  - The stored score barely separates relevant (grade ≥ 2) from other links: AUC 0.55. Score relative to the policy's best link reaches 0.63, the same as rank position.
+  - Threshold choice used linear utility, as in the TREC Filtering track: +2 per kept relevant link and −1 per other kept link, or +1/−1. Under leave-one-policy-out, the best threshold is "no cutoff" for both the absolute and the relative score. With +1/−1 weights a cutoff makes things worse.
+  - The low end isn't the noise. Dropping the lowest 10% by score removes 31 relevant links and 9 others.
+  - The reason: the score is normalised per query chunk by that chunk's best match, so it ranks within a policy but is not comparable across policies. Policies with a higher top score even have slightly lower P@10 (r = −0.35).
+  - The omnibus tail needs a different signal than this score.
+- **Per-chapter linking for 國家施政計畫: much better.** The test set is 24 chapters sampled by `md5(source_id:seed 0)` from the 591 chapters of the 18 plans. Each chapter's top 10 is compared with its plan's top 10 (today's links), both judged against the chapter by the same Gemma judge and rubric (`j1`). The pool is 467 pairs, all judged.
+
+  | List                    | nDCG@10 (95% CI)    | P@10 | Noise@10 |
+  | ----------------------- | ------------------- | ---- | -------- |
+  | Chapter's own top 10    | 0.975 (0.963–0.984) | 0.90 | 0.03     |
+  | Plan's top 10 (current) | 0.104 (0.048–0.167) | 0.03 | 0.81     |
+  - The difference is significant: paired randomization p < 0.001.
+  - A plan's single top 10 names only 3.9 of its ~33 ministries on average, because the longest chapters (教育部) decide it.
+  - What the chapter lists find: 210 of their 240 links are the same ministry's chapter in other years or the other version, 26 are other ministries' chapters, and only 4 are not 國家施政計畫. So per-chapter links give each ministry its own history, but they rarely connect a plan to concrete 行政院 policies.
+  - Adopting it needs a schema change. Links are stored per policy, so per-chapter links need a chapter→document link, or a `policy_source` column recording which chapter found the link. This is not built yet.
+  - Caveat: the judge's agreement was audited on 行政院 and 新竹市 pairs, not on these chapter pairs.
 
 ## Summaries (生總結, Gemma)
 
@@ -260,4 +280,6 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 
 ## Open questions
 
-- **Tune the retrieval parameters** via experiments: Top-N per type, per-chunk score aggregation (max vs sum), and whether/where to apply a score cutoff to drop weak links.
+- **Tune the retrieval parameters** via experiments: Top-N per type and per-chunk score aggregation (max vs sum). A score cutoff on the current score was measured and rejected (see "Tuning measurements").
+- **Per-chapter links for 國家施政計畫:** measured as much better; choose the storage (chapter→document link vs a `policy_source` column) before building it.
+- **Collapsing 草案/核定 versions:** not yet measured.

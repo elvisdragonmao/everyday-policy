@@ -1,0 +1,209 @@
+{
+	"created": "2026-12-06",
+	"seed": 0,
+	"sample": 24,
+	"population": {
+		"plans": 18,
+		"chapters": 591
+	},
+	"parameters": {
+		"k": 10,
+		"bm25_depth": 1000,
+		"relevant_grade": 2,
+		"prompt_version": "j1"
+	},
+	"chapters": [
+		{
+			"plan_id": 1374,
+			"plan_name": "112年度施政計畫(核定版)",
+			"id": 5113,
+			"title": "外交部112年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xNTIyMy80M2NkNjFjNy0xYzJkLTQ0NzgtYmUwMy02ZmMwNzQxMTBjMWIucGRm&n=MDMtMTEy5bm05bqm5aSW5Lqk6YOo6KiI55WrLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "a07af126b672c95b0e0e794e69a1ea84949fa5f55455178eb0a945a433bc582f"
+		},
+		{
+			"plan_id": 1374,
+			"plan_name": "112年度施政計畫(核定版)",
+			"id": 5114,
+			"title": "國防部112年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xNTIyMy9mZTdmNWViNi0wOTNlLTRiN2UtYmYzOS1jMDMwOTE2NTU1NjcucGRm&n=MDQtMTEy5bm05bqm5ZyL6Ziy6YOo6KiI55WrLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "a9facf3573550e51cb0641eb247dd27a08edc18775f6bcf20ebe7dbdfae723b9"
+		},
+		{
+			"plan_id": 1374,
+			"plan_name": "112年度施政計畫(核定版)",
+			"id": 5141,
+			"title": "中央選舉委員會112年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xNTIyMy9hOGRkMmY1OC04ZjdhLTQ2NjQtYjJjMi04OTQ1N2RkMjE2ZGMucGRm&n=MzEtMTEy5bm05bqm5Lit5aSu6YG46IiJ5aeU5ZOh5pyD6KiI55WrLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "52622b477acf46d6c462efd3ef2daa2a62520ace87c5426226018113a67843d9"
+		},
+		{
+			"plan_id": 1375,
+			"plan_name": "112年度施政計畫(草案版)",
+			"id": 5156,
+			"title": "國家發展委員會112年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xNDg5Mi9iYjFmMmNjNS0zYTRjLTQ4NDQtODU5MC1iMzExMzIxYmFkNmYucGRm&n=MTQt5ZyL5a6255m85bGV5aeU5ZOh5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "6fe5d55e6951757942289d5d983a18be06b74d44dae21a0fa0acb21656e19f3c"
+		},
+		{
+			"plan_id": 1375,
+			"plan_name": "112年度施政計畫(草案版)",
+			"id": 5174,
+			"title": "國家通訊傳播委員會112年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xNDg5Mi9hMWJjMTRkYi02NGM5LTQ1ZWMtOTczNi04OWE2YTI4ZGI4M2IucGRm&n=MzIt5ZyL5a626YCa6KiK5YKz5pKt5aeU5ZOh5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "2579bdcec94faa4ed5f5e0a8e482fb83ab9e607f1e18b2197e46f287aef6859d"
+		},
+		{
+			"plan_id": 1376,
+			"plan_name": "111年度施政計畫(核定版)",
+			"id": 5191,
+			"title": "行政院人事行政總處111年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xNDc2NC9jNmUyZWIxZC00MWVlLTRhYjctYTgyYy03YzdjMzdkMzU5YWQucGRm&n=MTdfMTEx5bm05bqm6KGM5pS%2f6Zmi5Lq65LqL6KGM5pS%2f57i96JmVLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "0410e901566561600f3d401e07edd6f61301ed5d9e3ce3a934c49e81c8d793c6"
+		},
+		{
+			"plan_id": 1379,
+			"plan_name": "110年度施政計畫(草案版)",
+			"id": 5292,
+			"title": "行政院農業委員會110年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMzcyMC84OGY2NzZlNC04ZTc3LTRmZmEtYjRkZC1iMGRjMWQ3Zjc4ZDYucGRm&n=MjUt6KGM5pS%2f6Zmi6L6y5qWt5aeU5ZOh5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "62b2442ce5e71e0586ed9bd23029a8f158e8c8555f49fa6215110b93c2016222"
+		},
+		{
+			"plan_id": 1380,
+			"plan_name": "109年度施政計畫(核定版)",
+			"id": 5299,
+			"title": "行政院109年度施政方針",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMzQwNi85OWI4NTYwMC0wMjcwLTQ5YjMtYjEwMS01MjljYTBiYzM3YjQucGRm&n=MDEtMTA55pa95pS%2f5pa56YedLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "a4d2c8b029fae4bb04e438835dd81a40bcb3f150aa001901f6a4f4c9cc622977"
+		},
+		{
+			"plan_id": 1380,
+			"plan_name": "109年度施政計畫(核定版)",
+			"id": 5303,
+			"title": "財政部109年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMzQwNi83NjZjOTFkYi1iZDUxLTQ1MWMtOTliMC00NmFjN2VjN2M3ZWEucGRm&n=MDUt6LKh5pS%2f6YOoLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "e89182ca2d277dfd8b4c058ca4b0dd2566c233321960c4c6555844b8bcbd73bf"
+		},
+		{
+			"plan_id": 1382,
+			"plan_name": "108年度施政計畫(核定版)",
+			"id": 5379,
+			"title": "海洋委員會108年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMjM1MS84Y2RjZDZjZC0zMmQ2LTQ0ZjMtODY4Yy00ODdjMzVhM2ZmYWYucGRm&n=MTkt5rW35rSL5aeU5ZOh5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "c755ff73ac4cbac1d4f0d7b4588091a8abbf99373e9913bc875ebfac983fbcb5"
+		},
+		{
+			"plan_id": 1383,
+			"plan_name": "108年度施政計畫(草案版)",
+			"id": 5409,
+			"title": "行政院環境保護署108年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMTkxMy8yNGJjYThlZC1iZjNmLTQ5YjgtODhjOC04MTY3ZWNjZDQzZmIucGRm&n=MTgt6KGM5pS%2f6Zmi55Kw5L%2bd572yLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "495c8a566d4eedc84a6af0fd9db9cbfbd095d2abb257a1e894b4005e73ad6b4b"
+		},
+		{
+			"plan_id": 1383,
+			"plan_name": "108年度施政計畫(草案版)",
+			"id": 5410,
+			"title": "海洋委員會108年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMTkxMy9mMjI1YzJiYS0yMDI3LTRkMWMtYjdjMy04MWJmYzYzN2M4MDgucGRm&n=MTkt5rW35rSL5aeU5ZOh5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "7385134a403236fbb0bc4531e92c61672879f9d318ad1a0959bab11d351b388a"
+		},
+		{
+			"plan_id": 1383,
+			"plan_name": "108年度施政計畫(草案版)",
+			"id": 5419,
+			"title": "行政院公共工程委員會108年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMTkxMy84MDdkNTMzOC1kM2RkLTQzMGUtYTllNy01YmFmMjY5MTBmODcucGRm&n=Mjct6KGM5pS%2f6Zmi5bel56iL5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "12f8af39b74d8624891d297480309cfb37eb6b75235248b1132f5c3a8a38d1a5"
+		},
+		{
+			"plan_id": 1383,
+			"plan_name": "108年度施政計畫(草案版)",
+			"id": 5420,
+			"title": "原住民族委員會108年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMTkxMy8xNjY4N2NkYS03MGVkLTRjOWMtYmY1Mi05Y2E3OGRlYjQxOWQucGRm&n=Mjgt5Y6f5L2P5rCR5peP5aeU5ZOhLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "a6c5e392da057244ae4ebc243f0b08382b411a4d9451a7e1e086c763d12eb0a2"
+		},
+		{
+			"plan_id": 1384,
+			"plan_name": "107年度施政計畫(核定版)",
+			"id": 5430,
+			"title": "法務部107年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMTU5Mi8xNDAyMzQwYy03OTdlLTRmYTktODMyZC04ZTIxNWUwZDAxZWQucGRm&n=MDct5rOV5YuZ6YOoLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "6e5870310d1cb315695e1314ae5acab117dc5b39fa7476bc5adb6aabb6cf74a3"
+		},
+		{
+			"plan_id": 1385,
+			"plan_name": "107年度施政計畫(草案版)",
+			"id": 5477,
+			"title": "國立故宮博物院107年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMDc1NC84YjIwZjkyNi1iYTAxLTQyOGUtYjhmZC00NGZkMWJmZjQyNTcucGRm&n=MjBf5ZyL56uL5pWF5a6u5Y2a54mp6ZmiLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "74a60d562f5059c8f0edceb203368f0beaccf06779633cfdd87e0a576d47ce84"
+		},
+		{
+			"plan_id": 1385,
+			"plan_name": "107年度施政計畫(草案版)",
+			"id": 5480,
+			"title": "國軍退除役官兵輔導委員會107年度施政計畫",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMDc1NC9hYzdjZmFmNS05ZWEwLTRkOTYtYjQ3Yy0zYzg1OGZiMDdjNTQucGRm&n=MjNf5ZyL6LuN6YCA6Zmk5b255a6Y5YW16LyU5bCO5aeU5ZOh5pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "a087b6f0002a892eb04d7696c05e27a8b5cbdaabd224391269a2338d7246d250"
+		},
+		{
+			"plan_id": 1386,
+			"plan_name": "106年度施政計畫(核定版)",
+			"id": 5509,
+			"title": "行政院人事行政總處106年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8xMDMyNi9iMGUwY2EwOS1lMTI0LTRlZGItYmU0Yi0xMTA4ZTlhOWM0NTYucGRm&n=MTjooYzmlL%2fpmaLkurrkuovooYzmlL%2fnuL3omZUucGRm&icon=.pdf",
+			"content_hash": "78944b612dbc10b280930e58bcd28a2b793626d7337dfe6d11fb4d8ca0b24b41"
+		},
+		{
+			"plan_id": 1388,
+			"plan_name": "105年度施政計畫(核定版)",
+			"id": 5573,
+			"title": "勞動部105年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC85Mjk4L2I1NDY5NjMxLWQ2ZjItNDkwYi04ODQ4LWJlNDE0NjJmZWRjYS5wZGY%3d&n=MTIu5Yue5YuV6YOoLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "2b7fe0f25222e8bd8f6d072e4b2ba4223b0ddd73b47dfc253985afea482b2e6c"
+		},
+		{
+			"plan_id": 1388,
+			"plan_name": "105年度施政計畫(核定版)",
+			"id": 5579,
+			"title": "行政院人事行政總處105年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC85Mjk4L2IyMGZiNDQwLTQ5NjItNGMyZS04OGYyLWQxNjMyMmQxNTY2OS5wZGY%3d&n=MTgu5Lq65LqL6KGM5pS%2f57i96JmVLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "ba35d04fb2ff81686b94bc10c4a78769feb8d1b510434d7dfff005ffed06eab5"
+		},
+		{
+			"plan_id": 1388,
+			"plan_name": "105年度施政計畫(核定版)",
+			"id": 5586,
+			"title": "行政院原子能委員會105年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC85Mjk4LzkwYmNhYzMxLTgxMzktNDgxMi1hOTZmLWUxM2QxZGIxMTZjOC5wZGY%3d&n=MjUu5Y6f6IO95pyDLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "0243a9712cd06bdd6ecd8e5e79fdc713e0404201fa6933f8d7c580b3dbd3f073"
+		},
+		{
+			"plan_id": 1389,
+			"plan_name": "105年度施政計畫(草案版)",
+			"id": 5604,
+			"title": "經濟部105年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC84ODA2LzIxZWMyMjQ1LWQxMmQtNGIxMS04ZjcwLTFkOGY2NTc3MWMwYS5wZGY%3d&n=MDgu57aT5r%2bf6YOoLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "fbd2560c0fc2f1f891c35c8e3130ce3333a64d75e4d095e71ba321dec810648c"
+		},
+		{
+			"plan_id": 1390,
+			"plan_name": "104年度施政計畫(核定板)",
+			"id": 5633,
+			"title": "內政部104年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8yNzgvMDA2MjY4Mi5wZGY%3d&n=MDIu5YWn5pS%2f6YOoLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "2c8fde837da5f5b35f752c235fc0d4a0c8bde27023f34849acfccf79f7c7472e"
+		},
+		{
+			"plan_id": 1390,
+			"plan_name": "104年度施政計畫(核定板)",
+			"id": 5664,
+			"title": "臺灣省政府104年度施政目標與重點",
+			"url": "https://ws.ndc.gov.tw/Download.ashx?u=LzAwMS9hZG1pbmlzdHJhdG9yLzEwL3JlbGZpbGUvMC8yNzgvMDA2MjY4Ml8zMS5wZGY%3d&n=MzMu6Ie654Gj55yB5pS%2f5bqcLnBkZg%3d%3d&icon=.pdf",
+			"content_hash": "8e613ad3d5b99deb1a7a7e4eaf00638e3f7d48a1409033dd6b116bbf42a9035f"
+		}
+	]
+}
