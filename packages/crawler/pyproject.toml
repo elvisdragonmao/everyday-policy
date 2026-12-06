@@ -20,6 +20,7 @@ browser = ["playwright>=1.40"]
 
 [project.scripts]
 crawler = "crawler.run:main"
+threads-login = "crawler.sources.threads:login_main"
 
 [dependency-groups]
 dev = [

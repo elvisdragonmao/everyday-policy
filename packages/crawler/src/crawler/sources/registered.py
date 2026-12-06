@@ -10,7 +10,7 @@ as it is written, e.g.::
     from crawler.sources import ey_policies  # noqa: F401  — "ey-policies"
 
 Scope for the current stack: 爬公共政策, 爬施政報告 and 爬資料 sources (A2, A3, A4, B2, B3, B4, C1,
-C2, C3, D3, D4, D5). 爬法案 and 爬社群 Threads sources are out of scope here.
+C2, C3, D3, D4, D5), plus 爬社群 Threads. 爬法案 sources are out of scope here.
 """
 
 from __future__ import annotations
@@ -31,3 +31,4 @@ from crawler.sources import hccg_perf  # noqa: F401  — "hccg-perf" (D5, 爬施
 from crawler.sources import hccg_plans  # noqa: F401  — "hccg-plans" (D3, 爬公共政策)
 from crawler.sources import mof_perf  # noqa: F401  — "mof-perf" (C1, 爬施政報告)
 from crawler.sources import ndc_plans  # noqa: F401  — "ndc-plans" (B4, 爬公共政策; needs the browser extra)
+from crawler.sources import threads  # noqa: F401  — "threads" (爬社群 Threads; needs the browser extra)

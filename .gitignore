@@ -26,3 +26,6 @@ __pycache__/
 
 # pipeline eval: cached Gemma questions (regenerable)
 .cache/
+
+# Saved browser logins (crawler threads-login): each file logs in as that account
+.auth/
