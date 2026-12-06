@@ -57,11 +57,23 @@ Per policy:
    - related sources/news → `policy_source`
 7. **Deterministic law-name links (Stage 4, built; `pipeline link`).** `link.py` scans every source's official title and cleaned Markdown body for full law names from the `law` dictionary and writes `source_law`. A policy gets `policy_law` (relation `reference`) for every law named in its name or its sources. Both carry `found_by='keyword'`. This is the **source↔law** relation, beyond the policy-centric similarity links. It is built and kept even though no law data is loaded this round (the `law` table is empty, so no links form yet), the same way `html.to_markdown` is kept as a contract: the mechanism is ready for when the laws stack lands. Similarity links add the semantic layer on top.
 
+   **Articles.** The articles cited right after a name are stored on the link (`articles text[]`, migration `0011`), and a policy's link carries the union over its sources. The codes are:
+   - `184` for 第184條;
+   - `10-2` for 第10條之2 or 第10-2條;
+   - `3~5` for 第3條至第5條.
+
+   Chinese numerals are converted, so 第一千零八十五條 becomes `1085`. 項/款/目 and 前段/後段/但書 qualifiers are parsed but not stored; lists joined by 、/及/與 are followed. The laws stack can resolve these codes to `law_article` rows later.
+
+   **Prior art.** The citation grammar and the excluded-terms technique follow g0v's 法規亦毒氣 ([laweasyread-front](https://github.com/g0v/laweasyread-front), `LER.back.js`, by kong0107). They are reimplemented here and credited, not copied: its licence adds a public-issue-stance clause to MIT. Its alias list (勞基法 → 勞動基準法) carries no licence, so aliases are skipped for now and only official full names match.
+
    **Matching rules**, all mechanical:
-   - Full dictionary names only; no abbreviations such as 勞基法.
-   - Longest name at each position: 全民健康保險法 does not also link 保險法, but a separate, quoted 保險法 elsewhere still does.
+   - Full dictionary names only; no abbreviations this round.
+   - Leftmost-longest, with excluded terms ranked together with the names (`EXCLUDED`: 憲法法庭, 憲法訴訟, 國民法官, 國民法治). An excluded term consumes its span, so 「憲法法庭」 does not link 憲法; a longer law such as 憲法訴訟法 still wins.
    - PDF line wraps are closed in the matcher's working copy only (「個 人資料保護法」), and full-width forms are normalized. Stored text is never changed.
-   - Names under 4 characters (民法, 刑法, 銀行法) must follow an opening quote 《「. They otherwise occur inside other words and names (國民法治, 「移民法」); unquoted 依民法第184條 is not linked, because a missed link is preferred over a wrong one.
+   - Names under 4 characters (民法, 刑法, 銀行法) occur inside other words and names (國民法治, 移民法), so they need a citation marker:
+     - an opening quote right before them (《民法》, 「民法繼承編」); or
+     - an article reference right after them (民法第184條), with the character before not able to end a longer word: no CJK character, or a citation verb or conjunction (依, 據, 及, 與, 修正…).
+     - So 依入出國及移民法第3條 does not link 民法; a missed link is preferred over a wrong one.
    - AI summaries are never scanned.
 
    A run is a **refresh**: keyword links no longer supported by the text are removed. `manual`, `similarity` and `llm` links are never touched.
@@ -69,7 +81,8 @@ Per policy:
    **Why bodies, not titles only (changed from the PoC):** the PoC scanned titles only, because full HTML pages carried .gov.tw footer links (遊說法, 公益揭弊者保護法). Every such mention in today's cleaned Markdown is real content (16 checked, Dec 2026).
 
    **Probe on the real corpus:** a rolled-back run, with the 932 names the corpus itself quotes in 《》/「」 standing in for the law table. Nothing persisted.
-   - 7,723 name matches, giving 5,488 source→law links over 1,038 documents, in 4 s.
+   - 5,500 source→law links over about 1,040 documents, in 4 s.
+   - 408 of those links carry article numbers. 15 random article parses were all correct, e.g. 第43條、第43條之1及第43條之2 → `43, 43-1, 43-2` and 第五條與第十五條第一項第九款 → `5, 15`. All 10 sampled unquoted short-name matches through the article rule were real (依預算法第29條, 刑法第100條).
    - 2,732 matches are unquoted mentions that a quotes-only rule would miss. A random 15 were all genuine (恪遵公共債務法, 依食品安全衛生管理法規定…), as were a random 12 of the 481 short-name matches (「羈押法」, 「民法」部分條文修正草案).
    - 國家施政計畫 policies inherit a median of 64 laws each from their ~35 ministry documents. That is faithful, but too broad to list as-is on a page; ordering or grouping them is page generation's job.
 

@@ -122,7 +122,7 @@ The relation step (關聯資訊) writes these ahead of time, so page generation 
 - `found_by` = `('keyword', 'similarity', 'llm', 'manual')` — how the link was found, so wrong links can be traced and removed. The relation step records Top-N embedding-similarity links as `similarity`; `llm` is reserved for links Gemma authored. (`similarity` is added to the PoC enum — see [Deltas](#deltas-from-the-poc).)
 - `policy_law_relation` = `('reference', 'related')`.
 
-Every link table carries `found_by` and a nullable `score real`, with a uniqueness constraint so re-running the relation step is idempotent.
+Every link table carries `found_by` and a nullable `score real`, with a uniqueness constraint so re-running the relation step is idempotent. `source_law` and `policy_law` also carry `articles text[]` (migration `0011`): the article codes a keyword link cites, such as `184`, `10-2` (第10條之2) or `3~5` (第3條至第5條); `'{}'` when only the law name is cited.
 
 | Table              | Links              | Unique on                        | Extra                                    |
 | ------------------ | ------------------ | -------------------------------- | ---------------------------------------- |

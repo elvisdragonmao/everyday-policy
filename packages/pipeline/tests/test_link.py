@@ -26,15 +26,48 @@ def test_pdf_line_wraps_inside_a_name_are_closed():
     assert m.names_in("依`個人資料`保護法") == {"個人資料保護法"}  # pymupdf4llm inline-code backticks
 
 
-def test_short_names_need_an_opening_quote():
+def test_short_names_need_a_citation_marker():
     m = matcher("民法", "刑法")
-    assert m.names_in("推動國民法治教育") == set()  # 民法 inside 國民法治
-    assert m.names_in("規劃研擬新「移民法」") == set()  # 民法 at the end of a longer quoted name
+    assert m.names_in("推動國民法治教育") == set()  # 民法 inside 國民法治 (also an excluded term)
+    assert m.names_in("推動公民法律教育") == set()  # 民法 inside 公民法律: no quote, no article
+    assert m.names_in("規劃研擬新「移民法」") == set()  # 民法 at the end of a longer name
     assert m.names_in("依《民法》規定") == {"民法"}
     assert m.names_in("依「刑法」處罰") == {"刑法"}
-    assert m.names_in("擬具「民法第一千零八十五條修正草案」") == {"民法"}
     assert m.names_in("推動修正「民法繼承編」") == {"民法"}
-    assert m.names_in("依民法第184條") == set()  # unquoted short name: not guessed
+    assert m.names_in("依民法第184條請求賠償") == {"民法"}  # unquoted, but an article follows a citation verb
+    assert m.names_in("修正民法第1085條") == {"民法"}
+    assert m.names_in("依入出國及移民法第3條") == set()  # 移 can end a longer word: not 民法第3條
+    assert m.names_in("民法第184條") == {"民法"}  # start of text
+
+
+def test_excluded_terms_consume_their_span():
+    m = matcher("憲法", "憲法訴訟法", "國民法官法")
+    assert m.names_in("「憲法法庭」作成判決") == set()  # a court, not a citation of 憲法
+    assert m.names_in("依「憲法訴訟法」第59條") == {"憲法訴訟法"}  # the longer law still wins
+    assert m.names_in("「國民法官法」施行") == {"國民法官法"}
+    assert m.names_in("「憲法」第137條") == {"憲法"}
+
+
+def test_cited_articles_are_parsed():
+    m = matcher("民法", "勞動基準法", "產業創新條例")
+    cases = {
+        "依民法第184條": ["184"],
+        "擬具「民法第一千零八十五條修正草案」": ["1085"],
+        "依《產業創新條例》第10條之2": ["10-2"],
+        "依產業創新條例第10-2條": ["10-2"],
+        "依勞動基準法第30條第1項但書及第32條": ["30", "32"],
+        "勞動基準法第 38 條之 1、第84條之1": ["38-1", "84-1"],
+        "勞動基準法第3條至第5條": ["3~5"],
+        "勞動基準法第三十條": ["30"],
+        "依勞動基準法辦理": [],
+    }
+    for text, codes in cases.items():
+        assert [articles for _, _, articles in m.matches(text)] == [codes], text
+
+
+def test_chinese_numbers():
+    assert [link.chinese_number(s) for s in ("一千零八十五", "十二", "二十", "一百", "184", "三百零五")] == \
+        [1085, 12, 20, 100, 184, 305]
 
 
 def test_full_width_forms_are_normalized():
@@ -70,7 +103,7 @@ def _policy(conn, name: str, source_ids: list[int], *, summary: str = "") -> int
 def _rows(conn, sql: str, *args) -> set[tuple]:
     with conn.cursor() as cur:
         cur.execute(sql, args)
-        return set(cur.fetchall())
+        return {tuple(tuple(v) if isinstance(v, list) else v for v in row) for row in cur.fetchall()}
 
 
 def test_empty_law_table_links_nothing(conn):
@@ -84,15 +117,18 @@ def test_links_sources_by_body_and_policies_through_their_sources(conn):
     nhi = _law(conn, "全民健康保險法")
     insurance = _law(conn, "保險法")
     src = insert_source_markdown(conn, "## 修法重點\n\n修正《勞動基準法》第30條，並依全民健康保險法辦理。")
+    second = insert_source_markdown(conn, "依勞動基準法第84條之1及第30條辦理。", url="https://x.gov.tw/3")
     other = insert_source_markdown(conn, "與法律無關的段落。", url="https://x.gov.tw/2")
-    policy = _policy(conn, "勞動基準法修正", [src])
+    policy = _policy(conn, "勞動基準法修正", [src, second])
 
     report = link.link(conn)
-    assert _rows(conn, "SELECT source_id, law_id, found_by::text FROM source_law") == {
-        (src, labor, "keyword"), (src, nhi, "keyword")}  # nested 保險法 not linked; `other` has none
-    assert _rows(conn, "SELECT policy_id, law_id, relation::text, found_by::text FROM policy_law") == {
-        (policy, labor, "reference", "keyword"), (policy, nhi, "reference", "keyword")}
-    assert report["source_law"]["added"] == 2 and insurance not in {r[1] for r in _rows(conn, "SELECT * FROM source_law")}
+    assert _rows(conn, "SELECT source_id, law_id, found_by::text, articles FROM source_law") == {
+        (src, labor, "keyword", ("30",)), (src, nhi, "keyword", ()),
+        (second, labor, "keyword", ("30", "84-1"))}  # nested 保險法 not linked; `other` has none
+    assert _rows(conn, "SELECT policy_id, law_id, relation::text, found_by::text, articles FROM policy_law") == {
+        (policy, labor, "reference", "keyword", ("30", "84-1")),  # union over the policy's sources, sorted
+        (policy, nhi, "reference", "keyword", ())}
+    assert report["source_law"]["added"] == 3 and report["source_law"]["with_articles"] == 2 and insurance not in {r[1] for r in _rows(conn, "SELECT * FROM source_law")}
     assert other not in {r[0] for r in _rows(conn, "SELECT source_id, law_id FROM source_law")}
 
 
@@ -116,9 +152,15 @@ def test_refresh_is_idempotent_removes_stale_keyword_links_and_keeps_other_metho
                     (policy, union))
 
     first = link.link(conn)
-    assert first["source_law"] == {"added": 1, "removed": 1, "total": 1}  # stale 工會法 keyword link gone
+    assert first["source_law"] == {"added": 1, "updated": 0, "removed": 1, "total": 1, "with_articles": 0}  # 工會法 gone
     assert _rows(conn, "SELECT source_id, law_id FROM source_law") == {(src, labor)}
     assert _rows(conn, "SELECT law_id, found_by::text FROM policy_law") == {(union, "similarity")}  # untouched
 
     again = link.link(conn)
-    assert again["source_law"] == {"added": 0, "removed": 0, "total": 1}
+    assert again["source_law"] == {"added": 0, "updated": 0, "removed": 0, "total": 1, "with_articles": 0}
+
+    with conn.cursor() as cur:  # the text now cites an article: the existing link is updated, not duplicated
+        cur.execute("UPDATE raw_document SET raw_text = '依勞動基準法第30條辦理。'")
+    third = link.link(conn)
+    assert third["source_law"]["updated"] == 1
+    assert _rows(conn, "SELECT source_id, law_id, articles FROM source_law") == {(src, labor, ("30",))}
