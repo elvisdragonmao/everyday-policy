@@ -391,6 +391,7 @@ source = { editable = "." }
 dependencies = [
     { name = "crawler" },
     { name = "httpx" },
+    { name = "numpy" },
     { name = "psycopg", extra = ["binary"] },
 ]
 
@@ -403,6 +404,7 @@ dev = [
 requires-dist = [
     { name = "crawler", editable = "../crawler" },
     { name = "httpx", specifier = ">=0.29.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
 ]
 

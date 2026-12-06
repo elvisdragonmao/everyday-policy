@@ -48,7 +48,7 @@ Per policy:
 
 1. **Gather the policy's document** = its chunks (`owner_type='policy'`, `owner_id = policy.id`): their text (for BM25) and embeddings (for vector).
 2. **Query per chunk** (decided). Run a retrieval for **each** of the policy's chunks (one query per paragraph) and aggregate candidate scores up to their owner — the modern RAG / multi-vector approach (ColBERT-style late interaction / max-sim), which keeps a long, multi-topic policy's distinct paragraphs from being averaged into one blurred vector. Mean-pooling the whole policy into a single query vector is cheaper but dilutes recall, so it is rejected.
-3. **Retrieve candidates per owner type** (`policy`, `source`, `law_article`) with BM25 + vector, fuse by RRF, drop the floor — reusing `search.py` primitives.
+3. **Retrieve candidates per owner type** (`policy`, `source`, `law_article`) with BM25 per query chunk, the `bm25` scorer chosen by measurement (see "Link scoring" below; BM25 + vector RRF was measured and scored lower).
 4. **Exclude the policy's own chunks/owner** from the candidates.
 5. **Roll chunk hits up to their owner** (aggregate the per-chunk scores, e.g. max or sum) and keep the **Top-N per type**. Top-N, the aggregation, and any score cutoff are **parameters, not hard-coded** — start with a sane default for an early sanity check (e.g. Top-5 related policies, Top-10 related documents, no hard threshold yet) and keep them plug-and-play so they are easy to sweep in experiments; the real values are tuned later.
 6. **Write link rows**, idempotent (`ON CONFLICT DO NOTHING`), `found_by='similarity'`, with `score`:
@@ -90,6 +90,67 @@ Per policy:
 
 Together these are the workflow's 公共政策對於所有東西的 relation.
 
+## Link scoring — candidate methods (Stage 5)
+
+Step 5 above ("roll chunk hits up to their owner") is where most of the risk is. The Stage 2 eval found that 46% of sampled chunks have a near-copy (cosine ≥ 0.95) elsewhere, and 12.5% of chunks are exact copies (form legends, KPI table headers). So a document can look related only because it shares a form. Template text stays in the data (see Settled decisions). The scoring has to cope with it, so the method is chosen by measurement, not by intuition.
+
+Notation:
+
+- **The query.** A policy _P_ is represented by the chunks of its own sources, written _Q_. Candidates are all other chunked sources.
+- **Similarity.** _s(q, c)_ is the cosine similarity of the chunk embeddings.
+- **Exact search.** Similarities are computed exactly in NumPy, with no approximate index, so the evaluation has no ANN noise.
+
+| Key | Method | Document score | From existing practice |
+| --- | --- | --- | --- |
+| `maxp` | Best single chunk pair | max over *q*∈*Q*, *c*∈*D* of _s(q,c)_ | MaxP passage aggregation — Dai & Callan, SIGIR 2019; passage-level evidence — Callan, SIGIR 1994 |
+| `meanpool` | One averaged query vector | max over *c*∈*D* of _s(mean(Q), c)_ | Single-vector (mean-pooled) query, the baseline the plan rejected; kept here to check that decision |
+| `maxsim` | Late interaction | mean over _q_ of max over *c*∈*D* of _s(q,c)_ | ColBERT MaxSim — Khattab & Zaharia, SIGIR 2020, with chunks as the units |
+| `maxsim_idf` | Late interaction, down-weighting repeated chunks | Σ _w(q)_ · max _s(q,c)_ / Σ _w(q)_. Here _w(q)_ = log((N+1)/df(q)) / log(N+1): df(q) is the number of documents holding a near-copy of _q_ (cosine ≥ 0.95), and N is the number of documents | Inverse document frequency — Spärck Jones, 1972, applied to near-duplicate chunks. Near-duplicate detection — Broder, 1997; Manku et al., WWW 2007 |
+| `bm25` | Keyword late interaction | Σ over _q_ of BM25(_q_, best chunk of _D_) / BM25(_q_, best chunk overall) | BM25 (IDF built in) over Jieba tokens. Max-normalised CombSUM — Fox & Shaw, 1994; Lee, SIGIR 1997 |
+| `hybrid` | Fusion | RRF (k = 60) of the `maxsim_idf` and `bm25` rankings | Reciprocal Rank Fusion — Cormack, Clarke & Büttcher, SIGIR 2009 |
+
+The literature cannot set these values; they are fixed parameters, recorded in the test set:
+
+- near-copy threshold τ = 0.95, the same value the chunk eval uses;
+- BM25 candidate depth: 1,000 chunks per query chunk;
+- pool depth: 10.
+
+**How a method is chosen** (`pipeline eval links`; files in [`packages/pipeline/evals/relate/`](packages/pipeline/evals/relate/)):
+
+1. **Test set.** A fixed, seeded sample of policies, stratified by group:
+   - 30 from 行政院重要政策 and 10 from 新竹市施政計畫.
+   - 國家施政計畫 is excluded: each of those "policies" is a whole national yearly plan of about 35 ministry PDFs, so "related document" is not well defined for it.
+2. **Pooling.** The top 10 documents from every method are pooled and judged, the standard TREC procedure. Pooled documents that no method would otherwise have ranked are judged too, so no method is favoured.
+3. **Judgments.** Gemma grades each (policy, document) pair 0–3 on a fixed rubric, in the UMBRELA style of LLM relevance assessment (Upadhyay et al., 2024; Thomas et al., SIGIR 2024). The judge sees only the policy and the document's own text, never the method or the matched chunks. Sharing a form or template alone counts as unrelated.
+   - Every judgment is stored with its reason, the judge model and the prompt version.
+   - A random sample is graded independently by a second judge (Claude), blind to Gemma's grades, and agreement is reported.
+   - The judgments are committed, so a re-run recomputes every score without any LLM call.
+4. **Metrics.**
+   - nDCG@10 (graded relevance; the primary metric);
+   - P@10 (grade ≥ 2);
+   - pooled recall@10;
+   - noise@10 (share of grade-0 documents in the top 10).
+   - Per-policy scores are averaged, with bootstrap 95% confidence intervals. Each method is compared with the best by a paired randomization test (Smucker, Allan & Carterette, CIKM 2007).
+   - If two methods are statistically tied, the simpler one is preferred.
+
+**Result (Dec 2026, Qwen3, corpus `51a1ba9b65dd082a`; full table in [`results.md`](packages/pipeline/evals/relate/results.md)).** 803 pooled pairs, all judged.
+
+| Method       | nDCG@10 (95% CI)    | P@10  | Noise@10 | p vs `bm25` |
+| ------------ | ------------------- | ----- | -------- | ----------- |
+| `bm25`       | 0.841 (0.807–0.873) | 0.647 | 0.092    | —           |
+| `hybrid`     | 0.808 (0.762–0.850) | 0.590 | 0.110    | 0.031       |
+| `maxsim_idf` | 0.728 (0.666–0.788) | 0.525 | 0.147    | < 0.001     |
+| `maxsim`     | 0.728 (0.666–0.788) | 0.525 | 0.147    | < 0.001     |
+| `meanpool`   | 0.714 (0.654–0.775) | 0.515 | 0.160    | < 0.001     |
+| `maxp`       | 0.631 (0.553–0.705) | 0.412 | 0.240    | < 0.001     |
+
+- **Chosen: `bm25`.** It is best on every metric, and every other method is significantly worse (p < 0.05). Relate builds its document links with it.
+- `maxp` is the worst and the noisiest: one shared template chunk is enough to rank a document first. This confirms the Stage 2 concern.
+- The near-copy IDF weight changed nothing (`maxsim_idf` = `maxsim`). Embedding late interaction still carries template similarity that BM25's term IDF does not. Fusing it into `hybrid` pulls BM25 down.
+- On the 新竹市 stratum every method except `maxp` scores about 0.95, because the same department's plan from other years is easy to find. The methods differ on 行政院 policies: `bm25` 0.806, `hybrid` 0.761, `maxsim` 0.654.
+- **Judge agreement.** The blind second judge (Claude, 60 pairs) agrees with Gemma within one grade on 95% of pairs; quadratic-weighted κ = 0.66; for relevant/not relevant κ = 0.63. Disagreements go both ways: Claude gave fewer 3s and more 1s for whole-government 施政報告.
+- **Caveat.** The test set holds no 國家施政計畫 policies, and only document links (`policy_source`) were evaluated. Policy↔policy links reuse the same scorer and are not separately measured.
+
 ## Summaries (生總結, Gemma)
 
 The workflow's **生總結** = summary _generation_ (not 生頁面 page generation, which is the next stack).
@@ -122,6 +183,7 @@ pipeline embed --model M     # fill chunk.embedding_<M> — STORE ONLY, no index
 pipeline index --model M     # setup: build the HNSW index for that model's column (idempotent)
 pipeline similar --chunk ID | --text "..."   # inspect: nearest chunks (ensures the index)
 pipeline eval chunks --model M [--within M2] # semantic chunk-quality report
+pipeline eval links --model M [--judge]      # rank the link-scoring methods on the judged test set (evals/relate/)
 pipeline link        # deterministic law-name links (found_by='keyword')
 pipeline relate      # policy-as-query similarity links; ENSURES the index first, found_by='similarity'
 ```

@@ -9,6 +9,7 @@
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
     pipeline eval chunks [--model M] [--sample N] [--within M2 ...]  semantic chunk-quality report
+    pipeline eval links  [--model M] [--judge]   rank the link-scoring methods on the judged test set
 
 ``--model`` defaults to ``EMBED_MODEL`` (else gemini2); known models are in ``pipeline.embedders``.
 Stages read the records the crawler stored; summarize, link and relate land here as they are built.
@@ -61,12 +62,14 @@ def main(argv: list[str] | None = None) -> int:
     similar.add_argument("-k", type=int, default=10)
 
     evaluate = sub.add_parser("eval", help="quality reports")
-    evaluate.add_argument("what", choices=["chunks"])
+    evaluate.add_argument("what", choices=["chunks", "links"])
     with_model(evaluate)
     evaluate.add_argument("--sample", type=int, default=50)
     evaluate.add_argument("-k", type=int, default=10)
     evaluate.add_argument("--seed", type=int, default=0)
     evaluate.add_argument("--no-questions", action="store_true", help="skip self-retrieval (no Gemma calls)")
+    evaluate.add_argument("--judge", action="store_true",
+                          help="links: have Gemma judge pooled pairs missing from evals/relate/qrels.jsonl")
     evaluate.add_argument("--within", nargs="+", choices=sorted(MODELS), default=[],
                           help="also require these models' vectors: compare models on the same pool")
 
@@ -147,6 +150,13 @@ def main(argv: list[str] | None = None) -> int:
                     [vector] = embedder(model, client)([args.text])
             print(format_hits(neighbors(conn, model, vector, k=args.k)))
             conn.commit()  # keep the index if this search had to build it
+            return 0
+
+        if args.stage == "eval" and args.what == "links":
+            from pipeline.relate_eval import evaluate_links
+
+            report = evaluate_links(conn, model, run_judge=args.judge, seed=args.seed)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
 
         if args.stage == "eval":

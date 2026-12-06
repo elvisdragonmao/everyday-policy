@@ -17,6 +17,7 @@ from __future__ import annotations
 import math
 import os
 import sys
+import threading
 import time
 from collections import deque
 
@@ -33,6 +34,7 @@ ROUNDS = 6  # each round tries every model (with a few quick retries) before bac
 REQUEST_TIMEOUT = 120.0  # a healthy call takes 8-35 s; an overloaded one can hang, so give up and switch
 
 _usage: dict[str, deque[tuple[float, int]]] = {}
+_lock = threading.Lock()  # the budget is shared by concurrent callers (e.g. parallel judging)
 
 
 def estimate_tokens(text: str) -> int:
@@ -59,6 +61,18 @@ def _wait_needed(model: str, tokens: int, now: float) -> float:
     return max(wait, 0.0)
 
 
+def _reserve(model: str, tokens: int) -> None:
+    """Block until ``model`` has budget, then record this request against it (thread-safe)."""
+
+    while True:
+        with _lock:
+            wait = _wait_needed(model, tokens, time.monotonic())
+            if not wait:
+                _usage[model].append((time.monotonic(), tokens))
+                return
+        time.sleep(wait)
+
+
 def generate_with_model(
     prompt: str,
     client: httpx.Client,
@@ -80,13 +94,11 @@ def generate_with_model(
     }
     last: Exception | None = None
     for round_ in range(ROUNDS):
-        now = time.monotonic()
-        order = sorted(models, key=lambda m: _wait_needed(m, tokens, now))
+        with _lock:
+            now = time.monotonic()
+            order = sorted(models, key=lambda m: _wait_needed(m, tokens, now))
         for model in order:
-            wait = _wait_needed(model, tokens, time.monotonic())
-            if wait:
-                time.sleep(wait)
-            _usage[model].append((time.monotonic(), tokens))
+            _reserve(model, tokens)
             try:
                 response = _post(client, f"{_AI_STUDIO}/{model}:generateContent",
                                  headers={"x-goog-api-key": key}, json=body, retries=2, timeout=REQUEST_TIMEOUT)
