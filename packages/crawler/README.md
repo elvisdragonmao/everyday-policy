@@ -62,7 +62,7 @@ Then add `from crawler.sources import ey_policies  # noqa: F401` to `registered.
 
 ## Sources
 
-Each writes `raw_document` first, then entities via `entities.py` (`report.py` for PDF sources). 爬法案 and 爬社群 Threads are out of scope for this stack (see the data-collection plan).
+Each writes `raw_document` first, then entities via `entities.py` (`report.py` for PDF sources). Of 爬法案, only 全國法規資料庫 (A1) is loaded; the other 爬法案 sources and 爬社群 Threads are out of scope for this stack (see the data-collection plan).
 
 | name             | source                              | 爬取資訊   | fills                |
 | ---------------- | ----------------------------------- | ---------- | -------------------- |
@@ -77,6 +77,8 @@ Each writes `raw_document` first, then entities via `entities.py` (`report.py` f
 | `hccg-perf`      | 新竹市施政績效報告                  | 爬施政報告 | source               |
 | `hccg-opendata`  | 新竹市公開資料 API                  | 爬資料     | statistic            |
 | `central-stats`  | 中央統計 (主計總處 via data.gov.tw) | 爬資料     | source, statistic    |
+| `moj-law`        | 全國法規資料庫 憲法・法律 (API ZIP) | 爬法案     | law, law_article     |
+| `moj-order`      | 全國法規資料庫 命令 (API ZIP)       | 爬法案     | law, law_article     |
 
 Every module declares `WEBSITE_URL` / `LIST_URL` / `EXAMPLE_URL` so the raw data is one click away. `statistic` rows from report prose are a later Gemma pipeline stage, not the crawler.
 

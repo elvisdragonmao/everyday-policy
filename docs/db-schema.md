@@ -80,6 +80,10 @@ Lets parsers re-run without re-crawling, and `content_hash` lets a later schedul
 
 `law` holds central and local laws and orders (`moj_pcode` is unique). `law_article` lets a page quote the exact article (`UNIQUE (law_id, article_no)`, `ON DELETE CASCADE`).
 
+- `law.abandoned` (**`0012`**, boolean, default `false`): the law or order is repealed (全國法規資料庫 `LawAbandonNote`). Repealed ones are kept so older documents that cite them still link. `law.progress` stays reserved for legislative progress.
+- `law_article.article_no` holds the article code `pipeline link` records in `source_law.articles` / `policy_law.articles`: `184` for 第 184 條, `10-2` for 第 10 條之 2. A cited code therefore joins straight to its row; pages render it back as 第 N 條.
+- Each law's source JSON and its Markdown (`# 名稱`, 前言, headings, `**第 1 條**` + text) are kept as one `raw_document` per law (`source_name` 全國法規資料庫), with no `source` row, so `pipeline chunk` chunks `law_article` only.
+
 ### `source` — anything we cite
 
 Reports, plans, news, and **Threads comments** (one row per comment, `is_official = false`).
