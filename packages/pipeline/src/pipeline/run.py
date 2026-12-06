@@ -47,6 +47,11 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("link", help="refresh law-name links (found_by='keyword') from official text")
 
+    relate_parser = sub.add_parser("relate", help="refresh policy similarity links (found_by='similarity', bm25)")
+    relate_parser.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
+    relate_parser.add_argument("--top-sources", type=int, default=10, help="related documents kept per policy")
+    relate_parser.add_argument("--top-policies", type=int, default=5, help="related policies kept per policy")
+
     def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
         p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
         return p
@@ -116,6 +121,14 @@ def main(argv: list[str] | None = None) -> int:
             report = link.link(conn)
             conn.commit()
             print(json.dumps({"stage": "link", **report}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.stage == "relate":
+            from pipeline import relate
+
+            report = relate.relate(conn, policy_ids=args.policy, top_sources=args.top_sources,
+                                   top_policies=args.top_policies)
+            print(json.dumps({"stage": "relate", **report}, ensure_ascii=False, indent=2))
             return 0
 
         model = get_model(args.model)

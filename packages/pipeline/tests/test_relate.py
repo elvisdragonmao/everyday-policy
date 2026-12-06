@@ -106,3 +106,94 @@ def test_parse_judgment():
     assert relate_eval.parse_judgment('{"grade": 2, "reason": "同一議題"}') == (2, "同一議題")
     assert relate_eval.parse_judgment('```json\n{"grade":3,"reason":"同一計畫"}\n```') == (3, "同一計畫")
     assert relate_eval.parse_judgment("無法判斷") is None
+
+
+# ---------------------------------------------------------------- pipeline relate (DB)
+
+from pipeline import chunk as chunk_stage  # noqa: E402
+from test_chunk import insert_source_markdown  # noqa: E402
+
+
+def _policy_with(conn, name: str, markdowns: list[str]) -> tuple[int, list[int]]:
+    sources = [insert_source_markdown(conn, md, url=f"https://example.gov.tw/{name}/{i}")
+               for i, md in enumerate(markdowns)]
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO policy (name, region) VALUES (%s, '全國') RETURNING id", (name,))
+        policy_id = cur.fetchone()[0]
+        for sid in sources:
+            cur.execute("INSERT INTO policy_source (policy_id, source_id, found_by) VALUES (%s, %s, 'manual')",
+                        (policy_id, sid))
+    return policy_id, sources
+
+
+def _links(conn, table: str, column: str) -> dict[tuple[int, int], str]:
+    with conn.cursor() as cur:
+        cur.execute(f"SELECT policy_id, {column}, found_by::text FROM {table}")
+        return {(p, o): f for p, o, f in cur.fetchall()}
+
+
+def _corpus(conn):
+    rent, rent_src = _policy_with(conn, "租金補貼", ["擴大租金補貼，協助青年租屋，每月補貼租金三千元。"])
+    youth, youth_src = _policy_with(conn, "青年租屋", ["青年租屋補貼加碼，租金補貼對象擴大至單身青年。"])
+    fire, fire_src = _policy_with(conn, "消防", ["消防局推動住宅用火災警報器裝設"])  # no ，。: Jieba keeps punctuation as tokens
+    chunk_stage.chunk(conn)
+    return (rent, rent_src), (youth, youth_src), (fire, fire_src)
+
+
+def test_relate_links_documents_and_policies_by_bm25_and_skips_own_sources(conn):
+    (rent, rent_src), (youth, youth_src), (fire, fire_src) = _corpus(conn)
+    report = relate.relate(conn, progress=False, commit=False)
+    sources = _links(conn, "policy_source", "source_id")
+    assert sources[(rent, youth_src[0])] == "similarity"
+    assert (rent, fire_src[0]) not in sources  # shares no terms: never retrieved, never linked
+    assert sources[(rent, rent_src[0])] == "manual"  # own source untouched, not re-linked
+    policies = _links(conn, "policy_policy", "related_policy_id")
+    assert policies[(rent, youth)] == "similarity" and policies[(youth, rent)] == "similarity"
+    assert (rent, fire) not in policies and (rent, rent) not in policies
+    assert report["policy_source"]["added"] == sum(f == "similarity" for f in sources.values())
+
+
+def test_relate_scores_lie_in_unit_interval_and_rank_the_closer_document_first(conn):
+    (rent, _), (youth, youth_src), _ = _corpus(conn)
+    loose = insert_source_markdown(conn, "協助青年就業。", url="https://example.gov.tw/loose")
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO policy (name, region) VALUES ('就業', '全國') RETURNING id")
+        cur.execute("INSERT INTO policy_source (policy_id, source_id, found_by) VALUES (%s, %s, 'manual')",
+                    (cur.fetchone()[0], loose))
+    chunk_stage.chunk(conn)
+    own, texts = relate.load_policies(conn)
+    links = relate.relate_policy(conn, rent, own, texts)
+    assert [doc for doc, _ in links.sources][:2] == [youth_src[0], loose]
+    assert all(0 < score <= 1 for _, score in links.sources)
+
+
+def test_relate_is_a_refresh_and_never_touches_other_methods(conn):
+    (rent, _), (youth, youth_src), (fire, fire_src) = _corpus(conn)
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO policy_source (policy_id, source_id, found_by, score) "
+                    "VALUES (%s, %s, 'similarity', 0.5)", (rent, fire_src[0]))  # stale similarity link
+        cur.execute("INSERT INTO policy_policy (policy_id, related_policy_id, found_by) VALUES (%s, %s, 'llm')",
+                    (rent, fire))
+    first = relate.relate(conn, progress=False, commit=False)
+    assert first["policy_source"]["removed"] == 1
+    sources = _links(conn, "policy_source", "source_id")
+    assert (rent, fire_src[0]) not in sources
+    assert _links(conn, "policy_policy", "related_policy_id")[(rent, fire)] == "llm"  # kept
+    again = relate.relate(conn, progress=False, commit=False)
+    assert all(again[t] == {"added": 0, "updated": 0, "removed": 0} for t in ("policy_source", "policy_policy"))
+    # found links are never mistaken for a policy's own sources (the query and the exclusion)
+    own, _ = relate.load_policies(conn)
+    assert own[rent] == set(_corpus_own(conn, rent))
+
+
+def _corpus_own(conn, policy_id: int) -> list[int]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT source_id FROM policy_source WHERE policy_id = %s AND found_by = 'manual'", (policy_id,))
+        return [r[0] for r in cur.fetchall()]
+
+
+def test_policy_without_chunks_gets_no_links(conn):
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO policy (name, region) VALUES ('空', '全國') RETURNING id")
+    report = relate.relate(conn, progress=False, commit=False)
+    assert report["without_chunks"] == 1 and report["policy_source"]["added"] == 0

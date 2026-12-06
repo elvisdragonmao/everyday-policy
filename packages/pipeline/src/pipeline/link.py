@@ -253,7 +253,7 @@ def link(conn: psycopg.Connection) -> dict[str, object]:
             source_laws[source_id] = matcher.laws_in(text)
         cursor.execute("""
             SELECT p.id, p.name, coalesce(array_agg(ps.source_id) FILTER (WHERE ps.source_id IS NOT NULL), '{}')
-            FROM policy p LEFT JOIN policy_source ps ON ps.policy_id = p.id
+            FROM policy p LEFT JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by NOT IN ('similarity', 'llm')
             GROUP BY p.id ORDER BY p.id
         """)
         policies = cursor.fetchall()

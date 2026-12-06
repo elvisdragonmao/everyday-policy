@@ -13,7 +13,7 @@ The 關聯資訊 boxes, in execution order:
 3. **embedding** — embed every chunk into its per-model column (`embed`, store-only); when the summary-augmentation toggle is on, also embed each doc's summary as an extra doc-level vector.
 4. **(index)** — build the HNSW index for the active model's column on demand (`index`; auto-ensured before the similarity search below). Not a workflow box — the setup that makes the vector search fast.
 5. **拿公共政策的文件去 Query** — for each policy, use **its own document** (per chunk) as the query.
-6. **取出 Top N 相關政策 / 取出 Top N 相關文件（法律、新聞、等）** — retrieve the Top-N related policies and Top-N related documents (laws, sources/news) via BM25 + vector, fused by RRF.
+6. **取出 Top N 相關政策 / 取出 Top N 相關文件（法律、新聞、等）** — retrieve the Top-N related policies and Top-N related documents (laws, sources/news) with BM25 (the `bm25` method, chosen by measurement; see "Link scoring").
 7. **存 database：公共政策對於所有東西的 relation** — write every match to the link tables (`found_by='similarity'` + `score`), alongside the deterministic law-name links (`found_by='keyword'`).
 
 (抓粗體 → `keyword` table is already done in the crawler.)
@@ -26,7 +26,7 @@ The 關聯資訊 boxes, in execution order:
 | Candidates | the whole chunk corpus                   | same, **minus the policy's own chunks**                                |
 | Output     | ranked hits returned to the `/search` UI | rows written to the **link tables** (`found_by='similarity'`, `score`) |
 
-The retrieval primitives are reused unchanged (BM25 + vector + RRF); only the query source, the self-exclusion, and the destination change. The PoC's `link.py` even flagged this: body-text/semantic matches are "left to the embedding linker, a later stage" — **this stack is that stage.**
+Retrieval is per-chunk BM25 over the ParadeDB index (BM25 + vector + RRF was measured and lost; see "Link scoring"). The query source, the self-exclusion and the destination are new. The PoC's `link.py` even flagged this: body-text/semantic matches are "left to the embedding linker, a later stage" — **this stack is that stage.**
 
 ## Technical decisions (tools — from the PoC stack)
 
@@ -46,14 +46,17 @@ Everything above is already written in the PoC on `pipeline/deploy-embed` **exce
 
 Per policy:
 
-1. **Gather the policy's document** = its chunks (`owner_type='policy'`, `owner_id = policy.id`): their text (for BM25) and embeddings (for vector).
+1. **Gather the policy's document** = the chunks of its own sources (`policy_source` rows not found by `similarity`/`llm`). Their text is the query.
 2. **Query per chunk** (decided). Run a retrieval for **each** of the policy's chunks (one query per paragraph) and aggregate candidate scores up to their owner — the modern RAG / multi-vector approach (ColBERT-style late interaction / max-sim), which keeps a long, multi-topic policy's distinct paragraphs from being averaged into one blurred vector. Mean-pooling the whole policy into a single query vector is cheaper but dilutes recall, so it is rejected.
-3. **Retrieve candidates per owner type** (`policy`, `source`, `law_article`) with BM25 per query chunk, the `bm25` scorer chosen by measurement (see "Link scoring" below; BM25 + vector RRF was measured and scored lower).
+3. **Retrieve candidate chunks with BM25**, the top 1,000 per query chunk. This is the `bm25` method, chosen by measurement (see "Link scoring" below); BM25 + vector RRF was measured and scored lower. Embeddings are not used by `relate`.
 4. **Exclude the policy's own chunks/owner** from the candidates.
-5. **Roll chunk hits up to their owner** (aggregate the per-chunk scores, e.g. max or sum) and keep the **Top-N per type**. Top-N, the aggregation, and any score cutoff are **parameters, not hard-coded** — start with a sane default for an early sanity check (e.g. Top-5 related policies, Top-10 related documents, no hard threshold yet) and keep them plug-and-play so they are easy to sweep in experiments; the real values are tuned later.
-6. **Write link rows**, idempotent (`ON CONFLICT DO NOTHING`), `found_by='similarity'`, with `score`:
+5. **Roll chunk hits up to their owner.**
+   - A document scores Σ over query chunks of BM25(its best chunk) / BM25(best chunk overall). The stored `score` divides that by the number of query chunks, so it lies in [0, 1] and compares across policies.
+   - Another policy scores the best score among its own sources. This policy↔policy rule was not measured separately.
+   - Keep the **Top-N per type**: 10 documents and 5 policies by default (`--top-sources`, `--top-policies`), with no score cutoff yet. These are parameters, tuned later.
+6. **Write link rows** with `found_by='similarity'` and `score`. A run is a **refresh** per policy: links that no longer rank are removed and scores are updated, while `manual`, `keyword` and `llm` rows are never touched. The run commits per policy, so an interrupted run keeps its progress. Rows go to:
    - related policies → `policy_policy`
-   - related laws → `policy_law` (relation `related`)
+   - related laws → `policy_law` (relation `related`); not built this round, because there are no `law_article` chunks
    - related sources/news → `policy_source`
 7. **Deterministic law-name links (Stage 4, built; `pipeline link`).** `link.py` scans every source's official title and cleaned Markdown body for full law names from the `law` dictionary and writes `source_law`. A policy gets `policy_law` (relation `reference`) for every law named in its name or its sources. Both carry `found_by='keyword'`. This is the **source↔law** relation, beyond the policy-centric similarity links. It is built and kept even though no law data is loaded this round (the `law` table is empty, so no links form yet), the same way `html.to_markdown` is kept as a contract: the mechanism is ready for when the laws stack lands. Similarity links add the semantic layer on top.
 
@@ -86,7 +89,7 @@ Per policy:
    - 2,732 matches are unquoted mentions that a quotes-only rule would miss. A random 15 were all genuine (恪遵公共債務法, 依食品安全衛生管理法規定…), as were a random 12 of the 481 short-name matches (「羈押法」, 「民法」部分條文修正草案).
    - 國家施政計畫 policies inherit a median of 64 laws each from their ~35 ministry documents. That is faithful, but too broad to list as-is on a page; ordering or grouping them is page generation's job.
 
-**Optional precision pass (reserved, decided).** Embedding links are `found_by='similarity'`. If that recall is noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
+**Optional precision pass (reserved, decided).** Found links are `found_by='similarity'`. If they are noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
 
 Together these are the workflow's 公共政策對於所有東西的 relation.
 
@@ -151,6 +154,22 @@ The literature cannot set these values; they are fixed parameters, recorded in t
 - **Judge agreement.** The blind second judge (Claude, 60 pairs) agrees with Gemma within one grade on 95% of pairs; quadratic-weighted κ = 0.66; for relevant/not relevant κ = 0.63. Disagreements go both ways: Claude gave fewer 3s and more 1s for whole-government 施政報告.
 - **Caveat.** The test set holds no 國家施政計畫 policies, and only document links (`policy_source`) were evaluated. Policy↔policy links reuse the same scorer and are not separately measured.
 
+**Build (Dec 2026, `pipeline relate`).** All 448 policies were built from 15,246 query chunks in 32 minutes. The run wrote 4,480 `policy_source` and 2,240 `policy_policy` similarity links.
+
+**Spot check.** I read 12 random policies outside the test set (6 行政院, 4 新竹市, 2 國家施政計畫), with their top 10 documents and top 5 policies.
+
+- **Strong (5 of 12):** 風力發電, 關稅韌性條例, and three 新竹市 department plans. These link the same policy's other documents, or the same department's plans and reports from other years.
+- **Mixed (4 of 12):** the top 1–3 links are right, and the tail falls back to broad documents.
+- **Weak (1 of 12):** 青年儲蓄帳戶. All 10 links are whole-government 施政報告 or 教育部 yearly plans, which score grade 1 at best.
+- Three patterns remain, all ranking-side (no data is dropped):
+  1. **Omnibus tail.** 施政報告 and ministry yearly plans fill the tail for 行政院 policies with few specific matches, because a long document finds a best chunk for almost every query chunk. Both judges graded these 1.
+  2. **Table templates.** The table-only 新竹市 plans (殯葬管理所) still rank other departments' plans 4–10, because the shared column headers match.
+  3. **Near-duplicate versions.** A 草案版 and a 核定版 of the same yearly plan are separate sources, so both take a slot, among documents and among related policies.
+- Candidate fixes, each to be measured on the eval before adoption:
+  - a score cutoff;
+  - collapsing 草案/核定 versions;
+  - for the national-plan policies, linking per ministry chapter rather than per policy.
+
 ## Summaries (生總結, Gemma)
 
 The workflow's **生總結** = summary _generation_ (not 生頁面 page generation, which is the next stack).
@@ -185,12 +204,12 @@ pipeline similar --chunk ID | --text "..."   # inspect: nearest chunks (ensures 
 pipeline eval chunks --model M [--within M2] # semantic chunk-quality report
 pipeline eval links --model M [--judge]      # rank the link-scoring methods on the judged test set (evals/relate/)
 pipeline link        # deterministic law-name links (found_by='keyword')
-pipeline relate      # policy-as-query similarity links; ENSURES the index first, found_by='similarity'
+pipeline relate [--policy ID…] [--top-sources N] [--top-policies N]   # bm25 similarity links (found_by='similarity')
 ```
 
 `summarize` (生總結) runs **before** `embed`: it is part of the 關聯資訊 flow we designed, the summaries are needed regardless (`short_summary` is what search matches), and running it first lets `embed` pick up the summary when the summary-augmentation toggle is on.
 
-**Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), and `relate` auto-ensures it (`CREATE INDEX IF NOT EXISTS`) before any embedding similarity search. **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index`/`relate` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
+**Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), ensured by `similar` and the evals before an embedding search (`relate` uses BM25 and needs no vector index). **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
 
 ## Chunk-quality guards
 
@@ -229,8 +248,9 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 - **Query per chunk** (not mean-pooled) — modern multi-vector retrieval; see Relation building step 2.
 - **Top-N / aggregation / threshold are parameters** — sane defaults for an early sanity check, kept plug-and-play for experiments; real values tuned later.
 - **Embedding model is pluggable**, stored in **per-model columns** (`chunk.embedding_<model>`, each its own dim): Qwen3-0.6B default, BGE-M3 drop-in, hosted models swappable. Experiments compare models without re-embedding; `EMBED_MODEL` picks the active column.
-- **Embed and index are separate steps.** `embed` is store-only (no index); the HNSW index is a **setup step built on demand** for the active model and auto-ensured by `relate` before any similarity search. **Indexing of unused models is deferred** — their vectors are kept, but no index is built until that model is the active one.
-- **`similarity` for embedding links; `llm` reserved** for an optional Gemma re-rank.
+- **Embed and index are separate steps.** `embed` is store-only (no index); the HNSW index is a **setup step built on demand** for the active model and ensured before any embedding search. **Indexing of unused models is deferred** — their vectors are kept, but no index is built until that model is the active one.
+- **`similarity` for found links; `llm` reserved** for an optional Gemma re-rank.
+- **Link scoring is `bm25`**, chosen by measurement over five alternatives (see "Link scoring"). Embeddings are kept for evaluation and future experiments, not used by `relate`.
 - **`summarize` (生總結) runs before `embed`** in the flow — summaries are needed regardless and this lets embed use them.
 - **Summary-augmented embedding is experimental augmentation** — embed each doc's AI summary as an extra doc-level signal, fused (RRF) with per-chunk retrieval; off by default, raw-chunk stays the base.
 - **Relation scope:** policy-centric similarity (`policy_policy`/`policy_source`/`policy_law`) **plus** the deterministic law-name linker for **`source↔law`** (and `policy↔law`), built & kept as a capability even with no law data this round. `source↔statistic` stays authoritative from the crawler.

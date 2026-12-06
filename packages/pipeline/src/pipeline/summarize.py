@@ -288,7 +288,7 @@ def _model_label(models: set[str]) -> str:
 _EVIDENCE = """
     SELECT p.id, p.name, r.source_name, s.id, coalesce(s.summary, ''), r.raw_text
     FROM policy p
-    JOIN policy_source ps ON ps.policy_id = p.id
+    JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by NOT IN ('similarity', 'llm')
     JOIN source s ON s.id = ps.source_id
     JOIN raw_document r ON r.id = s.raw_document_id
     WHERE r.mime = 'text/markdown' AND r.raw_text <> ''
