@@ -760,6 +760,34 @@ a.metadata {
 .disclosure h4 {
 	margin-top: 8px;
 }
+.policy-schemes {
+	border: 0;
+	gap: 0;
+}
+.policy-schemes > h3 {
+	border-bottom: 1px solid var(--line);
+	padding-bottom: 7px;
+	margin-bottom: 6px;
+}
+.policy-schemes > .disclosure {
+	border: 0;
+	padding: 0;
+}
+.policy-schemes summary {
+	min-height: 48px;
+	padding-block: 4px;
+}
+.policy-schemes summary:hover strong {
+	text-decoration: underline;
+	text-underline-offset: 0.18em;
+}
+.scheme-body {
+	margin-inline-start: 25px;
+	padding-bottom: 11px;
+}
+.scheme-body > p:first-child {
+	margin-top: 2px;
+}
 .procedure-link {
 	display: inline-flex;
 	align-items: center;
@@ -796,6 +824,9 @@ a.metadata {
 	background: var(--soft);
 	border-radius: 5px;
 	font-weight: 700;
+}
+.scheme-body .timeline li[aria-current="step"] span {
+	background: transparent;
 }
 .document {
 	display: grid;

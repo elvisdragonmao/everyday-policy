@@ -242,36 +242,38 @@ export function Policy() {
 					))}
 				</section>
 
-				<section className="policy-chapter" id="schemes">
+				<section className="policy-chapter policy-schemes" id="schemes">
 					<h3>法規現狀</h3>
 					{page.schemes.map((scheme, index) => (
 						<details className="disclosure" key={scheme.title} open={index === 0 ? true : undefined}>
 							<summary>
 								<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
-								<div>
+								<span>
 									<span className="metadata">{scheme.state}</span>
 									<strong>{scheme.title}</strong>
-								</div>
+								</span>
 							</summary>
-							{scheme.description && <p>{scheme.description}</p>}
-							{scheme.steps.length > 0 && (
-								<>
-									<Timeline scheme={scheme} />
-									{scheme.milestone && <p className="metadata">{scheme.milestone}</p>}
-									<button
-										type="button"
-										className="procedure-link"
-										onClick={() => {
-											setActiveScheme(scheme);
-											procedure.current?.showModal();
-										}}
-									>
-										了解法案通過程序
-										<ArrowRightIcon size={16} aria-hidden="true" />
-									</button>
-								</>
-							)}
-							<SourceLinks ids={scheme.sourceIds} documents={documents} label="查看原始文件" />
+							<div className="scheme-body">
+								{scheme.description && <p>{scheme.description}</p>}
+								{scheme.steps.length > 0 && (
+									<>
+										<Timeline scheme={scheme} />
+										{scheme.milestone && <p className="metadata">{scheme.milestone}</p>}
+										<button
+											type="button"
+											className="procedure-link"
+											onClick={() => {
+												setActiveScheme(scheme);
+												procedure.current?.showModal();
+											}}
+										>
+											了解法案通過程序
+											<ArrowRightIcon size={16} aria-hidden="true" />
+										</button>
+									</>
+								)}
+								<SourceLinks ids={scheme.sourceIds} documents={documents} label="查看原始文件" />
+							</div>
 						</details>
 					))}
 				</section>
