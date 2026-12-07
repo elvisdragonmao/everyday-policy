@@ -2,8 +2,10 @@ import type { PropsWithChildren } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Models } from "./api";
 
+const icons = import.meta.glob<string>("./icons/*.svg", { query: "?inline", import: "default", eager: true });
+
 export function Icon({ name }: { name: string }) {
-	return <img className="icon" src={`/figma/${name}.svg`} alt="" aria-hidden="true" />;
+	return <img className="icon" src={icons[`./icons/${name}.svg`]} alt="" aria-hidden="true" />;
 }
 
 export function Header({ children, back, brand }: PropsWithChildren<{ back?: boolean; brand?: boolean }>) {
