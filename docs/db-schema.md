@@ -109,15 +109,15 @@ Reports, plans, news, and **Threads comments** (one row per comment, `is_officia
 
 Cache of the page Gemma wrote and the records it cited, keyed by `UNIQUE (policy_id, input_hash)`.
 
-| Column         | Type              | Notes                                                                                                     |
-| -------------- | ----------------- | --------------------------------------------------------------------------------------------------------- |
-| `policy_id`    | bigint → `policy` | `ON DELETE CASCADE`                                                                                       |
-| `content_json` | jsonb NOT NULL    | one field per section (TL;DR, 和我的關係, 目前階段, 決策依據, 各方論點, 追蹤／行動)                       |
-| `chart_json`   | jsonb             | **proposed (plan)** — the AI-drawn charts (丟給 AI 畫圖表); default `'[]'`                                |
-| `cited_ids`    | jsonb NOT NULL    | the records each sentence used; default `'[]'`                                                            |
-| `model`        | text              |                                                                                                           |
-| `input_hash`   | text NOT NULL     | the batch recomputes this from the policy and every linked record; an unchanged hash is skipped (有 diff) |
-| `generated_at` | timestamptz       | default `now()`                                                                                           |
+| Column         | Type              | Notes                                                                                                                                                  |
+| -------------- | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `policy_id`    | bigint → `policy` | `ON DELETE CASCADE`                                                                                                                                    |
+| `content_json` | jsonb NOT NULL    | one field per section (TL;DR, 和我的關係, 目前階段, 決策依據, 各方論點, 追蹤／行動)                                                                    |
+| `chart_json`   | jsonb             | **proposed (plan)** — the AI-drawn charts (丟給 AI 畫圖表); default `'[]'`                                                                             |
+| `cited_ids`    | jsonb NOT NULL    | the records each sentence used; default `'[]'`                                                                                                         |
+| `model`        | text              |                                                                                                                                                        |
+| `input_hash`   | text NOT NULL     | the batch computes this from canonical policy and evidence JSON, including `promptVersion` and `schemaVersion`; an unchanged hash is skipped (有 diff) |
+| `generated_at` | timestamptz       | default `now()`                                                                                                                                        |
 
 ## Link tables (`0003_links.sql`)
 

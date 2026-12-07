@@ -58,9 +58,9 @@
 	"promptVersion": "policy-page-v1",
 	"schemaVersion": 1,
 	"asOf": "2026-11-14",
-	"policy": { "id": "42", "title": "65 歲以上長者，健保費誰來付？", "tags": ["醫療福利"] },
+	"policy": { "id": "42", "title": "65 歲以上長者健保費中央補助", "tags": ["醫療福利"] },
 	"documents": [],
-	"paragraphs": [],
+	"paragraphs": [{ "topic": "65 歲以上長者，健保費誰來付？" }],
 	"statistics": [],
 	"events": [],
 	"relatedPolicies": []
@@ -87,4 +87,4 @@
 
 ### 寫入 PostgreSQL
 
-應先用 OpenAPI 中的 `PolicyPage` schema 驗證結構，再檢查輸出政策 ID 與目標一致、所有來源和相關政策 ID 皆在輸入內、引用的數字可回查原文、來源網址使用 HTTPS 或 HTTP。按內容指紋跳過未改變的版本。以交易寫入 `generated_page` 的 `policy_id`、`content_json`、`cited_ids`、`model`、`input_hash`。含圖表的完整頁面仍以 `content_json` 為交付資料，`chart_json` 可保留另行處理的圖表中介結果。驗證或寫入失敗時保留前一個已發布版本。
+應先用 OpenAPI 中的 `PolicyPage` schema 驗證結構，再檢查輸出政策 ID 與目標一致、所有來源和相關政策 ID 皆在輸入內、引用的數字可回查原文、來源網址使用 HTTPS 或 HTTP。以政策、所有輸入證據、`promptVersion` 和 `schemaVersion` 的內容指紋跳過未改變的版本。每個 `sourceIds` 都要對到輸出的 `documents[].id`，文件網址須與輸入相同。以交易寫入 `generated_page` 的 `policy_id`、`content_json`、`cited_ids`、`model`、`input_hash`。含圖表的完整頁面仍以 `content_json` 為交付資料，`chart_json` 可保留另行處理的圖表中介結果。驗證或寫入失敗時保留前一個已發布版本。
