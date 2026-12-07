@@ -12,10 +12,11 @@ function Screens() {
 	useEffect(() => {
 		window.scrollTo(0, 0);
 	}, [pathname]);
-	const showNavigation = ["/", "/explore", "/following", "/me"].includes(pathname);
+	const showNavigation = ["/", "/explore", "/following", "/me", "/login", "/register"].includes(pathname);
 	return (
 		<>
-			<main className={showNavigation ? "screen with-navigation" : "screen"}>
+			{showNavigation && <Navigation />}
+			<main className={showNavigation ? "screen with-navigation" : pathname === "/analysis" ? "screen analysis-screen" : "screen"}>
 				<Routes>
 					<Route index element={<Home />} />
 					<Route path="/analysis" element={<Analysis />} />
@@ -29,7 +30,6 @@ function Screens() {
 					<Route path="*" element={<Navigate to="/" replace />} />
 				</Routes>
 			</main>
-			{showNavigation && <Navigation />}
 		</>
 	);
 }

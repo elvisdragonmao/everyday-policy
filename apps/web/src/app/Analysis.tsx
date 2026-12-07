@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, type Models } from "./api";
 import { Header, Icon, PolicyLink } from "./parts";
 
@@ -8,6 +8,9 @@ const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"]
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
 const inputLabel = "說說發生了什麼事⋯";
 export function Home() {
+	const navigate = useNavigate();
+	const fileInput = useRef<HTMLInputElement>(null);
+	const [error, setError] = useState("");
 	const history = useQuery({
 		queryKey: ["account", "history"],
 		queryFn: async ({ signal }) => (await api.GET("/api/account/history", { signal })).data ?? []
@@ -23,11 +26,32 @@ export function Home() {
 					<Link className="round-button" to="/analysis?voice=1" aria-label="語音輸入">
 						<Icon name="mic" />
 					</Link>
-					<Link className="icon-button camera" to="/analysis?image=1" aria-label="上傳圖片">
+					<button className="icon-button camera" type="button" aria-label="上傳圖片" onClick={() => fileInput.current?.click()}>
 						<Icon name="camera" />
-					</Link>
+					</button>
 				</div>
 			</section>
+			<input
+				ref={fileInput}
+				type="file"
+				accept={imageTypes.join(",")}
+				hidden
+				onChange={async event => {
+					const file = event.currentTarget.files?.[0];
+					event.currentTarget.value = "";
+					if (!file) return;
+					try {
+						navigate("/analysis", { state: { image: await readImage(file) } });
+					} catch (error) {
+						setError(error instanceof Error ? error.message : "圖片無法讀取");
+					}
+				}}
+			/>
+			{error && (
+				<p role="alert" className="form-error">
+					{error}
+				</p>
+			)}
 			<div className="chips">
 				{examples.map((text, index) => (
 					<Link key={text} className="chip" to={`/analysis?example=${index + 1}`}>
@@ -89,41 +113,46 @@ function readImage(file: File): Promise<Models["AnalysisImage"]> {
 	});
 }
 
-type Draft = Pick<Models["AnalysisRequest"], "description" | "input" | "image" | "answers"> & { supplement: string };
-let loginDraft: Draft | undefined;
+type Turn = {
+	text: string;
+	image?: Models["AnalysisImage"];
+	result?: Models["AnalysisResult"];
+};
+
+const resultsHeading = "以下是你可能感興趣的公共政策";
+const noMatchText = "找不到相關政策，請補充說明。";
 
 export function Analysis() {
 	const cache = useQueryClient();
-	const { pathname, search } = useLocation();
+	const navigate = useNavigate();
+	const location = useLocation();
 	const [params] = useSearchParams();
-	const [description, setDescription] = useState(loginDraft?.description ?? params.get("description") ?? (params.has("example") ? exampleText : ""));
-	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>(loginDraft?.input ?? "text");
-	const [answers, setAnswers] = useState<string[]>(loginDraft?.answers ?? []);
-	const [supplement, setSupplement] = useState(loginDraft?.supplement ?? "");
-	const [result, setResult] = useState<Models["AnalysisResult"]>();
+	const [description, setDescription] = useState(params.get("description") ?? (params.has("example") ? exampleText : ""));
+	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>("text");
+	const [turns, setTurns] = useState<Turn[]>([]);
+	const [pending, setPending] = useState<Turn>();
 	const [error, setError] = useState("");
-	const [busy, setBusy] = useState(false);
-	const [needsLogin, setNeedsLogin] = useState(false);
 	const [voice, setVoice] = useState(params.has("voice"));
 	const [recording, setRecording] = useState(false);
 	const [transcript, setTranscript] = useState("");
 	const [seconds, setSeconds] = useState(0);
-	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(loginDraft?.image);
+	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(location.state?.image);
 	const [readingImage, setReadingImage] = useState(false);
 	const [finishing, setFinishing] = useState(false);
 	const finalTranscript = useRef("");
 	const keepOnEnd = useRef(false);
 	const recorder = useRef<Recognition | null>(null);
 	const fileInput = useRef<HTMLInputElement>(null);
-	const imagePicker = useRef<HTMLDialogElement>(null);
+	const tail = useRef<HTMLDivElement>(null);
+	const currentRequest = useRef<AbortController | null>(null);
 
 	useEffect(() => {
-		if (params.has("image") && !image && !imagePicker.current?.open) imagePicker.current?.showModal();
-	}, [params, image]);
+		if (location.state?.image) navigate(location.pathname + location.search, { replace: true, state: null });
+	}, [location.pathname, location.search, location.state, navigate]);
 
 	useEffect(() => {
-		loginDraft = undefined;
 		return () => {
+			currentRequest.current?.abort();
 			if (recorder.current) {
 				recorder.current.onend = null;
 				recorder.current.onresult = null;
@@ -132,6 +161,10 @@ export function Analysis() {
 			}
 		};
 	}, []);
+
+	useEffect(() => {
+		if (turns.length || pending) tail.current?.scrollIntoView({ block: "end" });
+	}, [turns.length, pending, voice]);
 
 	useEffect(() => {
 		if (!recording) return;
@@ -189,8 +222,6 @@ export function Analysis() {
 		if (captured) {
 			setDescription(previous => [previous.trim(), captured].filter(Boolean).join("\n").slice(0, 2000));
 			setInput("voice");
-			setResult(undefined);
-			setAnswers([]);
 		}
 		setVoice(false);
 	}
@@ -213,32 +244,49 @@ export function Analysis() {
 		recorder.current?.stop();
 	}
 
-	async function analyze(choices = answers) {
-		if (busy || readingImage) return;
-		if (!description.trim() && !supplement.trim() && !image) {
+	async function submit(choice?: Models["Choice"]) {
+		if (currentRequest.current || readingImage) return;
+		const text = choice?.label ?? description.trim();
+		const attached = choice ? undefined : image;
+		if (!text && !attached) {
 			setError("請先輸入內容");
 			return;
 		}
-		setError("");
-		setNeedsLogin(false);
-		setBusy(true);
-		try {
-			const combined = [description.trim(), supplement.trim()].filter(Boolean).join("\n");
-			const response = await api.POST("/api/analysis", { body: { description: combined, input, answers: choices, image } });
-			if (response.data) {
-				setResult(response.data);
-				setDescription(combined);
-				setSupplement("");
-				setAnswers(choices);
-				void cache.invalidateQueries({ queryKey: ["account"] });
-			} else {
-				setNeedsLogin(response.response.status === 401);
-				setError(response.error?.message ?? "暫時無法使用");
+		const turn = { text, image: attached };
+		const context: Models["AnalysisTurn"][] = turns.slice(-4).flatMap(({ text, image, result }) => [
+			{ role: "user", text: (text || (image ? "已附上圖片" : "")).slice(0, 600) },
+			{
+				role: "assistant",
+				text: (result?.question?.prompt ?? (result?.policies.length ? result.policies.map(policy => policy.title).join("、") : noMatchText)).slice(0, 600)
 			}
+		]);
+		const previousImage = turns.findLast(previous => previous.image)?.image;
+		const request = new AbortController();
+		currentRequest.current = request;
+		setError("");
+		setPending(turn);
+		try {
+			const response = await api.POST("/api/analysis", {
+				signal: request.signal,
+				body: { description: text, input: choice ? "text" : input, answers: choice ? [choice.id] : undefined, context, image: attached ?? previousImage }
+			});
+			if (!response.data) {
+				setError(response.error?.message ?? "暫時無法使用");
+				return;
+			}
+			const result = response.data;
+			setTurns(previous => [...previous, { ...turn, result }]);
+			if (!choice) {
+				setDescription("");
+				setImage(undefined);
+				setInput("text");
+			}
+			void cache.invalidateQueries({ queryKey: ["account"] });
 		} catch {
-			setError("暫時無法使用");
+			if (!request.signal.aborted) setError("暫時無法使用");
 		} finally {
-			setBusy(false);
+			currentRequest.current = null;
+			setPending(undefined);
 		}
 	}
 
@@ -273,126 +321,98 @@ export function Analysis() {
 			</>
 		);
 
-	function edit(next: string) {
-		setDescription(next);
-		setResult(undefined);
-		setAnswers([]);
-	}
-
+	const messages = pending ? [...turns, pending] : turns;
+	const busy = Boolean(pending);
+	const label = messages.length ? "補充說明" : inputLabel;
 	return (
 		<>
-			<Header back>{busy ? "分析中" : result?.state === "results" ? "分析結果" : "新的分析"}</Header>
+			<Header back>{pending ? "分析中" : "新的分析"}</Header>
+			<div className="conversation" role="log" aria-live="polite">
+				{messages.map(({ text, image, result }, index) => (
+					<div className="conversation-turn" key={index}>
+						<div className="surface conversation-user">
+							{text && <p>{text}</p>}
+							{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
+						</div>
+						{result?.state === "clarify" && result.question && (
+							<section className="conversation-answer">
+								<h2>{result.question.prompt}</h2>
+								<div className="cards">
+									{result.question.choices.map(choice => (
+										<button className="surface choice" key={choice.id} type="button" disabled={busy || readingImage || index !== turns.length - 1} onClick={() => void submit(choice)}>
+											{choice.label}
+											<Icon name="next" />
+										</button>
+									))}
+								</div>
+							</section>
+						)}
+						{result?.state === "results" && (
+							<section className="conversation-answer">
+								<h2>{resultsHeading}</h2>
+								<div className="cards">
+									{result.policies.map(policy => (
+										<PolicyLink key={policy.id} policy={policy} />
+									))}
+								</div>
+							</section>
+						)}
+						{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
+					</div>
+				))}
+				<div ref={tail} />
+			</div>
 			<form
+				className="composer"
 				onSubmit={event => {
 					event.preventDefault();
-					void analyze();
+					void submit();
 				}}
 			>
-				{result ? (
-					<div className="surface description-preview">{description}</div>
-				) : (
-					<div className="surface text-entry">
-						<textarea disabled={busy} value={description} onChange={event => edit(event.target.value)} aria-label={inputLabel} placeholder={inputLabel} maxLength={2000} />
-						{image && (
-							<button className="chip" type="button" aria-label="移除圖片" disabled={busy || readingImage} onClick={() => setImage(undefined)}>
-								已附上 1 張圖片
-							</button>
-						)}
-					</div>
-				)}
-				{result?.state === "clarify" && result.question && (
-					<section className="section-gap">
-						<h2>{result.question.prompt}</h2>
-						<div className="cards">
-							{result.question.choices.map(choice => (
-								<button className="surface choice" key={choice.id} type="button" disabled={busy} onClick={() => void analyze([...answers.slice(-2), choice.id])}>
-									{choice.label}
-									<Icon name="next" />
-								</button>
-							))}
-						</div>
-					</section>
-				)}
-				{result?.state === "results" && (
-					<section className="section-gap">
-						<h2>以下是你可能感興趣的公共政策</h2>
-						<div className="cards">
-							{result.policies.map(policy => (
-								<PolicyLink key={policy.id} policy={policy} />
-							))}
-						</div>
-					</section>
-				)}
-				{result?.state === "no_match" && (
-					<p className="section-gap" role="status">
-						找不到相關政策，請補充說明。
-					</p>
-				)}
 				{error && (
-					<p role="alert" className="form-error">
+					<p className="form-error" role="alert">
 						{error}
 					</p>
 				)}
-				{needsLogin && (
-					<Link
-						className="secondary"
-						to="/login"
-						state={{ returnTo: pathname + search }}
-						onClick={() => {
-							loginDraft = { description, supplement, input, image, answers };
-						}}
-					>
-						登入
-					</Link>
-				)}
-				{result && (
+				<div className="surface composer-field">
 					<textarea
+						value={description}
+						onChange={event => setDescription(event.target.value)}
+						aria-label={label}
+						placeholder={messages.length ? "補充說明⋯" : inputLabel}
+						maxLength={2000}
+						rows={2}
 						disabled={busy}
-						className="surface supplement"
-						aria-label="補充說明"
-						placeholder="補充說明⋯"
-						maxLength={Math.max(0, 1999 - description.length)}
-						value={supplement}
-						onChange={event => setSupplement(event.target.value)}
 					/>
-				)}
-				<div className="form-actions">
-					<button className="icon-button" type="button" aria-label="語音輸入" disabled={busy} onClick={startVoice}>
-						<Icon name="mic" />
-					</button>
-					<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => imagePicker.current?.showModal()}>
-						<Icon name="camera" />
-					</button>
-					<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage}>
-						<Icon name="send" />
-					</button>
+					{image && (
+						<button className="chip" type="button" aria-label="移除圖片" disabled={busy || readingImage} onClick={() => setImage(undefined)}>
+							已附上 1 張圖片
+						</button>
+					)}
+					<div className="form-actions">
+						<button className="icon-button" type="button" aria-label="語音輸入" disabled={busy} onClick={startVoice}>
+							<Icon name="mic" />
+						</button>
+						<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => fileInput.current?.click()}>
+							<Icon name="camera" />
+						</button>
+						<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage}>
+							<Icon name="send" />
+						</button>
+					</div>
 				</div>
-			</form>
-			<dialog ref={imagePicker} className="popup" aria-labelledby="image-source-title">
-				<div className="popup-title">
-					<h2 id="image-source-title">圖片來源</h2>
-					<button className="icon-button" aria-label="關閉" type="button" onClick={() => imagePicker.current?.close()}>
-						<Icon name="close" />
-					</button>
-				</div>
-				<button className="secondary wide" type="button" onClick={() => fileInput.current?.click()}>
-					選擇圖片
-				</button>
 				<input
 					hidden
 					ref={fileInput}
 					type="file"
 					accept={imageTypes.join(",")}
 					onChange={async event => {
-						const file = event.target.files?.[0];
-						event.target.value = "";
-						imagePicker.current?.close();
+						const file = event.currentTarget.files?.[0];
+						event.currentTarget.value = "";
 						if (!file) return;
 						setReadingImage(true);
 						try {
 							setImage(await readImage(file));
-							setResult(undefined);
-							setAnswers([]);
 							setError("");
 						} catch (error) {
 							setError(error instanceof Error ? error.message : "圖片無法讀取");
@@ -401,7 +421,7 @@ export function Analysis() {
 						}
 					}}
 				/>
-			</dialog>
+			</form>
 		</>
 	);
 }

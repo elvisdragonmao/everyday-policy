@@ -68,9 +68,12 @@ export function Login({ register = false }: { register?: boolean }) {
 					<button className="primary wide" disabled={busy}>
 						{label}
 					</button>
-					<Link className="secondary wide centered" to={register ? "/login" : "/register"} state={location.state}>
-						{register ? "登入" : "註冊"}
-					</Link>
+					<p className="account-switch">
+						{register ? "已有帳號嗎？" : "新用戶嗎？"}
+						<Link to={register ? "/login" : "/register"} state={location.state}>
+							{register ? "登入" : "註冊"}
+						</Link>
+					</p>
 				</form>
 			</section>
 		</>

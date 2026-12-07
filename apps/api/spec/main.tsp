@@ -79,6 +79,7 @@ model PolicyCard {
   state?: string;
   summary?: string;
   tags: string[];
+  example?: boolean;
 }
 
 model Citation {
@@ -164,11 +165,17 @@ model AnalysisImage {
   @minLength(4) @maxLength(2097152) base64: string;
 }
 
+model AnalysisTurn {
+  role: "user" | "assistant";
+  @maxLength(600) text: string;
+}
+
 model AnalysisRequest {
   @maxLength(2000) description: string;
   image?: AnalysisImage;
   input: "text" | "voice";
   @maxItems(3) answers?: string[];
+  @maxItems(8) context?: AnalysisTurn[];
 }
 
 model AnalysisResult {

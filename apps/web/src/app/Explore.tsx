@@ -49,7 +49,7 @@ export function Explore() {
 					))}
 				</div>
 			)}
-			<div className="cards" aria-live="polite">
+			<div className="cards policy-grid" aria-live="polite">
 				{policies.data?.map(policy => (
 					<PolicyLink key={policy.id} policy={policy} />
 				))}

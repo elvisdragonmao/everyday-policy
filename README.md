@@ -95,7 +95,7 @@ packages/
 
 ### 管理頁與模型帳號
 
-在 Dokploy 的伺服器環境設定至少 16 字元的 `ADMIN_MASTER_PASSWORD`，再以 HTTPS 開啟 `/admin`。公開註冊帳號與管理登入各自使用獨立的工作階段。
+以 HTTPS 開啟 `/admin`。管理密碼可由 Dokploy 的 `ADMIN_MASTER_PASSWORD` 提供，或從唯讀的 `admin_secret` volume 載入。密碼至少 16 字元。公開註冊帳號與管理登入各自使用獨立的工作階段。
 
 管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 
@@ -103,7 +103,8 @@ Claude Code 由操作人員在自己的終端機執行 `claude auth login`，並
 
 ### 分析模型與離線發布
 
-- 公開分析以文字、語音轉寫、關鍵詞及 PostgreSQL 的 BM25 尋找已發布的政策。有多個候選時，系統顯示聚焦選項。圖片由端點驗證格式，請用文字或語音補充想了解的內容。
+- 公開分析把文字、語音轉寫、圖片、最近對話及政策候選傳給 Docker 私網中的 Ollama，並限制模型只能回傳已發布的政策 ID。預設用 Qwen 3.5 2B。候選較多時至多送 34 筆，優先放入符合描述的項目。模型忙碌或不可用時，由資料庫的標題、關鍵詞和 BM25 接手。
+- 使用 `pnpm policy seed`（Docker 為 `docker compose exec app node dist/policy-cli.js seed`）載入可重跑的示範政策。Compose 預設顯示已匯入的示範資料。要隱藏，可設 `DEMO_DATA=false`。
 - 操作人員可在自己的終端機執行 `pnpm policy smoke codex` 或 `pnpm policy smoke claude`，確認目前 CLI 登入可以取得模型回應。
 - `pnpm policy generate <政策 ID> codex` 和 `pnpm policy generate <政策 ID> claude` 會使用操作人員登入的原版 CLI，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。
 - `pnpm policy generate <政策 ID> mock` 使用資料庫的來源及統計生成測試頁面。`pnpm policy publish <檔案.json>` 可直接發布 `{ "policyId": "...", "page": { ... } }`。

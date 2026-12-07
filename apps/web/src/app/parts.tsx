@@ -52,7 +52,7 @@ export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
 		<Link className="surface policy-link" to={`/policies/${encodeURIComponent(policy.id)}`}>
 			<div>
 				<strong>{policy.title}</strong>
-				{policy.state && <p className="policy-state">{policy.state}</p>}
+				{(policy.state || policy.example) && <p className="policy-state">{[policy.example ? "示範資料" : "", policy.state].filter(Boolean).join(" · ")}</p>}
 				{policy.summary && <p>{policy.summary}</p>}
 			</div>
 			<Icon name="next" />

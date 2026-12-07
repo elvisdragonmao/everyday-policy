@@ -4,8 +4,11 @@ services:
     init: true
     environment:
       PGHOST: db
-      DEMO_DATA: ${DEMO_DATA:-false}
+      DEMO_DATA: ${DEMO_DATA:-true}
       ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}
+      ADMIN_MASTER_PASSWORD_FILE: /run/everyday-policy-admin/password
+      POLICY_MODEL_URL: http://model:11434
+      POLICY_MODEL_NAME: ${POLICY_MODEL_NAME:-qwen3.5:2b}
       TRUST_PROXY_HOST: ${TRUST_PROXY_HOST:-dokploy-traefik}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     depends_on:
@@ -15,6 +18,7 @@ services:
         condition: service_completed_successfully
     volumes:
       - codex_home:/app/.codex
+      - admin_secret:/run/everyday-policy-admin:ro
     expose:
       - "3000"
     healthcheck:
@@ -41,6 +45,34 @@ services:
     command: ["pnpm", "db:migrate", "up"]
     restart: "no"
 
+  model:
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+      OLLAMA_MAX_LOADED_MODELS: "1"
+      OLLAMA_NUM_PARALLEL: "1"
+      OLLAMA_MAX_QUEUE: "4"
+    volumes:
+      - model_data:/root/.ollama
+    cpus: 3
+    mem_limit: 6g
+    restart: unless-stopped
+
+  model-init:
+    image: ollama/ollama:0.40.21
+    environment:
+      OLLAMA_HOST: http://model:11434
+      POLICY_MODEL_NAME: ${POLICY_MODEL_NAME:-qwen3.5:2b}
+    depends_on:
+      model:
+        condition: service_started
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        until ollama list >/dev/null 2>&1; do sleep 2; done
+        ollama pull "$$POLICY_MODEL_NAME"
+    restart: "no"
+
   db:
     image: paradedb/paradedb:0.27.1-pg17@sha256:8e5483653e2af1b904428dd025e4ac9564c01a4e10d3af196e73537f8cb94c3f
     environment:
@@ -62,3 +94,5 @@ services:
 volumes:
   postgres_data:
   codex_home:
+  admin_secret:
+  model_data:

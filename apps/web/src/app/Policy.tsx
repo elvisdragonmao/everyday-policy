@@ -173,6 +173,7 @@ export function Policy() {
 					</button>
 				</div>
 				<p className="metadata">
+					{policy.example && "示範資料 · "}
 					{page.followerCount === undefined ? "" : `更新：${page.followerCount.toLocaleString("zh-TW")} 人追蹤 · `}
 					{page.asOf.replaceAll("-", ".")} 更新
 				</p>

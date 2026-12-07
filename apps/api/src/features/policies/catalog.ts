@@ -27,6 +27,11 @@ function isWebUrl(value: string) {
 	return /^https?:\/\//i.test(value);
 }
 
+function displayPage(page: Page, url: string | null): Page {
+	if (!url?.startsWith(demoPrefix)) return page;
+	return { ...page, policy: { ...page.policy, example: true }, relatedPolicies: page.relatedPolicies.map(policy => ({ ...policy, example: true })) };
+}
+
 const batchSize = 40;
 type Version = { page: unknown };
 type Row = { id: string; name: string; url: string | null; short_summary: string | null; plain_keywords: string[]; content: Version[] };
@@ -40,15 +45,15 @@ export class Catalog {
 
 	async page(id: string): Promise<Page | undefined> {
 		if (!isPolicyId(id)) return;
-		const { rows } = await this.db.query<{ content_json: unknown }>(
-			`SELECT g.content_json FROM generated_page g JOIN policy p ON p.id=g.policy_id
+		const { rows } = await this.db.query<{ content_json: unknown; url: string | null }>(
+			`SELECT g.content_json, p.url FROM generated_page g JOIN policy p ON p.id=g.policy_id
 			WHERE policy_id=$1 AND ($2 OR COALESCE(p.url,'') NOT LIKE $3)
 			ORDER BY generated_at DESC, g.id DESC`,
 			[id, this.demo, demoPrefix + "%"]
 		);
 		for (const row of rows) {
 			const page = pageFor(id, row.content_json);
-			if (page) return page;
+			if (page) return displayPage(page, row.url);
 		}
 	}
 
@@ -71,7 +76,7 @@ export class Catalog {
 					const page = pageFor(row.id, version.page);
 					if (!page) continue;
 					yield {
-						page,
+						page: displayPage(page, row.url),
 						searchText: [row.name, row.short_summary, page.policy.title, page.policy.summary, ...row.plain_keywords, ...page.policy.tags].join(" ").normalize("NFKC").toLowerCase(),
 						keywords: row.plain_keywords,
 						demoKey: row.url?.startsWith(demoPrefix) ? row.url.slice(demoPrefix.length) : undefined

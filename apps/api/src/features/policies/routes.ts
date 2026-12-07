@@ -3,10 +3,11 @@ import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
+import type { PolicyMatcher } from "../ai/matcher.js";
 import { analyze } from "./analysis.js";
 import { Catalog, isPolicyId } from "./catalog.js";
 
-export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boolean) {
+export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boolean, matcher?: PolicyMatcher) {
 	const catalog = new Catalog(db, demo);
 
 	app.get<{ Querystring: { q?: string; category?: string } }>(
@@ -49,17 +50,33 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		return reply.code(204).send();
 	});
 
-	app.post("/api/analysis", { bodyLimit: 2_120_000, config: { rateLimit: { max: 35, timeWindow: "1 minute" } } }, async (request, reply) => {
+	app.post("/api/analysis", { bodyLimit: 2_200_000, config: { rateLimit: { max: 20, timeWindow: "1 minute" } } }, async (request, reply) => {
 		const body = readModel("AnalysisRequest", request.body);
 		if (!body || (!body.description.trim() && !body.image)) return problem(reply, 400, "description", "請先輸入內容");
 		if (body.image && !validImage(body.image)) return problem(reply, 400, "image", "請上傳 JPG、PNG 或 WebP 圖片");
-		if (body.image && !demo && !body.description.trim()) return problem(reply, 400, "image_description", "請用文字或語音補充圖片中想了解的內容");
+		if (body.image && !matcher && !demo && !body.description.trim()) return problem(reply, 400, "image_description", "請用文字或語音補充圖片中想了解的內容");
 		if (body.answers?.some(answer => !answer.trim() || answer.length > 160)) return problem(reply, 400, "answer", "聚焦選項有誤");
 		const account = await currentAccount(db, request);
-		const result = await analyze(catalog, { ...body, description: body.description.trim() });
+		let modelUsed = false;
+		const controller = new AbortController();
+		const abort = () => controller.abort();
+		reply.raw.once("close", abort);
+		const result = await analyze(
+			catalog,
+			{ ...body, description: body.description.trim() },
+			matcher && {
+				match: matcher,
+				signal: controller.signal,
+				onUsed: () => {
+					modelUsed = true;
+				},
+				onError: () => request.log.warn("Policy model unavailable")
+			}
+		).finally(() => reply.raw.off("close", abort));
+		reply.header("x-policy-analysis-source", modelUsed ? "model" : "catalog");
 		if (account) {
 			const first = result.policies[0];
-			const newAnalysis = !body.answers?.length;
+			const newAnalysis = !body.answers?.length && !body.context?.length;
 			await db.query(
 				`WITH counters AS (
 						UPDATE app_account SET analysis_count=analysis_count+$1, voice_count=voice_count+$2

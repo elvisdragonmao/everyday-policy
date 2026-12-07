@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { z } from "zod";
 
 const environmentSchema = z.object({
@@ -8,6 +9,8 @@ const environmentSchema = z.object({
 	WEB_ROOT: z.string().min(1).optional(),
 	ADMIN_MASTER_PASSWORD: z.preprocess(value => (value === "" ? undefined : value), z.string().min(16).max(256).optional()),
 	CODEX_HOME: z.string().min(1).optional(),
+	POLICY_MODEL_URL: z.url().optional(),
+	POLICY_MODEL_NAME: z.string().min(1).default("qwen3.5:2b"),
 	TRUST_PROXY_HOST: z.string().optional(),
 	DEMO_DATA: z
 		.enum(["true", "false"])
@@ -16,5 +19,14 @@ const environmentSchema = z.object({
 });
 
 export function readConfig() {
-	return environmentSchema.parse(process.env);
+	const config = { ...process.env };
+	const passwordFile = process.env.ADMIN_MASTER_PASSWORD_FILE;
+	if (!config.ADMIN_MASTER_PASSWORD && passwordFile) {
+		try {
+			config.ADMIN_MASTER_PASSWORD = readFileSync(passwordFile, "utf8").trim();
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+		}
+	}
+	return environmentSchema.parse(config);
 }

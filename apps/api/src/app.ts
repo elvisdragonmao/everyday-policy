@@ -6,6 +6,7 @@ import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { registerAccountRoutes } from "./features/accounts/routes.js";
 import { registerAdminRoutes } from "./features/admin/routes.js";
+import { createPolicyMatcher } from "./features/ai/matcher.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
@@ -48,7 +49,8 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 		master: config.ADMIN_MASTER_PASSWORD,
 		codexHome: config.CODEX_HOME
 	});
-	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production");
+	const matcher = config.POLICY_MODEL_URL && createPolicyMatcher(config.POLICY_MODEL_URL, config.POLICY_MODEL_NAME);
+	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", matcher || undefined);
 	registerCrawlerRoutes(app);
 
 	if (config.WEB_ROOT) {
