@@ -23,3 +23,9 @@ __pycache__/
 .vscode/
 .idea/
 .DS_Store
+
+# pipeline eval: cached Gemma questions (regenerable)
+.cache/
+
+# Saved browser logins (crawler threads-login): each file logs in as that account
+.auth/

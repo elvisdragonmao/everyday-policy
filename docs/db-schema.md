@@ -80,6 +80,10 @@ Lets parsers re-run without re-crawling, and `content_hash` lets a later schedul
 
 `law` holds central and local laws and orders (`moj_pcode` is unique). `law_article` lets a page quote the exact article (`UNIQUE (law_id, article_no)`, `ON DELETE CASCADE`).
 
+- `law.abandoned` (**`0012`**, boolean, default `false`): the law or order is repealed (全國法規資料庫 `LawAbandonNote`). Repealed ones are kept so older documents that cite them still link. `law.progress` stays reserved for legislative progress.
+- `law_article.article_no` holds the article code `pipeline link` records in `source_law.articles` / `policy_law.articles`: `184` for 第 184 條, `10-2` for 第 10 條之 2. A cited code therefore joins straight to its row; pages render it back as 第 N 條.
+- Each law's source JSON and its Markdown (`# 名稱`, 前言, headings, `**第 1 條**` + text) are kept as one `raw_document` per law (`source_name` 全國法規資料庫), with no `source` row, so `pipeline chunk` chunks `law_article` only.
+
 ### `source` — anything we cite
 
 Reports, plans, news, and **Threads comments** (one row per comment, `is_official = false`).
@@ -122,7 +126,7 @@ The relation step (關聯資訊) writes these ahead of time, so page generation 
 - `found_by` = `('keyword', 'similarity', 'llm', 'manual')` — how the link was found, so wrong links can be traced and removed. The relation step records Top-N embedding-similarity links as `similarity`; `llm` is reserved for links Gemma authored. (`similarity` is added to the PoC enum — see [Deltas](#deltas-from-the-poc).)
 - `policy_law_relation` = `('reference', 'related')`.
 
-Every link table carries `found_by` and a nullable `score real`, with a uniqueness constraint so re-running the relation step is idempotent.
+Every link table carries `found_by` and a nullable `score real`, with a uniqueness constraint so re-running the relation step is idempotent. `source_law` and `policy_law` also carry `articles text[]` (migration `0011`): the article codes a keyword link cites, such as `184`, `10-2` (第10條之2) or `3~5` (第3條至第5條); `'{}'` when only the law name is cited.
 
 | Table              | Links              | Unique on                        | Extra                                    |
 | ------------------ | ------------------ | -------------------------------- | ---------------------------------------- |
@@ -141,22 +145,30 @@ Together these are the database's record of 公共政策對於所有東西的 re
 
 A paragraph of every policy, law article and source. Polymorphic: `owner_type` ∈ `policy | law_article | source`, `owner_id`, no FK. Chunking is **idempotent** — an owner that already has chunks is skipped; re-chunking a changed owner means deleting its chunks first.
 
-| Column             | Type             | Notes                                                                                              |
-| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------- |
-| `owner_type`       | text NOT NULL    | `policy` / `law_article` / `source`; indexed with `owner_id`                                       |
-| `owner_id`         | bigint NOT NULL  |                                                                                                    |
-| `seq`              | integer NOT NULL | order within the owner                                                                             |
-| `source_paragraph` | int / text       | **proposed (plan)** — pointer back to the exact source paragraph (從 paragraph 對回文件 paragraph) |
-| `text`             | text NOT NULL    | one paragraph (內文切成 paragraph)                                                                 |
-| `embedding`        | vector(1024)     | Qwen3-Embedding-0.6B output, filled by the embed stage                                             |
+| Column             | Type             | Notes                                                                                                                |
+| ------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `owner_type`       | text NOT NULL    | `policy` / `law_article` / `source`; indexed with `owner_id`                                                         |
+| `owner_id`         | bigint NOT NULL  |                                                                                                                      |
+| `seq`              | integer NOT NULL | order within the owner                                                                                               |
+| `source_paragraph` | int / text       | **proposed (plan)** — pointer back to the exact source paragraph (從 paragraph 對回文件 paragraph)                   |
+| `text`             | text NOT NULL    | one paragraph (內文切成 paragraph)                                                                                   |
+| `embedding_<key>`  | vector(1024)     | one column per embedding model (`embedding_qwen3`, `embedding_gemini2`; migration `0009`), filled by the embed stage |
 
 Indexes:
 
 - `chunk_owner` btree on `(owner_type, owner_id)`.
 - `chunk_search` **BM25** via `paradedb (id, (text::pdb.jieba))`, `key_field = 'id'` — the Jieba tokenizer, because the default splits on spaces. Jieba's dictionary is Simplified-trained, so Jieba-vs-`chinese_compatible` is re-tested on real Traditional-Chinese text (plan §storage).
-- `chunk_embedding` **HNSW** `vector_cosine_ops` — cosine similarity.
+- `chunk_embedding_<key>_hnsw` **HNSW** `vector_cosine_ops` — one per model, built on demand by `pipeline index` (not by a migration), so a bulk embed pays no index maintenance and unused models stay unindexed.
 
 > Retrieval runs BM25 **per owner type** then merges with vector results by reciprocal rank fusion, so law articles (≈99% of chunks) cannot crowd policies and sources out of a single global top-k.
+
+### AI summaries (`0010_ai_summaries.sql`)
+
+AI-written text is kept apart from official text: the crawler's `source.summary` (official title/description) is never overwritten.
+
+- `source_ai_summary(source_id PK → source, summary, input_hash, model, unverified text[], created_at)` — a source's Gemma summary, written when a policy's evidence is too long to summarize in one request.
+- `summary_cache(input_hash PK, output, model, created_at)` — memo of every summarization call (hash of prompt version + input): resumable runs, identical inputs paid once.
+- `policy.summary_unverified text[]` — numbers in the policy summary that do not appear in the official evidence, kept for review (`source_ai_summary.unverified` is the same for sources).
 
 ### `keyword` — bold terms (proposed, plan)
 
@@ -176,7 +188,7 @@ Indexes: btree on `(term)` for lookup and on `(owner_type, owner_id)`.
 | Workflow stage ([workflow.md](workflow.md)) | Tables written / read |
 | --- | --- |
 | **爬取資訊** (crawl + 洗資料) | writes `raw_document`, `policy`, `law`, `law_article`, `source`, `statistic`, `policy_event` |
-| **關聯資訊** (relate) | writes `chunk` (text + `embedding`), `keyword`, all link tables; sets `policy.short_summary` / `full_summary` and their `summary_input_hash` / `summary_model` |
+| **關聯資訊** (relate) | writes `chunk` (text + `embedding_<key>`), `keyword`, all link tables; sets `policy.short_summary` / `full_summary` and their `summary_input_hash` / `summary_model` |
 | **生頁面** (batch generate) | reads everything linked to a policy; writes `generated_page` (gated by `input_hash` diff) |
 | **使用者查詢** (online) | reads `chunk` (BM25 + vector), `policy`, `keyword`; serves `generated_page` — never writes |
 

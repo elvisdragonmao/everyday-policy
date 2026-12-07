@@ -1,0 +1,31 @@
+{
+  "UpdateDate": "2026-11-29",
+  "Laws": [
+    {
+      "LawLevel": "法律",
+      "LawName": "全民健康保險法",
+      "LawURL": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0060001",
+      "LawCategory": "行政＞衛生福利部＞社會保險目",
+      "LawModifiedDate": "20230628",
+      "LawEffectiveDate": "",
+      "LawAbandonNote": "",
+      "LawArticles": [
+        { "ArticleType": "C", "ArticleNo": "", "ArticleContent": "   第 一 章 總則" },
+        { "ArticleType": "A", "ArticleNo": "第 1 條", "ArticleContent": "為增進全體國民健康，辦理全民健康保險（以下稱本保險），以提供醫療服務，特制定本法。" },
+        { "ArticleType": "A", "ArticleNo": "第 2 條", "ArticleContent": "本法用詞，定義如下：……" }
+      ]
+    },
+    {
+      "LawLevel": "憲法",
+      "LawName": "中華民國憲法",
+      "LawURL": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0000001",
+      "LawCategory": "憲法",
+      "LawModifiedDate": "19470101",
+      "LawEffectiveDate": "",
+      "LawAbandonNote": "",
+      "LawArticles": [
+        { "ArticleType": "A", "ArticleNo": "第 1 條", "ArticleContent": "中華民國基於三民主義，為民有民治民享之民主共和國。" }
+      ]
+    }
+  ]
+}

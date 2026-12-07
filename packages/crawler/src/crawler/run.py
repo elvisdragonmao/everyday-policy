@@ -5,6 +5,8 @@
     crawler --list                 list the registered source names
     crawler <source>               run a registered source end to end (needs a database)
     crawler <source> --file F      run a file-based source from a local file
+    crawler threads [--policy ID ...] [--limit N]
+                                   search policy titles on Threads (default: policies not searched yet)
 
 The dry-run is what the homepage "試跑爬蟲" button and ``pnpm crawl:dry-run`` exercise; it returns
 the same shape as the contracts ``crawlerDryRunSchema``. Real sources need a migrated database.
@@ -27,7 +29,9 @@ def dry_run() -> dict[str, object]:
     return {"mode": "dry-run", "fetched": 0}
 
 
-def run_source(name: str, *, file: str | None = None) -> dict[str, object] | None:
+def run_source(
+    name: str, *, file: str | None = None, policy: list[int] | None = None, limit: int | None = None
+) -> dict[str, object] | None:
     """Run a named source loader end to end, or return None if the name is unknown."""
 
     # Imported lazily so --dry-run works without a database driver or connection. Importing
@@ -41,10 +45,10 @@ def run_source(name: str, *, file: str | None = None) -> dict[str, object] | Non
         return None
     # Every source owns its own fetch/load loop behind the uniform run(conn, client, **opts); the
     # dispatcher only supplies an open connection + client and commits once on success. File-based
-    # sources read ``file`` from the keyword options.
+    # sources read ``file``, and per-policy ones ``policy`` / ``limit``, from the keyword options.
     with connect() as conn:
         with HttpClient() as client:
-            counts = run(conn, client, file=file)
+            counts = run(conn, client, file=file, policy=policy, limit=limit)
         conn.commit()
     return {"source": name, **counts}
 
@@ -61,6 +65,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="crawler", description="日常政策所 crawler")
     parser.add_argument("source", nargs="?", help="a registered source name (see --list)")
     parser.add_argument("--file", help="local file for file-based sources")
+    parser.add_argument("--policy", type=int, nargs="+", help="per-policy sources (threads): only these policy ids")
+    parser.add_argument("--limit", type=int, help="per-policy sources (threads): at most this many policies")
     parser.add_argument("--list", action="store_true", help="list registered source names and exit")
     parser.add_argument(
         "--dry-run",
@@ -77,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(dry_run(), ensure_ascii=False))
         return 0
 
-    result = run_source(args.source, file=args.file)
+    result = run_source(args.source, file=args.file, policy=args.policy, limit=args.limit)
     if result is None:
         known = _registered_names()
         hint = ", ".join(known) if known else "none registered yet"

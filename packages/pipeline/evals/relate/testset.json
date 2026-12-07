@@ -1,0 +1,890 @@
+{
+	"created": "2026-12-06",
+	"seed": 0,
+	"strata": {
+		"行政院重要政策": 30,
+		"新竹市施政計畫": 10
+	},
+	"excluded": {
+		"國家施政計畫": "each policy is a whole national yearly plan (~35 ministry PDFs); 'related document' is not well defined for it"
+	},
+	"corpus": {
+		"model": "qwen3",
+		"fingerprint": "51a1ba9b65dd082a",
+		"chunks": 30756,
+		"documents": 2331
+	},
+	"parameters": {
+		"methods": ["maxp", "meanpool", "maxsim", "maxsim_idf", "bm25", "hybrid"],
+		"pool_depth": 10,
+		"k": 10,
+		"near_copy": 0.95,
+		"bm25_depth": 1000,
+		"rrf_k": 60,
+		"relevant_grade": 2,
+		"excerpt_chars": 1500,
+		"prompt_version": "j1"
+	},
+	"policies": [
+		{
+			"id": 951,
+			"name": "《國民運動法》修正",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3371,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/2adffab9-d925-4c39-9fff-e09036337c2f",
+					"content_hash": "112a92884cf43f15385fdc201fc94edcd00bd8e4fbe299eeadf69a0b52568f4a",
+					"title": "《國民運動法》修正"
+				}
+			]
+		},
+		{
+			"id": 979,
+			"name": "「運動部」成立，開創臺灣運動新時代",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3399,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/8bb1c033-41aa-49c7-bc32-e43a4d9dc865",
+					"content_hash": "bbeee255b429c68698c01c6a00168bb4a736bc8671f6a50546302a9c09272626",
+					"title": "「運動部」成立，開創臺灣運動新時代"
+				}
+			]
+		},
+		{
+			"id": 991,
+			"name": "次世代通訊科技發展方案",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3411,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/00df0084-9ed1-4a79-a05a-d8559cc1c989",
+					"content_hash": "96d225639d10d257af88689912f1fb319f939732e96e1921e793b0df20632bec",
+					"title": "次世代通訊科技發展方案"
+				}
+			]
+		},
+		{
+			"id": 1014,
+			"name": "修正《產業創新條例》—因應雙軸轉型，提升產業競爭力",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3434,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/c312eae9-05cd-4b1d-82cc-210eae43fd98",
+					"content_hash": "1a6aae3ac3f87996182f8421111aefda6a919b9dff8d42cb61970c81fc552f19",
+					"title": "修正《產業創新條例》—因應雙軸轉型，提升產業競爭力"
+				}
+			]
+		},
+		{
+			"id": 1030,
+			"name": "300億元中央擴大租金補貼專案計畫",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3450,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/442e67f9-e22e-42c6-9df2-4d3fa9d10666",
+					"content_hash": "d0a2522789fb72f1e86b521592033f37fc24b096187422b23187c77aaafb4b22",
+					"title": "300億元中央擴大租金補貼專案計畫"
+				}
+			]
+		},
+		{
+			"id": 1054,
+			"name": "擴大吸引國際生與僑生來臺與留臺",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3474,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/ed1f1fdf-3a32-4ef8-bbc1-74901fc0acab",
+					"content_hash": "3ecacbf30955db094a5dbaf12fd21ef68d8566ba433232b01653e4bce9f1bf0a",
+					"title": "擴大吸引國際生與僑生來臺與留臺"
+				}
+			]
+		},
+		{
+			"id": 1062,
+			"name": "改善原鄉健康不平等",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3482,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/b98ad1f5-e664-4a31-bf0c-223e72a367a2",
+					"content_hash": "5487852ee9bf148734c0e366180c86d0afd8597ce923e4febf9efbc6b97ec3e7",
+					"title": "改善原鄉健康不平等"
+				}
+			]
+		},
+		{
+			"id": 1069,
+			"name": "前瞻基礎建設計畫—軌道建設",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3489,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/cd74dc9f-2a03-478e-8093-b690ee4fbad9",
+					"content_hash": "577c89eaa9b745a4e7a4d4fe346a27e92933c43c365cc35beacdf348ae9120ab",
+					"title": "前瞻基礎建設計畫—軌道建設"
+				}
+			]
+		},
+		{
+			"id": 1073,
+			"name": "前瞻基礎建設計畫—因應少子化友善育兒空間建設",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3493,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/2600b34c-6024-460b-ba29-ffd1249ee407",
+					"content_hash": "d177a308a58e84db3aaa4c2e2fbc562a7cc0c21944ddeb58ed1974149131d1d2",
+					"title": "前瞻基礎建設計畫—因應少子化友善育兒空間建設"
+				}
+			]
+		},
+		{
+			"id": 1077,
+			"name": "前瞻基礎建設計畫—奠定未來30年國家發展根基",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3497,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/45d6025c-5b15-4f87-9294-2984cd1df4d4",
+					"content_hash": "03961d92405e13f9495767b42b1197fdd737d79141127ee79c3eb3e926e242db",
+					"title": "前瞻基礎建設計畫—奠定未來30年國家發展根基"
+				}
+			]
+		},
+		{
+			"id": 1086,
+			"name": "修正《產業創新條例》—新增租稅獎勵，持續掌握現有優勢",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3506,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/285902e7-9f66-4127-9b4e-decd538361e8",
+					"content_hash": "2c2b6ccb0ce020647a1987de40877a8ee6a88dc6135230d55eda070239162a84",
+					"title": "修正《產業創新條例》—新增租稅獎勵，持續掌握現有優勢"
+				}
+			]
+		},
+		{
+			"id": 1097,
+			"name": "「向海致敬」2年有成",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3517,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/59c44b20-6232-4e5b-8290-32d3a4e9ed4e",
+					"content_hash": "43a45c87a7be280ead346532b2ff4b8886ea7665f54e7906d50ddc3a8d918fce",
+					"title": "「向海致敬」2年有成"
+				}
+			]
+		},
+		{
+			"id": 1111,
+			"name": "國家文化資產的保存與活化",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3531,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/d70c6ee4-d64f-44a6-ba11-2136390f9ba7",
+					"content_hash": "89ea4cfc7b8e882bb01bf9619175c8d81b251e47256c03118b6266f7d7310fba",
+					"title": "國家文化資產的保存與活化"
+				}
+			]
+		},
+		{
+			"id": 1124,
+			"name": "綠色金融行動方案2.0—建構永續金融生態系",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3544,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/64019e85-2385-4224-8466-1592bcac7785",
+					"content_hash": "70ef583c7b1a857e6e4136b5bc0c6a7db219adce31e8b8603fa779f5133517db",
+					"title": "綠色金融行動方案2.0—建構永續金融生態系"
+				}
+			]
+		},
+		{
+			"id": 1125,
+			"name": "國片振興與輔導",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3545,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/e30bbbd9-dc9a-4038-bbad-f25ecb7bc607",
+					"content_hash": "4073b8b3d5c51eebef17599a620d084911b8c63700e266c9d1dfe692f4af3147",
+					"title": "國片振興與輔導"
+				}
+			]
+		},
+		{
+			"id": 1135,
+			"name": "加速推動智慧機械產業—使臺灣成為「亞洲高階製造中心」",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3555,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/1af112a3-80a1-4f45-bc46-f1ca48d16a30",
+					"content_hash": "986f6b91ce1ae0d56129b785f8f2cb90c198a93f92192e2c4ef406e9ffaa53e3",
+					"title": "加速推動智慧機械產業—使臺灣成為「亞洲高階製造中心」"
+				}
+			]
+		},
+		{
+			"id": 1142,
+			"name": "臺灣有權參與WHA",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3562,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/8cd79a63-cba2-4435-84e5-94f66d5b2e51",
+					"content_hash": "6bf3f9487d953e1896de736ce4c096633c2c7ef0ff8768aba92d3b06f035f46f",
+					"title": "臺灣有權參與WHA"
+				}
+			]
+		},
+		{
+			"id": 1151,
+			"name": "建立社工薪資制度—留任社會工作人才",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3571,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/a26b2f03-e7c8-4024-a23e-565e8a4222e1",
+					"content_hash": "9386ce6b561e4f4f64e41fbdd00fdd808f2cd7e9b48cb5b616cb54f152527754",
+					"title": "建立社工薪資制度—留任社會工作人才"
+				}
+			]
+		},
+		{
+			"id": 1159,
+			"name": "加速工業區的更新與立體化發展",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3579,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/d51a75c8-f255-46d7-8f1b-b0fdd9583134",
+					"content_hash": "68308c12b938b8c83dae2e2b91419d38e929d9cfbe6f974639f49b5d31baa519",
+					"title": "加速工業區的更新與立體化發展"
+				}
+			]
+		},
+		{
+			"id": 1170,
+			"name": "積極推動台商回台投資",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3590,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/d0fa20f9-27f7-460e-a3e7-775f272a9cf8",
+					"content_hash": "742eeb56caeaeecd8c0d106777e800d77a372d9e4d128bc7718211561fcb62e5",
+					"title": "積極推動台商回台投資"
+				}
+			]
+		},
+		{
+			"id": 1199,
+			"name": "推動兒童及少年未來教育與發展帳戶—協助弱勢孩童自立脫貧",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3619,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/52d1abd9-87f2-4863-b745-7ab2510b6d67",
+					"content_hash": "75b31b49b96e5826ad8238b85cc3e5f3709a0d3e1c0fbad6bcce4cccd5412445",
+					"title": "推動兒童及少年未來教育與發展帳戶—協助弱勢孩童自立脫貧"
+				}
+			]
+		},
+		{
+			"id": 1217,
+			"name": "台灣參與2017 APEC會議成果",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3637,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/73ea21eb-4e56-4c02-a7f8-c17cd8cc2720",
+					"content_hash": "6f1414ae3b20fa6740bce2fdf30abff373a08396a95155662674b88d56f2c1b2",
+					"title": "台灣參與2017 APEC會議成果"
+				}
+			]
+		},
+		{
+			"id": 1218,
+			"name": "《勞動基準法》修正",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3638,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/8d8d610d-a81e-4eb6-afe7-29e6059c3dee",
+					"content_hash": "7fb5289651909a96867a3f90b9ade749fa6fc7cbd5190b7147e863c75c551f0b",
+					"title": "《勞動基準法》修正"
+				}
+			]
+		},
+		{
+			"id": 1230,
+			"name": "《原住民身分法》修正—平埔原住民獲正名",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3650,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/6b466059-43d9-486d-927f-649c52c068ce",
+					"content_hash": "711da056e4eb809ddc03dca9c2538339173e6f8221e43f66f510f2f384beecf7",
+					"title": "《原住民身分法》修正—平埔原住民獲正名"
+				}
+			]
+		},
+		{
+			"id": 1238,
+			"name": "推動多元化垃圾處理—讓垃圾變資源",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3658,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/70ee13a1-d525-4d92-8bc1-9901e3d1e605",
+					"content_hash": "4e06db919be6720b7de5d07a095908114dd1757e1977d69a070d6b35a239b813",
+					"title": "推動多元化垃圾處理—讓垃圾變資源"
+				}
+			]
+		},
+		{
+			"id": 1263,
+			"name": "全力推動反毒，建立完整社會安全網",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3683,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/06747310-3dca-4a7d-84e5-0ed3b04bdf33",
+					"content_hash": "4f95964fb96ce56c176776899dd16bbe9f1746b113871cc38c8e346f2196f1c1",
+					"title": "全力推動反毒，建立完整社會安全網"
+				}
+			]
+		},
+		{
+			"id": 1264,
+			"name": "延長青年安心成家購屋優惠貸款（青安貸款）實施期限",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3684,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/bb077d50-fbd5-4a06-9edf-3e16409e517d",
+					"content_hash": "75c8fa956eb680d81d230767a16bc68cda36d8f0275f86de55a44231b7e354e1",
+					"title": "延長青年安心成家購屋優惠貸款（青安貸款）實施期限"
+				}
+			]
+		},
+		{
+			"id": 1266,
+			"name": "帶動國民旅遊卡商機 提振國內觀光產業",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3686,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/64868064-48a3-4774-b3b0-3f680350c2a9",
+					"content_hash": "2e9672fbcd5b36972c81c9a5656a50f64d77bb59509045eb91692702dfea49eb",
+					"title": "帶動國民旅遊卡商機 提振國內觀光產業"
+				}
+			]
+		},
+		{
+			"id": 1268,
+			"name": "數位國家‧創新經濟發展方案（DIGI+）",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3688,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/f4d3319a-e2d7-4a8b-8b55-26c936804b5b",
+					"content_hash": "4d7acfc14b642f657c1881bcf094846e758261ff5e845411a99707b9b428aac3",
+					"title": "數位國家‧創新經濟發展方案（DIGI+）"
+				}
+			]
+		},
+		{
+			"id": 1277,
+			"name": "以民眾安全為先 落實風災應變處置",
+			"agency": "行政院",
+			"group": "行政院重要政策",
+			"sources": [
+				{
+					"id": 3697,
+					"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/82afb05a-c21b-42bb-89ea-c0f4278e6b40",
+					"content_hash": "dad06bbe9d731fabb86fbcfe5d737fbfef3d6a965ec85884ee345c57cbeaa8ef",
+					"title": "以民眾安全為先 落實風災應變處置"
+				}
+			]
+		},
+		{
+			"id": 1288,
+			"name": "新竹市政府115年度施政計畫",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4678,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "ec265c4c005eee104709f7cd3d0201f2c7d6598d9353f8974609fbbb2f3c080a",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4679,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "3e528924656d905d532250217514a35d276c617f696f9449754ddf70431876ba",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4680,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "0814170557f78281a7488373b3db6edef6e3dbd96c51b2803769879cfd3e1f10",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4681,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "86c60c5e4944f11d5b170c4e9ddc306446917d64c088cb417dc995e3960b718e",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4682,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "9ddcb6f03fbe3989ce3690d1c8f6aa53be70965a721ce0cf395099fba85c0ee0",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4683,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "8bcb2123842a5daa96ea9d24f4f1066d338c1c83413e7d295a3b82c87fe2693c",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4684,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "c3ae1fe9332bfe9e1b69da20297ffadd7a6739ab8efa76ceb7718901f4d01e8e",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4685,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "4989b97db10e665a96e6f8b14559487385d6d13321098b933a2097a0f10e6ee7",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4686,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "7d61f1cdbf402e671966b15c8795223300e38368c466b011876a3002b8fb5854",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4687,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "7bd2a4bd56b7e3fc0b21eaed17be5975e8e6a9192d83788101a7cf77f36c9740",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4688,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "c9ecc3f15259c6262b2cf07d449e79b86de508dc9d962529834652ed8b1137b3",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4689,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "16d93cebed7088e645b3cc2004028cd385947e5c7c341aa0604ca602c7acafed",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4690,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "66450c140fc26dc5d910b6597278fcd09bf27ea2d6044be988be2fc6b4471268",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4691,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "d4fef4f511260b4b4f10c7b7494c9d43ae5db2176da1c2ca6247e08f84eda9bc",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4692,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "da7f29a1ccea747e4763628baf006ac4e29cf23b5982fac3356da77d687a7624",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4693,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "cb643735838d4e4c13d36ab7b8c7b7d38f02090aef0457e0690cbda2aa010370",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4694,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "ee1a58b553362f52612909db3808c2f5189aaab57ebb56b6ada4319531fcd254",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4695,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "9af678b998ee6803b3b92e59dc24f210770bf9d3fd46d52e812d11f559f6373e",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4696,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "4298aaafef860abc963c2471c78b95f6e9ec05f15bf419dfd806e59afa44291e",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4697,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "642660b4b087394c888d54b1544596e1f933682ae9b8f124cf674e1d941e54b2",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4698,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "56cdd70cb05638b425c198ff90de7bff1ecb4d2afb19c6a174cdc649e1c59e24",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4699,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "4560f10e97da4de73d2617fe1b89fbc050d61f2b14bd67f639ad0fd5f4027c2a",
+					"title": "新竹市政府115年度施政計畫"
+				},
+				{
+					"id": 4700,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1547436285403074560&serno=02efb7e3-15a7-4519-b3d0-a2e17e5cd8d5&type=s&preview=&aplistdn=",
+					"content_hash": "ad9d2a9500e3772acd39ef61f3d53d0e1607eb7fa8b96c186a6dc700992b2fad",
+					"title": "新竹市政府115年度施政計畫"
+				}
+			]
+		},
+		{
+			"id": 1297,
+			"name": "消防局107年施政計畫",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4849,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201810020011&type=s&preview=&aplistdn=",
+					"content_hash": "0cde2a44ae492cfce8c2ec7771ef1de74a20f81e106417dcaf2793adc29a19f2",
+					"title": "消防局107年施政計畫"
+				}
+			]
+		},
+		{
+			"id": 1314,
+			"name": "主計處107年施政計畫",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4866,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201801020004&type=s&preview=&aplistdn=",
+					"content_hash": "b467a6568fd87f4fc60fa2bf35ee32cb351d961c21f8016781a2fff7dd804f67",
+					"title": "主計處107年施政計畫"
+				}
+			]
+		},
+		{
+			"id": 1317,
+			"name": "稅務局106年施政計畫",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4869,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201701240021&type=s&preview=&aplistdn=",
+					"content_hash": "b0f6a0bc2b87f72b699039b67cfa7653ed24f9f5761168ea999d327a37b66ec5",
+					"title": "稅務局106年施政計畫"
+				}
+			]
+		},
+		{
+			"id": 1346,
+			"name": "地政處",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4898,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230136&type=s&preview=&aplistdn=",
+					"content_hash": "4d4563e7284cc77e6b876773b3cf725c87b87edf9d434b19909f4fab29e6cbf7",
+					"title": "地政處"
+				},
+				{
+					"id": 4919,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230157&type=s&preview=&aplistdn=",
+					"content_hash": "539f2f2cda218e84168b5bc388a823f6cac91bf11409195324e9f689822eb3a8",
+					"title": "地政處"
+				},
+				{
+					"id": 4940,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230178&type=s&preview=&aplistdn=",
+					"content_hash": "d5b2385f9b351fc6d044cbd98fe6e6f6cb393f2ea2d8c31d3874951fe9e3afca",
+					"title": "地政處"
+				},
+				{
+					"id": 4961,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230104&type=s&preview=&aplistdn=",
+					"content_hash": "2816a6eb06ea5613cfae76b6fc7e5218bdc97ba1030f4397baf167adf7732499",
+					"title": "地政處"
+				},
+				{
+					"id": 4995,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230076&type=s&preview=&aplistdn=",
+					"content_hash": "5e570ed47f711123ba4674afb31be6b0c303d36b426a0583532961fa5906fd98",
+					"title": "地政處"
+				},
+				{
+					"id": 5027,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230046&type=s&preview=&aplistdn=",
+					"content_hash": "5d8dff5d35d883ae62215a385e2bf59b9ff8393e6077e748dcbf0931c5eeea2b",
+					"title": "地政處"
+				},
+				{
+					"id": 5053,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230199&type=s&preview=&aplistdn=",
+					"content_hash": "76760611db5d782192ce57b2fbd985afad0805bd3b6e944c66e7a5b171677874",
+					"title": "地政處"
+				},
+				{
+					"id": 5074,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230220&type=s&preview=&aplistdn=",
+					"content_hash": "4b66b5a4930781ef0db059632e5f9ea3f77b2c999566a876ece0ee6187f4b453",
+					"title": "地政處"
+				},
+				{
+					"id": 5095,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230242&type=s&preview=&aplistdn=",
+					"content_hash": "99a187ace4d63f16f4690183897d90ca1fbd462a59a4afec3607e1b893874884",
+					"title": "地政處"
+				}
+			]
+		},
+		{
+			"id": 1356,
+			"name": "環保局",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4908,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230146&type=s&preview=&aplistdn=",
+					"content_hash": "bea5c3de56d2222ac235e2f1e3fa7dc6aaa3e83fd4371db93726e3d1abd35e33",
+					"title": "環保局"
+				},
+				{
+					"id": 4929,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230167&type=s&preview=&aplistdn=",
+					"content_hash": "ee46aa7984f9b406147c80563dfc761acca99a8cb36b4ea4d75d9d25765a15c6",
+					"title": "環保局"
+				},
+				{
+					"id": 4950,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230188&type=s&preview=&aplistdn=",
+					"content_hash": "e7406bb352c8884763ecd0edbb90a7ea3921ae5589bf4333866cb6e27851c79f",
+					"title": "環保局"
+				},
+				{
+					"id": 4971,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230114&type=s&preview=&aplistdn=",
+					"content_hash": "a993757439ae83cb0c265e3a6bee63ca08aa09987d069853323f358552fb33b1",
+					"title": "環保局"
+				},
+				{
+					"id": 5010,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230091&type=s&preview=&aplistdn=",
+					"content_hash": "bb36a46d5f560520c7411229c2b2ebb3a97c414ea293eab88d51d6e88f52e2aa",
+					"title": "環保局"
+				},
+				{
+					"id": 5040,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230059&type=s&preview=&aplistdn=",
+					"content_hash": "9e6b92c57ea47d6b0f5eaa127a937e287936c1e68ed9f613cc17a5e2f30cd4f7",
+					"title": "環保局"
+				},
+				{
+					"id": 5063,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230209&type=s&preview=&aplistdn=",
+					"content_hash": "a18f3dc3ea1721dd2a1216c633d99107ccf9e464a40698d8223ccb28b62dc308",
+					"title": "環保局"
+				},
+				{
+					"id": 5084,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230230&type=s&preview=&aplistdn=",
+					"content_hash": "591b602d340fef2fc409a124f9fa782d8ac6b8cde5516a0aaf0d6680f3c496bc",
+					"title": "環保局"
+				},
+				{
+					"id": 5104,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230252&type=s&preview=&aplistdn=",
+					"content_hash": "82a1907fea7e47e5094720efd7369e671ec3bb24d96c9efd60f32680b775a38b",
+					"title": "環保局"
+				}
+			]
+		},
+		{
+			"id": 1357,
+			"name": "消防局",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4909,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230147&type=s&preview=&aplistdn=",
+					"content_hash": "7257edcbbfb4d74dbdeb59a297bbe283cc61ea06d467c9d4697c51470146ebb2",
+					"title": "消防局"
+				},
+				{
+					"id": 4930,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230168&type=s&preview=&aplistdn=",
+					"content_hash": "0f69e6af1a694fef1ab9a72dcc33867b09cc1c06092d6ebaf1a2b8194d47da5d",
+					"title": "消防局"
+				},
+				{
+					"id": 4951,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230189&type=s&preview=&aplistdn=",
+					"content_hash": "b897fff0094a4cb4273e52e4c57474eaa6d201b465e652d65514b3d647b4bb22",
+					"title": "消防局"
+				},
+				{
+					"id": 4972,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230115&type=s&preview=&aplistdn=",
+					"content_hash": "865df49eb7bae78e5c2d59f515647a4c0969578832f335c8cb1039bea1b82d41",
+					"title": "消防局"
+				},
+				{
+					"id": 5011,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230092&type=s&preview=&aplistdn=",
+					"content_hash": "675b7612e0e433bee0b385bf99569211ffaf0ef0e070244b01bc3dd5be2ca9e3",
+					"title": "消防局"
+				},
+				{
+					"id": 5041,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230060&type=s&preview=&aplistdn=",
+					"content_hash": "bb1d837176bf0af45e4aab489f23b8fab2e0361770130d6c403533ffa8236ddf",
+					"title": "消防局"
+				},
+				{
+					"id": 5064,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230210&type=s&preview=&aplistdn=",
+					"content_hash": "8ba9de5cbddf0c529ba7ebd5517979cdd8b927b4ebee9c3b9e104ee3e3b234c9",
+					"title": "消防局"
+				},
+				{
+					"id": 5085,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230231&type=s&preview=&aplistdn=",
+					"content_hash": "2b8590593be280535d151af950e30fcd4f22c2e8a0b2a8f5b5b8df2133917056",
+					"title": "消防局"
+				},
+				{
+					"id": 5105,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230253&type=s&preview=&aplistdn=",
+					"content_hash": "14a3b85f8fa7f44234c4e765f47e19d286a78f4ae58bdc60ccf593bc629a32af",
+					"title": "消防局"
+				}
+			]
+		},
+		{
+			"id": 1365,
+			"name": "香山區戶政事務所",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4979,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230122&type=s&preview=&aplistdn=",
+					"content_hash": "a1da888b8b6ded5a609c32621139a6a6b3fe4a807da55b262d26459f738942fe",
+					"title": "香山區戶政事務所"
+				},
+				{
+					"id": 4989,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230070&type=s&preview=&aplistdn=",
+					"content_hash": "509d4eae316fc1190ba771a4d769c19d5037b0bc467a4e157fdbce0529e691db",
+					"title": "香山區戶政事務所"
+				},
+				{
+					"id": 5021,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230040&type=s&preview=&aplistdn=",
+					"content_hash": "5e73a32984f89b40c43a7b0803c562515fd2394738663b93a816c65d10892683",
+					"title": "香山區戶政事務所"
+				}
+			]
+		},
+		{
+			"id": 1371,
+			"name": "新竹市殯葬管理所",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 4990,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230071&type=s&preview=&aplistdn=",
+					"content_hash": "707ccdaa2fe05925ad0ca8123ebb07092ce99b5c99da1c83763e27b57e4035e4",
+					"title": "新竹市殯葬管理所"
+				},
+				{
+					"id": 5022,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230041&type=s&preview=&aplistdn=",
+					"content_hash": "9c8f9d9690a8d8d0ac22812ae84b8057219b32eb81ee036d78bba3ce9367b905",
+					"title": "新竹市殯葬管理所"
+				}
+			]
+		},
+		{
+			"id": 1372,
+			"name": "觀光局",
+			"agency": "新竹市政府",
+			"group": "新竹市施政計畫",
+			"sources": [
+				{
+					"id": 5000,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230081&type=s&preview=&aplistdn=",
+					"content_hash": "5c12d697165eba6e1945b64ae72d6105007636740be743282b276a49e9e37841",
+					"title": "觀光局"
+				},
+				{
+					"id": 5032,
+					"url": "https://www.hccg.gov.tw/hccg/app/data/doc?id=30520&module=GovernanceProject&detailNo=1&serno=201603230051&type=s&preview=&aplistdn=",
+					"content_hash": "34d19907281af99ee3d7a7cf4d25c670f37c352941a996bddf22faf7ce40d844",
+					"title": "觀光局"
+				}
+			]
+		}
+	]
+}
