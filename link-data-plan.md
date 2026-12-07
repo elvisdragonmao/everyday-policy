@@ -89,6 +89,21 @@ Per policy:
    - 2,732 matches are unquoted mentions that a quotes-only rule would miss. A random 15 were all genuine (恪遵公共債務法, 依食品安全衛生管理法規定…), as were a random 12 of the 481 short-name matches (「羈押法」, 「民法」部分條文修正草案).
    - 國家施政計畫 policies inherit a median of 64 laws each from their ~35 ministry documents. That is faithful, but too broad to list as-is on a page; ordering or grouping them is page generation's job.
 
+8. **Event links (built; `pipeline link-events`).** The crawler stores each 行政院院會決議 (stage 院會決議, 500) and each 施政方針與報告 PDF (stage 施政報告, 122) as a `source` plus one dated `policy_event` anchored only to that source, since it cannot know at crawl time what the event is about. Without a `policy_id` no event reached any policy page's 方案 timeline. `link_events.py` fills in `policy_id` and `law_id`. A timeline event claims that "this policy reached this stage on this date", so the rules favour precision:
+   - **Title only.** The event's subject is its official title (`source.summary`). Bodies are never scanned. A general 施政報告, 施政方針 or 總預算案報告 covers every ministry, so it links to nothing. A 專案報告 on one plan links to that plan.
+   - **Policy by name.** A national policy matches if its name without the slogan after a dash occurs in the title, or if the title without bracketed years occurs in its name. Both sides are normalized first: NFKC; spaces, quotes and middle dots dropped; 台 → 臺; 第三期 → 第3期; 2.0版 → 2.0. Commas are not split on, because 落實居住正義，… would otherwise reduce to a generic phrase. Names under 5 characters do not match.
+   - **Policy by law.** A policy whose name names a law (修正《財政收支劃分法》) matches an event whose title names the same law.
+   - **Versions must agree.** A title that names a version or phase (第二期, 2.0) does not match a policy without it. 投資青年就業方案第二期 does not link the first 投資青年就業方案.
+   - **Ambiguity links nothing.** A key shared by several policies links none of them. 前瞻基礎建設計畫 is the core of nine policies, and 產業創新條例 is amended by four.
+   - **`law_id`** is set when the title names exactly one law. It uses the `pipeline link` matcher.
+   - **One row per (event, policy).** An event about two policies becomes two rows that share stage, date and source. The run is a refresh keyed by (stage, date, source_id): re-runs never duplicate rows, and a link that no longer holds is undone. The crawler dedupes a source-only event by (stage, date, source_id), so a re-crawl finds the linked rows instead of adding an unlinked copy.
+
+   **First run (Dec 2026).** 94 of 622 events got a policy (91 院會決議 and 3 施政報告), and 16 got a law. 73 policies now have at least one event, up from 0. Of 22 links checked against the source text, all were about the linked policy. Two kinds are borderline:
+   - 10 「因應國際情勢…特別條例工作項目」 reports, linked through the law to 修正《因應國際情勢…特別條例》. They report on carrying out the amended act, not on the amendment itself.
+   - The March 2025 財劃法 覆議案報告, linked to the November 2025 財劃法 amendment policy. It is an earlier step in the same law's dispute.
+
+   Known misses include fuzzy titles such as 公部門AI人才培育加速智慧政府創新應用 against 公部門AI人才培育與智慧政府, and 三 written for 3 (投資臺灣三大方案). Page generation reads `policy_event WHERE policy_id = $1`, so it needs no change.
+
 **Optional precision pass (reserved, decided).** Found links are `found_by='similarity'`. If they are noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
 
 Together these are the workflow's 公共政策對於所有東西的 relation.
@@ -230,6 +245,7 @@ pipeline similar --chunk ID | --text "..."   # inspect: nearest chunks (ensures 
 pipeline eval chunks --model M [--within M2] # semantic chunk-quality report
 pipeline eval links --model M [--judge]      # rank the link-scoring methods on the judged test set (evals/relate/)
 pipeline link        # deterministic law-name links (found_by='keyword')
+pipeline link-events # policy_event policy_id / law_id from each 院會決議 / 施政報告 title (refresh)
 pipeline relate [--policy ID…] [--top-sources N] [--top-policies N]   # bm25 similarity links (found_by='similarity')
 pipeline relate --chapters [--policy ID…] [--top-sources N]   # per 國家施政計畫 chapter → source_source
 ```

@@ -136,20 +136,32 @@ def insert_policy_event(
     source_id: int | None = None,
 ) -> tuple[int, bool]:
     """A dated process step, deduped by (stage, date, policy_id, law_id, source_id). At least one of
-    policy_id/law_id/source_id must be given (table CHECK). Returns (id, created)."""
+    policy_id/law_id/source_id must be given (table CHECK). Returns (id, created).
+
+    An event anchored only to its source (no policy_id/law_id) is deduped by (stage, date,
+    source_id) alone: ``pipeline link-events`` later fills in policy_id/law_id on that row (or
+    splits it into one row per policy), and a re-crawl must find those rows instead of adding an
+    unlinked copy."""
 
     if policy_id is None and law_id is None and source_id is None:
         raise ValueError("policy_event needs at least one of policy_id/law_id/source_id")
-    cursor.execute(
-        """
-        SELECT id FROM policy_event
-        WHERE stage = %s AND date IS NOT DISTINCT FROM %s
-          AND policy_id IS NOT DISTINCT FROM %s
-          AND law_id IS NOT DISTINCT FROM %s
-          AND source_id IS NOT DISTINCT FROM %s
-        """,
-        (stage, date, policy_id, law_id, source_id),
-    )
+    if policy_id is None and law_id is None:
+        cursor.execute(
+            "SELECT id FROM policy_event WHERE stage = %s AND date IS NOT DISTINCT FROM %s AND source_id = %s "
+            "ORDER BY id LIMIT 1",
+            (stage, date, source_id),
+        )
+    else:
+        cursor.execute(
+            """
+            SELECT id FROM policy_event
+            WHERE stage = %s AND date IS NOT DISTINCT FROM %s
+              AND policy_id IS NOT DISTINCT FROM %s
+              AND law_id IS NOT DISTINCT FROM %s
+              AND source_id IS NOT DISTINCT FROM %s
+            """,
+            (stage, date, policy_id, law_id, source_id),
+        )
     row = cursor.fetchone()
     if row is not None:
         return (row[0], False)

@@ -103,7 +103,7 @@ Reports, plans, news, and **Threads comments** (one row per comment, `is_officia
 
 ### `policy_event` — dated process steps
 
-提案 / 預告 / 三讀 / 公布 / 施行 as separate dated events, so 目前階段 is not a single progress field. Anchored to a `policy`, a `law`, or a `source` — a `CHECK` requires at least one anchor, since a 公報 notice becomes an event before law-linking fills in `law_id`/`policy_id`.
+提案 / 預告 / 三讀 / 公布 / 施行 as separate dated events, so 目前階段 is not a single progress field. Anchored to a `policy`, a `law`, or a `source` — a `CHECK` requires at least one anchor, since a 公報 notice becomes an event before law-linking fills in `law_id`/`policy_id`. The crawler's 院會決議 / 施政報告 events start source-only; `pipeline link-events` fills in `policy_id`/`law_id` from the event's title, one row per policy it is about (see `link-data-plan.md`).
 
 ### `generated_page` — the page the batch built
 

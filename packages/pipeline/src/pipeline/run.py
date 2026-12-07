@@ -9,7 +9,9 @@
                                          bm25 similarity links per policy (policy_source / policy_policy)
     pipeline relate --chapters [--policy ID ...] [--top-sources N]
                                          bm25 similarity links per 國家施政計畫 ministry chapter (source_source)
-    pipeline embed  [--model M]        fill chunk.embedding_<M> (store-only, resumable)
+    pipeline link-events                 refresh policy_event policy_id / law_id from each event's title
+                                         (院會決議 / 施政報告; law names via link's matcher)
+    pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
     pipeline eval chunks [--model M] [--sample N] [--within M2 ...]  semantic chunk-quality report
@@ -53,6 +55,7 @@ def main(argv: list[str] | None = None) -> int:
     summarize.add_argument("--limit", type=int, help="summarize at most this many policies")
 
     sub.add_parser("link", help="refresh law-name links (found_by='keyword') from official text")
+    sub.add_parser("link-events", help="refresh the policy and law of 院會決議 / 施政報告 events, from their titles")
 
     relate_parser = sub.add_parser("relate", help="refresh policy similarity links (found_by='similarity', bm25)")
     relate_parser.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
@@ -130,6 +133,14 @@ def main(argv: list[str] | None = None) -> int:
             report = link.link(conn)
             conn.commit()
             print(json.dumps({"stage": "link", **report}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.stage == "link-events":
+            from pipeline import link_events
+
+            report = link_events.link_events(conn)
+            conn.commit()
+            print(json.dumps({"stage": "link-events", **report}, ensure_ascii=False, indent=2))
             return 0
 
         if args.stage == "relate":
