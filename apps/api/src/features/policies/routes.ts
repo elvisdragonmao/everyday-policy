@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
-import { problem, readModel } from "../../validation.js";
+import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { AiCapacityError, AiProviderError, validImage, type AiService } from "../ai/service.js";
 import { analyze } from "./analysis.js";
@@ -18,6 +18,35 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		const page = await catalog.page(request.params.id);
 		if (!page) return problem(reply, 404, "policy_missing", "找不到這項政策");
 		return reply.send(page);
+	});
+
+	app.get<{ Params: { id: string } }>("/api/policies/:id/reaction", async (request, reply) => {
+		const { id } = request.params;
+		reply.header("cache-control", "private, no-store");
+		if (!(await catalog.page(id))) return problem(reply, 404, "policy_missing", "找不到這項政策");
+		const account = await currentAccount(db, request);
+		if (!account) return reply.send({});
+		const { rows } = await db.query<{ reaction: ApiModels["PolicyReaction"] }>("SELECT reaction FROM app_policy_reaction WHERE account_id=$1 AND policy_id=$2", [account.id, id]);
+		return reply.send({ reaction: rows[0]?.reaction });
+	});
+
+	app.put<{ Params: { id: string } }>("/api/policies/:id/reaction", async (request, reply) => {
+		const account = await currentAccount(db, request);
+		if (!account) return problem(reply, 401, "sign_in", "請先登入");
+		const { id } = request.params;
+		const update = readModel("ReactionUpdate", request.body);
+		if (!update) return problem(reply, 400, "reaction", "無法更新回應");
+		if (!(await catalog.page(id))) return problem(reply, 404, "policy_missing", "找不到這項政策");
+		if (update.reaction === "clear") {
+			await db.query("DELETE FROM app_policy_reaction WHERE account_id=$1 AND policy_id=$2", [account.id, id]);
+		} else {
+			await db.query(
+				`INSERT INTO app_policy_reaction (account_id,policy_id,reaction) VALUES ($1,$2,$3)
+				ON CONFLICT (account_id,policy_id) DO UPDATE SET reaction=EXCLUDED.reaction`,
+				[account.id, id, update.reaction]
+			);
+		}
+		return reply.code(204).send();
 	});
 
 	app.post("/api/analysis", { bodyLimit: 2_120_000, config: { rateLimit: { max: 35, timeWindow: "1 minute" } } }, async (request, reply) => {

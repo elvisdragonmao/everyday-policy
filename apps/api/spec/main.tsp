@@ -33,6 +33,16 @@ alias Session = ApiKeyAuth<ApiKeyLocation.cookie, "policy_session">;
 alias AdminSession = ApiKeyAuth<ApiKeyLocation.cookie, "policy_admin">;
 alias AccountError = BadRequest | Unauthorized | Conflict | TooManyRequests;
 
+@tag("服務狀態")
+@route("/health")
+@get
+op health(): { status: "ok" } | { @statusCode statusCode: 503; @body body: { status: "unavailable" }; };
+
+@tag("爬蟲")
+@route("/crawler/dry-run")
+@post
+op dryRun(): { mode: "dry-run"; fetched: 0 };
+
 @maxLength(255)
 scalar Email extends string;
 
@@ -167,11 +177,19 @@ model AnalysisResult {
   policies: PolicyCard[];
 }
 
+enum PolicyReaction { care, indifferent }
+model ReactionStatus { reaction?: PolicyReaction; }
+model ReactionUpdate { reaction: PolicyReaction | "clear"; }
+
 @tag("公共政策")
 @route("/policies")
 namespace Policies {
   @get op list(@query @maxLength(200) q?: string, @query @maxLength(80) category?: string): PolicyCard[] | BadRequest | Unavailable;
   @get @route("/{id}") op get(@path id: string): PolicyPage | NotFound | Unavailable;
+  @useAuth(Session | NoAuth) @get @route("/{id}/reaction")
+  op reaction(@path id: string): ReactionStatus | NotFound;
+  @useAuth(Session) @put @route("/{id}/reaction")
+  op setReaction(@path id: string, @body update: ReactionUpdate): NoContentResponse | BadRequest | Unauthorized | NotFound;
 }
 
 @tag("分析")

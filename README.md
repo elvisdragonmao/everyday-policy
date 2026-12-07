@@ -51,7 +51,7 @@ pnpm build
 pnpm crawl:dry-run
 ```
 
-首頁的「試跑爬蟲」與 `pnpm crawl:dry-run` 共用同一個入口。試跑固定回傳空跑結果，不發送外部請求或寫入資料庫。`GET /api/health` 會透過 PostgreSQL 執行 `SELECT 1`，連線異常時回傳 HTTP 503。
+`POST /api/crawler/dry-run` 固定回傳空跑結果。要驗證爬蟲 CLI 的參數與來源設定，可執行 `pnpm crawl:dry-run`。`GET /api/health` 會透過 PostgreSQL 執行 `SELECT 1`，連線異常時回傳 HTTP 503。兩個端點都收錄在 `/api-docs/`。
 
 若要在本機驗證正式映像，先停止 `pnpm dev`，再執行以下指令，開啟 [localhost:3000](http://localhost:3000)。
 

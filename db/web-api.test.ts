@@ -78,6 +78,21 @@ test("follow membership remains available beyond the first hundred rows", async 
 	expect(removed.statusCode).toBe(204);
 });
 
+test("policy reactions persist per account and can be changed or cleared", async () => {
+	const url = `/api/policies/${ids[0]}/reaction`;
+	const anonymous = await app.inject({ method: "PUT", url, payload: { reaction: "care" } });
+	expect(anonymous.statusCode).toBe(401);
+	const headers = { cookie };
+	for (const reaction of ["care", "indifferent", "clear"]) {
+		const saved = await app.inject({ method: "PUT", url, headers, payload: { reaction } });
+		expect(saved.statusCode).toBe(204);
+		expect((await app.inject({ url, headers })).json()).toEqual(reaction === "clear" ? {} : { reaction });
+		expect((await app.inject({ url })).json()).toEqual({});
+	}
+	const invalid = await app.inject({ method: "PUT", url, headers, payload: { reaction: "invalid" } });
+	expect(invalid.statusCode).toBe(400);
+});
+
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XmeYAAAAASUVORK5CYII=";
 
 test("an image-only mock request passes validation, and invalid bytes fail", async () => {
