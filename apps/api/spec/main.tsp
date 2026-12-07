@@ -23,6 +23,8 @@ model NotFound { @statusCode statusCode: 404; @body body: Problem; }
 @error
 model Conflict { @statusCode statusCode: 409; @body body: Problem; }
 @error
+model PayloadTooLarge { @statusCode statusCode: 413; @body body: Problem; }
+@error
 model TooManyRequests { @statusCode statusCode: 429; @body body: Problem; }
 @error
 model Unavailable { @statusCode statusCode: 503; @body body: Problem; }
@@ -82,7 +84,7 @@ model Citation {
 
 model Paragraph {
   text: string;
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model ChartPoint {
@@ -102,7 +104,7 @@ model Chart {
   unit?: string;
   scope?: string;
   period?: string;
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model TimelineStep {
@@ -119,14 +121,14 @@ model Scheme {
   description: string;
   milestone?: string;
   steps: TimelineStep[];
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model Viewpoint {
   title: string;
   attribution: string;
   text: string;
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model PolicyPage {
@@ -174,7 +176,7 @@ namespace Policies {
 
 @tag("分析")
 @post @route("/analysis") @useAuth(Session | NoAuth)
-op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | TooManyRequests | Unavailable;
+op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
 
 @tag("追蹤")
 @route("/following")
