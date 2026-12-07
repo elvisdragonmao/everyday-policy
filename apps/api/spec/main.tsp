@@ -4,6 +4,8 @@ import "@typespec/openapi3";
 using TypeSpec.Http;
 
 @service(#{ title: "日常政策所 API" })
+@server("/", "日常政策所")
+
 @route("/api")
 namespace EverydayPolicy;
 
