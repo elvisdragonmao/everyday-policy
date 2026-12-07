@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Following, Login, Profile } from "./Account";
+import { Admin } from "./Admin";
 import { Analysis, Home } from "./Analysis";
 import { Explore } from "./Explore";
 import { Policy } from "./Policy";
@@ -22,6 +23,7 @@ function Screens() {
 					<Route path="/policies/:id" element={<Policy key={pathname} />} />
 					<Route path="/following" element={<Following />} />
 					<Route path="/me" element={<Profile />} />
+					<Route path="/admin" element={<Admin />} />
 					<Route path="/login" element={<Login key="login" />} />
 					<Route path="/register" element={<Login key="register" register />} />
 					<Route path="*" element={<Navigate to="/" replace />} />

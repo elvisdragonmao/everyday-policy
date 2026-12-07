@@ -6,6 +6,9 @@ const environmentSchema = z.object({
 	PGPORT: z.coerce.number().int().min(1).max(65535).default(5432),
 	POSTGRES_PASSWORD: z.string().min(1),
 	WEB_ROOT: z.string().min(1).optional(),
+	ADMIN_MASTER_PASSWORD: z.preprocess(value => (value === "" ? undefined : value), z.string().min(16).max(256).optional()),
+	CODEX_HOME: z.string().min(1).optional(),
+	ANTHROPIC_API_KEY: z.string().optional(),
 	DEMO_DATA: z
 		.enum(["true", "false"])
 		.optional()

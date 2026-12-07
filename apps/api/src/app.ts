@@ -5,6 +5,7 @@ import fastify from "fastify";
 import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { registerAccountRoutes } from "./features/accounts/routes.js";
+import { registerAdminRoutes } from "./features/admin/routes.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
@@ -38,6 +39,12 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 
 	registerHealthRoutes(app, database);
 	registerAccountRoutes(app, database, config.NODE_ENV === "production");
+	registerAdminRoutes(app, database, {
+		secure: config.NODE_ENV === "production",
+		master: config.ADMIN_MASTER_PASSWORD,
+		codexHome: config.CODEX_HOME,
+		claudeEnabled: Boolean(config.ANTHROPIC_API_KEY)
+	});
 	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production");
 	registerCrawlerRoutes(app);
 
@@ -45,7 +52,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 		app.register(fastifyStatic, { root: config.WEB_ROOT, index: false });
 		app.get("/api-docs", async (_request, reply) => reply.redirect("/api-docs/"));
 		app.get("/api-docs/", async (_request, reply) => reply.sendFile("api-docs/index.html", { cacheControl: false }));
-		for (const route of ["/", "/analysis", "/explore", "/policies/:id", "/following", "/me", "/login", "/register"]) {
+		for (const route of ["/", "/analysis", "/explore", "/policies/:id", "/following", "/me", "/login", "/register", "/admin"]) {
 			app.get(route, async (_request, reply) => reply.sendFile("index.html", { cacheControl: false }));
 		}
 	}

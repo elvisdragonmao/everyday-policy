@@ -5,12 +5,16 @@ services:
     environment:
       PGHOST: db
       DEMO_DATA: ${DEMO_DATA:-false}
+      ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     depends_on:
       db:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    volumes:
+      - codex_home:/app/.codex
     expose:
       - "3000"
     healthcheck:
@@ -60,3 +64,4 @@ services:
 
 volumes:
   postgres_data:
+  codex_home:

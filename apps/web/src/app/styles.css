@@ -634,3 +634,12 @@ a.metadata {
 		padding-inline: 28px;
 	}
 }
+
+.device-code {
+	display: block;
+	font-size: 1.55rem;
+	text-align: center;
+	padding: 10px;
+	background: var(--soft);
+	border-radius: 12px;
+}

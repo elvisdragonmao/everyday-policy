@@ -92,3 +92,11 @@ packages/
 ### 政策資料擷取
 
 `packages/crawler` 負責資料來源與解析。實際收錄時保留來源網址、擷取時間和原始文件位置。若日後開放網頁觸發實際擷取，由有權限的 API 排入背景工作。
+
+### 管理頁與模型帳號
+
+在 Dokploy 的伺服器環境設定至少 16 字元的 `ADMIN_MASTER_PASSWORD`，再以 HTTPS 開啟 `/admin`。公開註冊帳號與管理登入各自使用獨立的工作階段。
+
+管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
+
+Claude 使用部署者的 Anthropic Console API 金鑰。金鑰從伺服器環境提供，管理頁顯示設定狀態。 [Claude Code 認證說明](https://code.claude.com/docs/en/legal-and-compliance)
