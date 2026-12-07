@@ -111,7 +111,7 @@ def test_parse_judgment():
 # ---------------------------------------------------------------- pipeline relate (DB)
 
 from pipeline import chunk as chunk_stage  # noqa: E402
-from test_chunk import insert_source_markdown  # noqa: E402
+from test_chunk import add_social_post, insert_source_markdown  # noqa: E402
 
 
 def _policy_with(conn, name: str, markdowns: list[str]) -> tuple[int, list[int]]:
@@ -197,3 +197,18 @@ def test_policy_without_chunks_gets_no_links(conn):
         cur.execute("INSERT INTO policy (name, region) VALUES ('空', '全國') RETURNING id")
     report = relate.relate(conn, progress=False, commit=False)
     assert report["without_chunks"] == 1 and report["policy_source"]["added"] == 0
+
+
+def test_social_posts_are_neither_query_nor_candidate(conn):
+    (rent, rent_src), (youth, youth_src), (fire, fire_src) = _corpus(conn)
+    # A post on the 消防 policy that shares the 租金補貼 policy's terms. If it were the policy's own,
+    # 消防 would query with it and link 租金補貼; if it were a candidate, 租金補貼 would link the post.
+    post = add_social_post(conn, fire, "租金補貼 青年租屋 補貼租金")
+    chunk_stage.chunk(conn)
+    own, texts = relate.load_policies(conn)
+    assert own[fire] == set(fire_src) and post in texts  # chunked, but not one of the policy's own
+    relate.relate(conn, progress=False, commit=False)
+    sources = _links(conn, "policy_source", "source_id")
+    assert all(source != post for (_, source), found_by in sources.items() if found_by == "similarity")
+    assert (fire, rent_src[0]) not in sources
+    assert sources[(fire, post)] == "keyword"  # the crawler's link is untouched

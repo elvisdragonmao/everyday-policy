@@ -93,7 +93,7 @@ _POLICY_SOURCES = """
     SELECT p.id, p.name, coalesce(p.agency, ''), r.source_name, s.id, r.url, r.content_hash, coalesce(s.summary, '')
     FROM policy p
     JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by NOT IN ('similarity', 'llm')
-    JOIN source s ON s.id = ps.source_id
+    JOIN source s ON s.id = ps.source_id AND s.is_official
     JOIN raw_document r ON r.id = s.raw_document_id
     WHERE EXISTS (SELECT 1 FROM chunk c WHERE c.owner_type = 'source' AND c.owner_id = s.id)
 """

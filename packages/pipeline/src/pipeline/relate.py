@@ -228,7 +228,12 @@ class Links:
 
 
 def load_policies(conn: psycopg.Connection) -> tuple[dict[int, set[int]], dict[int, list[str]]]:
-    """Each policy's own sources, and each chunked source's chunk texts in reading order."""
+    """Each policy's own sources, and each chunked source's chunk texts in reading order.
+
+    A policy's own sources are its **official** sources linked by anything but this stage
+    (``DERIVED``): the query is the government's own text, never a social post the crawler
+    linked to the policy by keyword (``is_official = false``).
+    """
 
     with conn.cursor() as cursor:
         cursor.execute(
@@ -236,7 +241,8 @@ def load_policies(conn: psycopg.Connection) -> tuple[dict[int, set[int]], dict[i
             SELECT p.id, coalesce(array_agg(ps.source_id ORDER BY ps.source_id)
                                   FILTER (WHERE ps.source_id IS NOT NULL), '{}')
             FROM policy p
-            LEFT JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by <> ALL(%s::found_by[])
+            LEFT JOIN (policy_source ps JOIN source s ON s.id = ps.source_id AND s.is_official)
+                ON ps.policy_id = p.id AND ps.found_by <> ALL(%s::found_by[])
             GROUP BY p.id ORDER BY p.id
             """,
             (list(DERIVED),),
@@ -249,18 +255,28 @@ def load_policies(conn: psycopg.Connection) -> tuple[dict[int, set[int]], dict[i
     return own, texts
 
 
+def unofficial_sources(conn: psycopg.Connection) -> set[int]:
+    """Sources that are not official text (Threads posts and comments): never a related document."""
+
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT id FROM source WHERE NOT is_official")
+        return {sid for (sid,) in cursor.fetchall()}
+
+
 def _top(scores: dict[int, float], n: int) -> list[tuple[int, float]]:
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:n]
 
 
 def relate_policy(conn: psycopg.Connection, policy_id: int, own: dict[int, set[int]],
                   texts: dict[int, list[str]], *, top_sources: int = TOP_SOURCES,
-                  top_policies: int = TOP_POLICIES, depth: int = BM25_DEPTH) -> Links:
+                  top_policies: int = TOP_POLICIES, depth: int = BM25_DEPTH,
+                  unofficial: frozenset[int] | set[int] = frozenset()) -> Links:
     """One policy's related documents and policies by the `bm25` method (link-data-plan.md, "Result").
 
-    The query is every chunk of the policy's own sources; those sources are never candidates. The
-    stored score is the method's sum divided by the number of query chunks, so it lies in [0, 1]
-    and is comparable across policies; the ranking is the method's. Another policy scores the best
+    The query is every chunk of the policy's own sources; those sources, and ``unofficial`` ones
+    (social posts), are never candidates. The stored score is the method's sum divided by the
+    number of query chunks, so it lies in [0, 1]; it ranks within a policy, and is not a calibrated
+    cross-policy threshold (link-data-plan.md, "Tuning measurements"); the ranking is the method's. Another policy scores the best
     score among its own sources (documents the two policies share are excluded, so never count).
     """
 
@@ -268,7 +284,8 @@ def relate_policy(conn: psycopg.Connection, policy_id: int, own: dict[int, set[i
     queries = [text for source in sorted(mine) for text in texts.get(source, [])]
     if not queries:
         return Links([], [], 0)
-    found = {doc: score / len(queries) for doc, score in bm25_documents(conn, queries, mine, depth=depth).items()}
+    found = {doc: score / len(queries)
+             for doc, score in bm25_documents(conn, queries, mine | unofficial, depth=depth).items()}
     related: dict[int, float] = {}
     for other, sources in own.items():
         if other == policy_id:
@@ -320,13 +337,14 @@ def relate(conn: psycopg.Connection, *, policy_ids: list[int] | None = None, top
     import time
 
     own, texts = load_policies(conn)
+    unofficial = unofficial_sources(conn)
     todo = sorted(own) if policy_ids is None else sorted(set(policy_ids) & set(own))
     totals = {table: {"added": 0, "updated": 0, "removed": 0} for table in ("policy_source", "policy_policy")}
     skipped = queries = 0
     started = time.monotonic()
     for done, policy_id in enumerate(todo, 1):
         links = relate_policy(conn, policy_id, own, texts, top_sources=top_sources,
-                              top_policies=top_policies, depth=depth)
+                              top_policies=top_policies, depth=depth, unofficial=unofficial)
         skipped += links.queries == 0
         queries += links.queries
         with conn.cursor() as cursor:
