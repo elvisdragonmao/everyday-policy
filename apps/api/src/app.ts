@@ -6,7 +6,6 @@ import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { registerAccountRoutes } from "./features/accounts/routes.js";
 import { registerAdminRoutes } from "./features/admin/routes.js";
-import { AiService } from "./features/ai/service.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
@@ -47,10 +46,9 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	registerAdminRoutes(app, database, {
 		secure: config.NODE_ENV === "production",
 		master: config.ADMIN_MASTER_PASSWORD,
-		codexHome: config.CODEX_HOME,
-		claudeEnabled: Boolean(config.ANTHROPIC_API_KEY)
+		codexHome: config.CODEX_HOME
 	});
-	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", new AiService(database, config));
+	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production");
 	registerCrawlerRoutes(app);
 
 	if (config.WEB_ROOT) {

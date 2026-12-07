@@ -1,12 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
-import { afterAll, beforeAll, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
-import { AiService } from "../apps/api/src/features/ai/service.js";
 
-const config = { ...readConfig(), AI_MODE: "mock" as const, NODE_ENV: "test" as const, DEMO_DATA: false };
+const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false };
 const db = new Pool({ host: config.PGHOST, port: config.PGPORT, user: "everyday_policy", database: "everyday_policy", password: config.POSTGRES_PASSWORD });
 const unique = randomUUID();
 const email = `review-${unique}@example.test`;
@@ -69,6 +68,19 @@ test("analysis can find an older policy and record it in PostgreSQL history", as
 	expect(history.json()).toMatchObject([{ policyId: ids[0], title: pickedTitle }]);
 });
 
+test("analysis searches indexed policy text when the title and tags do not match", async () => {
+	const id = ids[0];
+	const keyword = "epindex" + unique.replaceAll("-", "");
+	await db.query("INSERT INTO chunk(owner_type, owner_id, seq, text) VALUES ('policy',$1,0,$2)", [id, keyword]);
+	try {
+		const response = await app.inject({ method: "POST", url: "/api/analysis", payload: { description: keyword, input: "text" } });
+		expect(response.statusCode).toBe(200);
+		expect(response.json()).toMatchObject({ state: "results", policies: [{ id, title: pickedTitle }] });
+	} finally {
+		await db.query("DELETE FROM chunk WHERE owner_type='policy' AND owner_id=$1", [id]);
+	}
+});
+
 test("follow membership remains available beyond the first hundred rows", async () => {
 	await db.query("INSERT INTO app_follow(account_id,policy_key) SELECT a.id, key::text FROM app_account a CROSS JOIN unnest($2::bigint[]) key WHERE a.email=$1", [email, ids]);
 	const detail = await app.inject({ url: `/api/following/${ids[0]}`, headers: { cookie } });
@@ -95,35 +107,13 @@ test("policy reactions persist per account and can be changed or cleared", async
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XmeYAAAAASUVORK5CYII=";
 
-test("an image-only mock request passes validation, and invalid bytes fail", async () => {
-	for (const [base64, expected] of [
-		[png, 200],
-		["bm90IGltYWdl", 400]
+test("public image requests require text and validate image bytes", async () => {
+	for (const [base64, code] of [
+		[png, "image_description"],
+		["bm90IGltYWdl", "image"]
 	] as const) {
 		const response = await app.inject({ method: "POST", url: "/api/analysis", payload: { input: "text", description: "", image: { contentType: "image/png", base64 } } });
-		expect(response.statusCode).toBe(expected);
-	}
-});
-
-test("the OpenAI provider reserves budget and sends a Responses API request with image input", async () => {
-	const query = vi.fn().mockResolvedValue({ rowCount: 1 });
-	const upstream = vi.fn().mockResolvedValue(
-		Response.json({
-			output: [{ content: [{ type: "output_text", text: JSON.stringify({ query: "健保費補助", keywords: ["健保"], clarification: null }) }] }]
-		})
-	);
-	vi.stubGlobal("fetch", upstream);
-	try {
-		const client = new AiService({ query } as unknown as Pool, { ...config, AI_MODE: "openai", OPENAI_API_KEY: "test-key" });
-		expect(await client.rewrite({ description: "", input: "text", image: { contentType: "image/png", base64: png } }, 1, [])).toMatchObject({ query: "健保費補助" });
-		expect(query).toHaveBeenCalledOnce();
-		const [url, request] = upstream.mock.calls[0]!;
-		expect(url).toBe("https://api.openai.com/v1/responses");
-		expect(JSON.parse(request.body)).toMatchObject({ store: false, input: [{ content: [{ type: "input_text" }, { type: "input_image" }] }] });
-		query.mockResolvedValueOnce({ rowCount: 0 });
-		await expect(client.rewrite({ description: "政策", input: "text" }, 1, [])).rejects.toThrow(/budget/);
-		expect(upstream).toHaveBeenCalledOnce();
-	} finally {
-		vi.unstubAllGlobals();
+		expect(response.statusCode).toBe(400);
+		expect(response.json().code).toBe(code);
 	}
 });

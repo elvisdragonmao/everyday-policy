@@ -194,7 +194,7 @@ namespace Policies {
 
 @tag("分析")
 @post @route("/analysis") @useAuth(Session | NoAuth)
-op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
+op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | PayloadTooLarge | TooManyRequests | Unavailable;
 
 @tag("追蹤")
 @route("/following")
@@ -210,7 +210,7 @@ enum Provider { codex, claude }
 model AdminCredentials { @minLength(1) @maxLength(256) password: string; }
 model ProviderStatus {
   provider: Provider;
-  state: "unavailable" | "ready" | "authorizing" | "connected" | "failed";
+  state: "unavailable" | "ready" | "authorizing" | "connected" | "failed" | "external";
   verificationUrl?: url;
   userCode?: string;
 }

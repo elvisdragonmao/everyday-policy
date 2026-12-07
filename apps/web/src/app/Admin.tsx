@@ -7,7 +7,8 @@ const states: Record<Models["ProviderStatus"]["state"], string> = {
 	ready: "可登入",
 	authorizing: "等待授權",
 	connected: "已登入",
-	failed: "授權失敗"
+	failed: "授權失敗",
+	external: "請在終端機執行 claude auth login"
 };
 
 export function Admin() {
@@ -77,7 +78,12 @@ export function Admin() {
 					{providers.data.map(provider => (
 						<section className="surface account-stats" key={provider.provider}>
 							<h2>{provider.provider === "codex" ? "Codex" : "Claude Code"}</h2>
-							<p>{provider.provider === "claude" && provider.state === "ready" ? "已設定 Claude API 金鑰" : states[provider.state]}</p>
+							<p>{states[provider.state]}</p>
+							{provider.state === "external" && (
+								<a className="secondary wide centered" href="https://code.claude.com/docs/en/authentication" target="_blank" rel="noreferrer">
+									Claude Code 登入說明
+								</a>
+							)}
 							{provider.provider === "codex" && ["ready", "failed"].includes(provider.state) && (
 								<button className="primary wide" type="button" disabled={connect.isPending} onClick={() => connect.mutate()}>
 									登入 Codex

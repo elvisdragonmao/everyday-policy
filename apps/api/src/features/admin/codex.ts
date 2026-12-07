@@ -39,12 +39,13 @@ export class CodexLogin {
 			return { provider: "codex", state: "authorizing", ...(code ? { verificationUrl: loginUrl, userCode: code } : {}) };
 		}
 		return new Promise(resolve => {
-			execFile(command, [...args, "login", "status"], { env: this.environment, cwd: this.home, timeout: 5000 }, error => {
+			execFile(command, [...args, "login", "status"], { env: this.environment, cwd: this.home, timeout: 5000 }, (error, stdout, stderr) => {
 				if (error?.code === "ENOENT" || error?.code === "EACCES") {
 					resolve({ provider: "codex", state: "unavailable" });
 					return;
 				}
-				resolve({ provider: "codex", state: error ? (this.failed ? "failed" : "ready") : "connected" });
+				const connected = !error && /Logged in using ChatGPT/i.test(stdout + stderr);
+				resolve({ provider: "codex", state: connected ? "connected" : this.failed ? "failed" : "ready" });
 			});
 		});
 	}

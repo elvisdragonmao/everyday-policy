@@ -2,11 +2,11 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
-import { AiCapacityError, AiProviderError, validImage, type AiService } from "../ai/service.js";
+import { validImage } from "../ai/image.js";
 import { analyze } from "./analysis.js";
 import { Catalog, isPolicyId } from "./catalog.js";
 
-export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boolean, ai: AiService) {
+export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boolean) {
 	const catalog = new Catalog(db, demo);
 
 	app.get<{ Querystring: { q?: string; category?: string } }>(
@@ -53,34 +53,24 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		const body = readModel("AnalysisRequest", request.body);
 		if (!body || (!body.description.trim() && !body.image)) return problem(reply, 400, "description", "請先輸入內容");
 		if (body.image && !validImage(body.image)) return problem(reply, 400, "image", "請上傳 JPG、PNG 或 WebP 圖片");
+		if (body.image && !demo && !body.description.trim()) return problem(reply, 400, "image_description", "請用文字或語音補充圖片中想了解的內容");
 		if (body.answers?.some(answer => !answer.trim() || answer.length > 160)) return problem(reply, 400, "answer", "聚焦選項有誤");
 		const account = await currentAccount(db, request);
-		if (!account && ai.mode === "openai") return problem(reply, 401, "sign_in", "請先登入再開始分析");
-
-		try {
-			const result = await analyze(catalog, ai, { ...body, description: body.description.trim() });
-			if (account) {
-				const first = result.policies[0];
-				const newAnalysis = !body.answers?.length;
-				await db.query(
-					`WITH counters AS (
+		const result = await analyze(catalog, { ...body, description: body.description.trim() });
+		if (account) {
+			const first = result.policies[0];
+			const newAnalysis = !body.answers?.length;
+			await db.query(
+				`WITH counters AS (
 						UPDATE app_account SET analysis_count=analysis_count+$1, voice_count=voice_count+$2
 						WHERE id=$3 RETURNING id
 					)
 					INSERT INTO app_analysis (account_id,title,input,policy_id)
 					SELECT id,$4,$5,$6 FROM counters WHERE $6::bigint IS NOT NULL`,
-					[Number(newAnalysis), Number(newAnalysis && body.input === "voice"), account.id, first?.title ?? "", body.input, first?.id ?? null]
-				);
-			}
-			return reply.send(result);
-		} catch (error) {
-			if (error instanceof AiCapacityError) return problem(reply, 429, "analysis_budget", "今天的分析額度已用完");
-			if (error instanceof AiProviderError) {
-				request.log.warn({ message: error.message }, "Analysis provider unavailable");
-				return problem(reply, 503, "analysis_unavailable", "分析暫時無法使用，請稍後再試");
-			}
-			throw error;
+				[Number(newAnalysis), Number(newAnalysis && body.input === "voice"), account.id, first?.title ?? "", body.input, first?.id ?? null]
+			);
 		}
+		return reply.send(result);
 	});
 
 	app.get("/api/account/history", async (request, reply) => {

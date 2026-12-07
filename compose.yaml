@@ -6,12 +6,7 @@ services:
       PGHOST: db
       DEMO_DATA: ${DEMO_DATA:-false}
       ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       TRUST_PROXY_HOST: ${TRUST_PROXY_HOST:-dokploy-traefik}
-      AI_MODE: ${AI_MODE:-auto}
-      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
-      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
-      OPENAI_DAILY_REQUEST_LIMIT: ${OPENAI_DAILY_REQUEST_LIMIT:-100}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     depends_on:
       db:

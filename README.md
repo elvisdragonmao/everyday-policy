@@ -99,15 +99,14 @@ packages/
 
 管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 
-Claude 使用部署者的 Anthropic Console API 金鑰。金鑰從伺服器環境提供，管理頁顯示設定狀態。 [Claude Code 認證說明](https://code.claude.com/docs/en/legal-and-compliance)
+Claude Code 由操作人員在自己的終端機執行 `claude auth login`，並在 Anthropic 的頁面完成登入。管理頁提供官方登入說明。 [Claude Code 認證說明](https://code.claude.com/docs/en/authentication)
 
 ### 分析模型與離線發布
 
-- `AI_MODE=mock` 以同一套 API 在資料庫中比對文字、聚焦問題及取回政策頁，方便開發和驗證。圖片也會送至同一端點並驗證格式。
-- `AI_MODE=openai` 使用 OpenAI Responses API 產生查詢和聚焦問題。圖片會隨查詢送至支援圖像的模型。以 BM25 和已發布頁面的向量找候選，線上不生成政策頁。
-- `AI_MODE=auto` 依是否有環境變數 `OPENAI_API_KEY` 選擇模式。付費查詢需要登入。使用 `OPENAI_DAILY_REQUEST_LIMIT` 限制全站每日 OpenAI 請求數，預設 100 次。模型可用 `OPENAI_MODEL` 調整。
-- 驗證一次真實 API 呼叫可執行 `pnpm policy smoke`，Docker 部署可執行 `docker compose exec app node dist/policy-cli.js smoke`。此操作會消耗一次 API 額度。
-- 使用 `pnpm policy generate <政策 ID>` 讀取已匯入的關聯資料，產生、驗證及發布頁面。付費模式同時儲存頁面的檢索向量。使用 `pnpm policy publish <檔案.json>` 可直接發布 `{ "policyId": "...", "page": { ... } }`。
+- 公開分析以文字、語音轉寫、關鍵詞及 PostgreSQL 的 BM25 尋找已發布的政策。有多個候選時，系統顯示聚焦選項。圖片由端點驗證格式，請用文字或語音補充想了解的內容。
+- 操作人員可在自己的終端機執行 `pnpm policy smoke codex` 或 `pnpm policy smoke claude`，確認目前 CLI 登入可以取得模型回應。
+- `pnpm policy generate <政策 ID> codex` 和 `pnpm policy generate <政策 ID> claude` 會使用操作人員登入的原版 CLI，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。
+- `pnpm policy generate <政策 ID> mock` 使用資料庫的來源及統計生成測試頁面。`pnpm policy publish <檔案.json>` 可直接發布 `{ "policyId": "...", "page": { ... } }`。
 - Dokploy 預設使用 `TRUST_PROXY_HOST=dokploy-traefik`。其他反向代理環境應設定可信代理的 DNS 名稱。
 
-[OpenAI Responses API](https://developers.openai.com/api/docs/guides/structured-outputs) · [圖像輸入](https://developers.openai.com/api/docs/guides/images-vision)
+[Codex CLI](https://learn.chatgpt.com/docs/non-interactive-mode) · [Claude Code CLI](https://code.claude.com/docs/en/cli-reference)
