@@ -3,6 +3,7 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
+		"api:generate": "pnpm --filter @everyday-policy/api run generate",
 		"build": "pnpm -r run build",
 		"build:packages": "pnpm --filter \"./packages/*\" run build",
 		"crawl:dry-run": "uv run --project packages/crawler crawler --dry-run",

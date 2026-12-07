@@ -17,6 +17,8 @@ export function createApp(config: ReturnType<typeof readConfig>) {
 
 	if (config.WEB_ROOT) {
 		app.register(fastifyStatic, { root: config.WEB_ROOT, index: false });
+		app.get("/api-docs", async (_request, reply) => reply.redirect("/api-docs/"));
+		app.get("/api-docs/", async (_request, reply) => reply.sendFile("api-docs/index.html", { cacheControl: false }));
 		app.get("/", async (_request, reply) => reply.sendFile("index.html", { cacheControl: false }));
 	}
 

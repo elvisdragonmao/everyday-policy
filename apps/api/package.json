@@ -8,6 +8,7 @@
 	"scripts": {
 		"build": "tsc",
 		"dev": "node --watch --import tsx --env-file-if-exists=../../.env src/server.ts",
+		"generate": "tsp compile spec --output-dir ../../packages/contracts/src/generated && node spec/copy-openapi.mjs && openapi-typescript ../../packages/contracts/src/generated/openapi.json -o ../../packages/contracts/src/generated/api.ts",
 		"start": "node dist/server.js"
 	},
 	"dependencies": {
@@ -20,6 +21,10 @@
 	"devDependencies": {
 		"@types/node": "^24",
 		"@types/pg": "^8",
+		"@typespec/compiler": "^1.18.0",
+		"@typespec/http": "^1.18.0",
+		"@typespec/openapi3": "^1.18.0",
+		"openapi-typescript": "^7.13.0",
 		"tsx": "^4"
 	}
 }
