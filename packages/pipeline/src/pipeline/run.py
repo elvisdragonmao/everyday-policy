@@ -5,7 +5,11 @@
     pipeline summarize [--dry-run] [--policy ID ...] [--max-chars N] [--limit N]
                                          生總結: policy short/full summaries via Gemma (layered when long)
     pipeline link                        refresh law-name links (source_law / policy_law, found_by='keyword')
-    pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
+    pipeline relate [--policy ID ...] [--top-sources N] [--top-policies N]
+                                         bm25 similarity links per policy (policy_source / policy_policy)
+    pipeline relate --chapters [--policy ID ...] [--top-sources N]
+                                         bm25 similarity links per 國家施政計畫 ministry chapter (source_source)
+    pipeline embed  [--model M]        fill chunk.embedding_<M> (store-only, resumable)
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
     pipeline eval chunks [--model M] [--sample N] [--within M2 ...]  semantic chunk-quality report
@@ -54,6 +58,8 @@ def main(argv: list[str] | None = None) -> int:
     relate_parser.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
     relate_parser.add_argument("--top-sources", type=int, default=10, help="related documents kept per policy")
     relate_parser.add_argument("--top-policies", type=int, default=5, help="related policies kept per policy")
+    relate_parser.add_argument("--chapters", action="store_true",
+                               help="instead: link each 國家施政計畫 chapter (source_source); --policy picks plans")
 
     def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
         p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
@@ -129,6 +135,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.stage == "relate":
             from pipeline import relate
 
+            if args.chapters:
+                report = relate.relate_chapters(conn, policy_ids=args.policy, top_sources=args.top_sources)
+                print(json.dumps({"stage": "relate-chapters", **report}, ensure_ascii=False, indent=2))
+                return 0
             report = relate.relate(conn, policy_ids=args.policy, top_sources=args.top_sources,
                                    top_policies=args.top_policies)
             print(json.dumps({"stage": "relate", **report}, ensure_ascii=False, indent=2))

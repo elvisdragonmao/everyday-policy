@@ -168,7 +168,7 @@ The literature cannot set these values; they are fixed parameters, recorded in t
 - Candidate fixes, each to be measured on the eval before adoption:
   - a score cutoff (measured below: rejected);
   - collapsing 草案/核定 versions (not yet measured);
-  - for the national-plan policies, linking per ministry chapter rather than per policy (measured below: much better, not yet adopted).
+  - for the national-plan policies, linking per ministry chapter rather than per policy (measured below: much better; built as `pipeline relate --chapters`).
 
 **Tuning measurements (Dec 2026).** Both are scripted and reproducible: `pipeline eval cutoff` and `pipeline eval chapters`, with outputs and judgments in `packages/pipeline/evals/relate/tuning/` (see its README).
 
@@ -187,7 +187,13 @@ The literature cannot set these values; they are fixed parameters, recorded in t
   - The difference is significant: paired randomization p < 0.001.
   - A plan's single top 10 names only 3.9 of its ~33 ministries on average, because the longest chapters (教育部) decide it.
   - What the chapter lists find: 210 of their 240 links are the same ministry's chapter in other years or the other version, 26 are other ministries' chapters, and only 4 are not 國家施政計畫. So per-chapter links give each ministry its own history, but they rarely connect a plan to concrete 行政院 policies.
-  - Adopting it needs a schema change. Links are stored per policy, so per-chapter links need a chapter→document link, or a `policy_source` column recording which chapter found the link. This is not built yet.
+  - **Built (Dec 2026): `pipeline relate --chapters`.** It writes to a new table, `source_source(source_id, related_source_id, found_by, score)` (migration `0017`). Each row is a directed link from a chapter to a document it found.
+    - Why a table and not a `policy_source` column: `policy_source` holds one row per (policy, source), and two chapters of one plan can find the same document with different scores. A source→source link also fits the existing `source_law` / `source_statistic` tables.
+    - It uses the same method and exclusions as the eval. The query is the chapter's own chunks, scored by `bm25`. The candidates leave out all sources of the chapter's plan and every non-official source. The stored score is the sum divided by the number of query chunks, as in `relate`. It writes only `similarity` rows and refreshes them, as `relate` does.
+    - The plan-level `policy_source` / `policy_policy` links are kept unchanged. Page generation still reads them.
+    - Run: 591 chapters, 9,650 query chunks, about 8 minutes. It wrote 5,910 links, 10 per chapter, with scores from 0.27 to 1.0.
+    - What the links point to: 5,266 (89%) are the same ministry's chapter in other years or the other version, 572 are other ministries' chapters, and 72 are 行政院施政方針 and 施政報告. None point to 行政院重要政策 or 新竹市 documents. Only 18 chapters link a document outside the national plans. The same-ministry count is by name, so a renamed ministry (農委會→農業部) counts as another ministry.
+    - Spot check of 10 random chapters (財政部, 農委會, 教育部, 主計總處, 交通部, 文化部, 勞動部, 衛福部, 內政部, 原能會): each chapter's first link is its other version of the same year (score 0.98–1.0). The rest are the same ministry's chapters from neighbouring years, nearest years first.
   - Caveat: the judge's agreement was audited on 行政院 and 新竹市 pairs, not on these chapter pairs.
 
 ## Summaries (生總結, Gemma)
@@ -207,7 +213,7 @@ The workflow's **生總結** = summary _generation_ (not 生頁面 page generati
 ## Data model (already migrated — infra stack)
 
 - `chunk(owner_type, owner_id, seq, source_paragraph, heading, text, embedding_qwen3, embedding_gemini2)` — one `vector(1024)` column per embedding model (migration `0009` renamed the infra `chunk.embedding` → `embedding_qwen3`, added `embedding_gemini2`, and dropped the always-on HNSW index); per-model HNSW indexes are built on demand; BM25 `chunk_search` (Jieba).
-- Link tables `policy_policy`, `policy_law`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic` — each with `found_by` (`keyword` | `similarity` | `llm` | `manual`) + `score real`.
+- Link tables `policy_policy`, `policy_law`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic`, `source_source` (migration `0017`; directed, for per-chapter links) — each with `found_by` (`keyword` | `similarity` | `llm` | `manual`) + `score real`.
 - `policy.summary_input_hash` / `summary_model`; `generated_page.chart_json`.
 
 ## Pipeline stages (CLI)
@@ -225,6 +231,7 @@ pipeline eval chunks --model M [--within M2] # semantic chunk-quality report
 pipeline eval links --model M [--judge]      # rank the link-scoring methods on the judged test set (evals/relate/)
 pipeline link        # deterministic law-name links (found_by='keyword')
 pipeline relate [--policy ID…] [--top-sources N] [--top-policies N]   # bm25 similarity links (found_by='similarity')
+pipeline relate --chapters [--policy ID…] [--top-sources N]   # per 國家施政計畫 chapter → source_source
 ```
 
 `summarize` (生總結) runs **before** `embed`: it is part of the 關聯資訊 flow we designed, the summaries are needed regardless (`short_summary` is what search matches), and running it first lets `embed` pick up the summary when the summary-augmentation toggle is on.
