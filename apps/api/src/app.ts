@@ -1,25 +1,53 @@
+import cookie from "@fastify/cookie";
+import rateLimit from "@fastify/rate-limit";
 import fastifyStatic from "@fastify/static";
 import fastify from "fastify";
 import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
+import { registerAccountRoutes } from "./features/accounts/routes.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
+import { registerPolicyRoutes } from "./features/policies/routes.js";
+import { jsonError, problem } from "./validation.js";
 
-export function createApp(config: ReturnType<typeof readConfig>) {
+export async function createApp(config: ReturnType<typeof readConfig>) {
 	const app = fastify({ logger: true });
 	const database = createPool(config);
 
 	database.on("error", error => app.log.error({ err: error }, "Idle database connection failed"));
 	app.addHook("onClose", async () => database.end());
 
+	await app.register(cookie);
+	await app.register(rateLimit, {
+		global: false,
+		errorResponseBuilder: () => ({ statusCode: 429, code: "rate_limit", message: "操作太頻繁，請稍後再試" })
+	});
+	app.addHook("onRequest", async (request, reply) => {
+		if (request.url.startsWith("/api/")) reply.header("cache-control", "no-store");
+		if (["GET", "HEAD", "OPTIONS"].includes(request.method) || !request.url.startsWith("/api/")) return;
+		const origin = request.headers.origin;
+		if (request.headers["sec-fetch-site"] === "cross-site" || (origin && origin !== `http://${request.host}` && origin !== `https://${request.host}`)) {
+			return problem(reply, 403, "origin_forbidden", "請從日常政策所提交");
+		}
+	});
+	app.setErrorHandler((error, _request, reply) => {
+		const status = (error as { statusCode?: number }).statusCode ?? 500;
+		if (status >= 400 && status < 500) return problem(reply, status, "invalid_request", error instanceof Error ? error.message : "輸入有誤");
+		return jsonError(reply, error);
+	});
+
 	registerHealthRoutes(app, database);
+	registerAccountRoutes(app, database, config.NODE_ENV === "production");
+	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production");
 	registerCrawlerRoutes(app);
 
 	if (config.WEB_ROOT) {
 		app.register(fastifyStatic, { root: config.WEB_ROOT, index: false });
 		app.get("/api-docs", async (_request, reply) => reply.redirect("/api-docs/"));
 		app.get("/api-docs/", async (_request, reply) => reply.sendFile("api-docs/index.html", { cacheControl: false }));
-		app.get("/", async (_request, reply) => reply.sendFile("index.html", { cacheControl: false }));
+		for (const route of ["/", "/analysis", "/explore", "/policies/:id", "/following", "/me", "/login", "/register"]) {
+			app.get(route, async (_request, reply) => reply.sendFile("index.html", { cacheControl: false }));
+		}
 	}
 
 	return app;

@@ -20,6 +20,12 @@
 | 相關文件 | 開啟與政策直接相關的法規、修法進度、會議紀錄、政府說明或新聞報導，回到來源查閱全文。 |
 | 相關公共政策 | 頁尾連到同一主題下的其他具體政策，例如「臺北市老人健保費自付額補助」或「中低收入戶健保費補助」。議題提供理解政策的背景，每張相關政策卡片則連到可單獨閱讀的政策。 |
 
+## 網頁與 API
+
+本機開發需要先啟動 PostgreSQL 並執行 `pnpm db:migrate`。使用 `pnpm dev` 啟動服務後，在 `/api-docs/` 查看 Scalar。TypeSpec 和 Prompt 契約見 [apps/api/spec](apps/api/spec/) 與 [docs/ai-prompts.md](docs/ai-prompts.md)。
+
+本機預設展示 Hi-Fi 參考資料。Compose 可設定 `DEMO_DATA=true` 展示相同範例。正式預設只讀已寫入 `generated_page` 並通過 `PolicyPage` 驗證的快照。原型裡的統計、政策狀態和文件入口是示範資料。線上分析目前用文字查詢與聚焦問題走通互動，資料管線按 Prompt 契約接入模型與混合檢索。
+
 ## 本機開發
 
 使用 Node.js 24.15.0、根目錄指定的 pnpm 版本，以及 Docker Compose。
@@ -33,6 +39,7 @@ docker compose -p everyday-policy-dev run --rm --publish 127.0.0.1:5432:5432 db
 等 PostgreSQL 顯示可接受連線後，另開終端機執行以下指令。
 
 ```sh
+pnpm db:migrate
 pnpm dev
 ```
 

@@ -2,7 +2,7 @@ import { createApp } from "./app.js";
 import { readConfig } from "./config.js";
 
 const config = readConfig();
-const app = createApp(config);
+const app = await createApp(config);
 const host = config.NODE_ENV === "production" ? "0.0.0.0" : "127.0.0.1";
 
 async function shutdown() {

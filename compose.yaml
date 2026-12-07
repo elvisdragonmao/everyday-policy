@@ -4,6 +4,7 @@ services:
     init: true
     environment:
       PGHOST: db
+      DEMO_DATA: ${DEMO_DATA:-false}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     depends_on:
       db:
