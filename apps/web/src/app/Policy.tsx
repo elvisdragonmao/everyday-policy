@@ -5,6 +5,7 @@ import { api, type Models } from "./api";
 import { Header, Icon, PolicyLink } from "./parts";
 
 type Page = Models["PolicyPage"];
+const reactions = { care: "在乎", indifferent: "不在乎" } satisfies Record<Models["PolicyReaction"], string>;
 const chapters = [
 	["background", "議題背景"],
 	["schemes", "法規現狀"],
@@ -104,7 +105,7 @@ export function Policy() {
 	const cache = useQueryClient();
 	const procedure = useRef<HTMLDialogElement>(null);
 	const [activeScheme, setActiveScheme] = useState<Models["Scheme"]>();
-	const [reaction, setReaction] = useState<string>();
+	const policyPath = { params: { path: { id } } };
 	const pageQuery = useQuery({
 		queryKey: ["policy", id],
 		queryFn: async () => {
@@ -118,6 +119,22 @@ export function Policy() {
 		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id } }, signal })).data?.followed ?? false
 	});
 	const isFollowed = following.data ?? false;
+	const reactionKey = ["policy-reaction", id];
+	const reaction = useQuery({
+		queryKey: reactionKey,
+		queryFn: async ({ signal }) => (await api.GET("/api/policies/{id}/reaction", { ...policyPath, signal })).data?.reaction ?? null
+	});
+	const updateReaction = useMutation({
+		mutationFn: async (value: Models["PolicyReaction"]) => {
+			const { response } = await api.PUT("/api/policies/{id}/reaction", { ...policyPath, body: { reaction: reaction.data === value ? "clear" : value } });
+			if (response.status === 401) {
+				navigate("/login", { state: { returnTo: "/policies/" + id } });
+				return;
+			}
+			if (!response.ok) throw new Error("無法更新回應");
+			await cache.invalidateQueries({ queryKey: reactionKey });
+		}
+	});
 	const toggle = useMutation({
 		mutationFn: async () => {
 			const options = { params: { path: { id } } };
@@ -171,12 +188,20 @@ export function Policy() {
 					</section>
 				)}
 				<div className="chips reactions">
-					{["在乎", "不在乎"].map(label => (
-						<button type="button" className="chip" key={label} aria-pressed={reaction === label} onClick={() => setReaction(reaction === label ? undefined : label)}>
-							{label}
+					{(Object.keys(reactions) as Models["PolicyReaction"][]).map(value => (
+						<button
+							type="button"
+							className="chip"
+							key={value}
+							aria-pressed={reaction.data === value}
+							disabled={reaction.isPending || updateReaction.isPending}
+							onClick={() => updateReaction.mutate(value)}
+						>
+							{reactions[value]}
 						</button>
 					))}
 				</div>
+				{updateReaction.isError && <p role="alert">{updateReaction.error.message}</p>}
 				{page.cover && <img className="cover" src={page.cover.src} alt={page.cover.alt} />}
 				<section className="contents" id="contents" aria-label="目錄">
 					<h3>目錄</h3>

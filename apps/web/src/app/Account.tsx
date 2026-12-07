@@ -32,7 +32,11 @@ export function Login({ register = false }: { register?: boolean }) {
 								return;
 							}
 							cache.setQueryData(["account"], result.data);
-							await Promise.all([cache.invalidateQueries({ queryKey: ["following"] }), cache.invalidateQueries({ queryKey: ["account", "history"] })]);
+							await Promise.all([
+								cache.invalidateQueries({ queryKey: ["following"] }),
+								cache.invalidateQueries({ queryKey: ["account", "history"] }),
+								cache.invalidateQueries({ queryKey: ["policy-reaction"] })
+							]);
 							const returnTo: unknown = location.state?.returnTo;
 							navigate(typeof returnTo === "string" && /^\/(?![/\\])/.test(returnTo) ? returnTo : "/", { replace: true });
 						} catch {
@@ -150,8 +154,9 @@ export function Profile() {
 							await cache.cancelQueries({ queryKey: ["account"] });
 							cache.setQueryData(["account"], null);
 							cache.setQueryData(["account", "history"], []);
-							await cache.cancelQueries({ queryKey: ["following"] });
+							await Promise.all([cache.cancelQueries({ queryKey: ["following"] }), cache.cancelQueries({ queryKey: ["policy-reaction"] })]);
 							cache.removeQueries({ queryKey: ["following"] });
+							cache.removeQueries({ queryKey: ["policy-reaction"] });
 							navigate("/login");
 						} catch {
 							setError("暫時無法登出");
