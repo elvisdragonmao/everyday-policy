@@ -9,7 +9,9 @@
 	"dependencies": {
 		"@everyday-policy/contracts": "workspace:*",
 		"@phosphor-icons/react": "^2",
+		"@scalar/api-reference": "^1.87.0",
 		"@tanstack/react-query": "^5",
+		"openapi-fetch": "^0.17.0",
 		"react": "^19",
 		"react-dom": "^19",
 		"zustand": "^5"

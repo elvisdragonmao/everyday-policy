@@ -5,3 +5,6 @@ pnpm-lock.yaml
 **/dist
 packages/crawler/uv.lock
 packages/crawler/tests/fixtures
+
+packages/contracts/src/generated/
+apps/web/public/api-docs/openapi.json

@@ -29,3 +29,7 @@ __pycache__/
 
 # Saved browser logins (crawler threads-login): each file logs in as that account
 .auth/
+
+# TypeSpec build artifacts
+/packages/contracts/src/generated/
+/apps/web/public/api-docs/openapi.json
