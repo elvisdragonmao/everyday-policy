@@ -62,6 +62,9 @@ export async function analyze(catalog: Catalog, input: Input, model?: { match: P
 				const matches = cards(selected.ids);
 				const options = cards(selected.options);
 				if (chosen.length) return { state: "results", policies: [...new Set(chosen)] };
+				if (matches.length > 1 && !input.context?.length && !/哪些|列出|所有|各種/.test(input.description)) {
+					return { state: "clarify", question: choices(matches), policies: [] };
+				}
 				if (matches.length) return { state: "results", policies: matches };
 				if (options.length >= 2) return { state: "clarify", question: { ...choices(options), prompt: selected.question.trim() || choices(options).prompt }, policies: [] };
 				if (!direct.length && !selected.ids.length && !selected.options.length) return noMatch;
