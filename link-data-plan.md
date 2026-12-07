@@ -248,11 +248,24 @@ pipeline link        # deterministic law-name links (found_by='keyword')
 pipeline link-events # policy_event policy_id / law_id from each 院會決議 / 施政報告 title (refresh)
 pipeline relate [--policy ID…] [--top-sources N] [--top-policies N]   # bm25 similarity links (found_by='similarity')
 pipeline relate --chapters [--policy ID…] [--top-sources N]   # per 國家施政計畫 chapter → source_source
+pipeline link-statistics [--policy ID…] [--dry-run]   # policy → statistic-series links (found_by='keyword'; qwen3 sidecar)
 ```
 
 `summarize` (生總結) runs **before** `embed`: it is part of the 關聯資訊 flow we designed, the summaries are needed regardless (`short_summary` is what search matches), and running it first lets `embed` pick up the summary when the summary-augmentation toggle is on.
 
 **Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), ensured by `similar` and the evals before an embedding search (`relate` uses BM25 and needs no vector index). **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
+
+## Statistics links (`pipeline link-statistics`, `link_statistics.py`)
+
+Fills `policy_statistic`, the only numbers page generation may chart. A wrong link is a wrong chart (a fuel-price index on an education page), so the linker is tuned for **precision; no link beats a wrong one**.
+
+- **Data (Dec 2026):** 9,813 `statistic` rows = 362 series from 7 sources — 中央統計 CPI 基本分類 (81 items × index + 年增率, monthly 2023-01…), 失業率 (21 groups), 受僱員工總薪資 (22 industries/sexes), 國民所得 (annual), 家庭收支五等分位 (annual), and two 新竹市 歲入預算結構表 (106, 115 年度; one number per 科目｜column). Series mix annual and monthly periods (`2025`, `202507`, `2025-07`, `2026Ⓟ`).
+- **Unit = series** (source, name, unit, region), or for a one-year table its `原預算百分比` column across 科目. Only chart-worthy rows are stored: one granularity (years if ≥ 3 final years, else months — avoids the 年終獎金 spikes in monthly 薪資 and partial-year `Ⓟ` averages), the newest 10 periods; an index (CPI) is linked by its 年增率, other series by their level.
+- **Concepts, not free matching.** A short explicit list (`CONCEPTS`: 失業率 [+ 青年 / 中高齡 / 高齡 / 女性 bands], 薪資 [+ 製造業 / 社工 / 教育 / …], 經濟成長 [+ GDP / 人均所得], 家庭所得, 歲入, and a few CPI price items: 物價, 房租, 學雜費, 電費, 水費, 油價…) says which series chart which subject and which words a policy uses for it. Unlisted series (most CPI sub-indices) are never linked. Plain embedding similarity between chunks and series labels was tried first and is useless here: on 448 policies the top matches were noise (新竹市 budget tables matched every 施政計畫, 失業率 age bands matched 長照).
+- **Rule** (regions must be equal — the model is not told a figure's region, so a national 失業率 on a 新竹市 page would read as local): link if a concept term is in the **policy name**, or the terms are a **theme of the policy's own text** (≥ 4 hits and ≥ 15 per 10k chars — also keeps the whole-government 施政計畫 out) **and** the name is close to the concept (qwen3 cosine ≥ 0.55; ≥ 0.65 for a CPI price item, which fits only when the policy is about that cost). Sub-concepts need their parent plus their own recurring words (≥ 2 hits and ≥ 25 % of the parent's). ≤ 3 concepts per policy.
+- **Score:** per concept (name cosine, +0.3 for a name hit), distinct per policy; each row adds a recency offset < 0.001, rows interleaved period-major, so `ORDER BY score DESC` reads the best concept first, newest period first.
+- **Result (local DB):** 16 / 448 policies linked, 134 rows, 24 concept links. Hand-judged (31 policies): all 24 links on the 16 linked policies correct; 10 plausible-looking rejects (智慧電表/智慧電網/節電 ← 電價 wording, 職災保險 ← 投保薪資, 所得稅 ← 薪資所得, 移工薪資門檻, 週休二日 加倍工資, 原鄉健康 ← 菸, 芬普尼 ← 雞蛋, 10大政策 ← 教師 as a 教育業 sub-band) — all correctly rejected. Known misses (recall, by design): 推動社會住宅 / 青年婚育租屋 ← 房租 (name cosine 0.60 / 0.649), 國家發展四年計畫 ← 經濟成長 (0.54), 玉山計畫 ← 薪資 (0.52), 新竹市 勞工處 ← national 失業率 (region).
+- Idempotent: re-running replaces only `found_by='keyword'` rows in `policy_statistic` (`relate._replace` with a `found_by`), `statistic` is never modified.
 
 ## Chunk-quality guards
 

@@ -11,6 +11,9 @@
                                          bm25 similarity links per 國家施政計畫 ministry chapter (source_source)
     pipeline link-events                 refresh policy_event policy_id / law_id from each event's title
                                          (院會決議 / 施政報告; law names via link's matcher)
+    pipeline link-statistics [--policy ID ...] [--dry-run]
+                                         refresh policy → statistic-series links (policy_statistic,
+                                         found_by='keyword'; needs the qwen3 embed-service sidecar)
     pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
@@ -63,6 +66,11 @@ def main(argv: list[str] | None = None) -> int:
     relate_parser.add_argument("--top-policies", type=int, default=5, help="related policies kept per policy")
     relate_parser.add_argument("--chapters", action="store_true",
                                help="instead: link each 國家施政計畫 chapter (source_source); --policy picks plans")
+
+    stats_parser = sub.add_parser("link-statistics",
+                                  help="refresh policy → statistic-series links (found_by='keyword')")
+    stats_parser.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
+    stats_parser.add_argument("--dry-run", action="store_true", help="print the links that would be kept; no writes")
 
     def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
         p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
@@ -153,6 +161,26 @@ def main(argv: list[str] | None = None) -> int:
             report = relate.relate(conn, policy_ids=args.policy, top_sources=args.top_sources,
                                    top_policies=args.top_policies)
             print(json.dumps({"stage": "relate", **report}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.stage == "link-statistics":
+            import httpx
+
+            from pipeline import link_statistics as stats
+            from pipeline.embedders import MODELS, embedder
+
+            with httpx.Client(timeout=300.0) as client:
+                embed = embedder(MODELS["qwen3"], client)
+                if args.dry_run:
+                    chosen = stats.plan(conn, embed, policy_ids=args.policy)
+                    for pid, choices in chosen.items():
+                        for choice in choices:
+                            print(json.dumps({"policy": pid, "concept": choice.concept, "score": round(choice.score, 3),
+                                              "why": choice.why, "rows": [r[1] for r in choice.rows]},
+                                             ensure_ascii=False))
+                    return 0
+                report = stats.link_statistics(conn, embed, policy_ids=args.policy)
+            print(json.dumps({"stage": "link-statistics", **report}, ensure_ascii=False, indent=2))
             return 0
 
         model = get_model(args.model)

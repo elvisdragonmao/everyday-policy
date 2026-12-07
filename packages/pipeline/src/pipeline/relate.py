@@ -316,30 +316,31 @@ def relate_policy(conn: psycopg.Connection, policy_id: int, own: dict[int, set[i
 
 
 def _replace(cursor: psycopg.Cursor, table: str, column: str, policy_id: int,
-             wanted: list[tuple[int, float]], *, owner: str = "policy_id") -> dict[str, int]:
-    """Make this owner's similarity rows in ``table`` equal ``wanted``; other found_by untouched.
+             wanted: list[tuple[int, float]], *, owner: str = "policy_id",
+             found_by: str = "similarity") -> dict[str, int]:
+    """Make this owner's ``found_by`` rows in ``table`` equal ``wanted``; other found_by untouched.
 
     ``owner`` names the column holding ``policy_id``: ``policy_id``, or ``source_id`` for source_source.
     """
 
-    cursor.execute(f"SELECT {column}, score FROM {table} WHERE {owner} = %s AND found_by = 'similarity'",
-                   (policy_id,))
+    cursor.execute(f"SELECT {column}, score FROM {table} WHERE {owner} = %s AND found_by = %s",
+                   (policy_id, found_by))
     current = dict(cursor.fetchall())
     target = dict(wanted)
     stale = sorted(set(current) - set(target))
     if stale:
-        cursor.execute(f"DELETE FROM {table} WHERE {owner} = %s AND found_by = 'similarity' AND {column} = ANY(%s)",
-                       (policy_id, stale))
+        cursor.execute(f"DELETE FROM {table} WHERE {owner} = %s AND found_by = %s AND {column} = ANY(%s)",
+                       (policy_id, found_by, stale))
     updated = 0
     for other in sorted(set(current) & set(target)):
         if not math.isclose(current[other], target[other], rel_tol=1e-6, abs_tol=1e-7):
             cursor.execute(f"UPDATE {table} SET score = %s WHERE {owner} = %s AND {column} = %s "
-                           "AND found_by = 'similarity'", (target[other], policy_id, other))
+                           "AND found_by = %s", (target[other], policy_id, other, found_by))
             updated += 1
     added = 0
     for other in sorted(set(target) - set(current)):
         cursor.execute(f"INSERT INTO {table} ({owner}, {column}, found_by, score) "
-                       "VALUES (%s, %s, 'similarity', %s) ON CONFLICT DO NOTHING", (policy_id, other, target[other]))
+                       "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", (policy_id, other, found_by, target[other]))
         added += cursor.rowcount
     return {"added": added, "updated": updated, "removed": len(stale)}
 
