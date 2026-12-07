@@ -1,3 +1,4 @@
+import { FileTextIcon } from "@phosphor-icons/react";
 import type { PropsWithChildren } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Models } from "./api";
@@ -68,6 +69,21 @@ export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
 				{policy.summary && <p>{policy.summary}</p>}
 			</div>
 			<Icon name="next" />
+		</Link>
+	);
+}
+
+export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["PolicyCard"]; lead?: boolean }) {
+	return (
+		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={`/policies/${encodeURIComponent(policy.id)}`}>
+			<div className="editorial-cover">
+				{policy.cover ? <img src={policy.cover.src} alt={policy.cover.alt} loading={lead ? "eager" : "lazy"} decoding="async" /> : <FileTextIcon size={29} aria-hidden="true" />}
+			</div>
+			<div className="editorial-text">
+				{(policy.state || policy.example) && <p className="metadata">{[policy.example ? "示範資料" : "", policy.state].filter(Boolean).join(" · ")}</p>}
+				<strong>{policy.title}</strong>
+				{policy.summary && <p>{policy.summary}</p>}
+			</div>
 		</Link>
 	);
 }

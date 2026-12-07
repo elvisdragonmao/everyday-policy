@@ -74,6 +74,13 @@ namespace Account {
   @useAuth(Session) @get @route("/history") op history(): HistoryItem[] | Unauthorized;
 }
 
+model PolicyCover {
+  src: string;
+  alt: string;
+  credit?: string;
+  creditUrl?: url;
+}
+
 model PolicyCard {
   id: string;
   title: string;
@@ -81,6 +88,7 @@ model PolicyCard {
   summary?: string;
   tags: string[];
   example?: boolean;
+  cover?: PolicyCover;
 }
 
 model Citation {
@@ -108,7 +116,7 @@ model ChartPoint {
 }
 
 model Chart {
-  kind: "distribution" | "bar" | "metric";
+  kind: "distribution" | "bar" | "metric" | "line" | "pie";
   title: string;
   headline?: string;
   subtitle?: string;
@@ -149,7 +157,7 @@ model PolicyPage {
   asOf: plainDate;
   followerCount?: int32;
   summary: Paragraph[];
-  cover?: { src: string; alt: string; credit?: string; creditUrl?: url };
+  cover?: PolicyCover;
   background: Paragraph[];
   backgroundCharts: Chart[];
   schemes: Scheme[];
@@ -199,6 +207,13 @@ namespace Policies {
   @useAuth(Session) @put @route("/{id}/reaction")
   op setReaction(@path id: string, @body update: ReactionUpdate): NoContentResponse | BadRequest | Unauthorized | NotFound;
 }
+
+@tag("公共政策")
+@get @route("/policy-covers/{id}")
+op policyCover(@path id: string, @header ifNoneMatch?: string):
+  { @header contentType: "image/webp"; @header("etag") etag: string; @body image: bytes; }
+  | { @statusCode statusCode: 304; @header("etag") etag: string; }
+  | NotFound | Unavailable;
 
 @tag("分析")
 @post @route("/analysis") @useAuth(Session)

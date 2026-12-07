@@ -93,6 +93,10 @@ packages/
 
 `packages/crawler` 負責資料來源與解析。實際收錄時保留來源網址、擷取時間和原始文件位置。若日後開放網頁觸發實際擷取，由有權限的 API 排入背景工作。
 
+### 政策封面
+
+`policy_cover` 用 PostgreSQL 的 `bytea` 儲存 WebP 圖檔，並保留替代文字和來源。匯入時透過標準輸入傳入 JSON，其中 `base64` 是 WebP 檔案的 Base64 字串，`alt` 是替代文字，`credit` 與 `creditUrl` 可選填。以 `pnpm policy cover <政策 ID> < cover.json` 新增或更新封面。已發布的政策會透過 `/api/policy-covers/{id}` 提供圖片。
+
 ### 管理頁與模型帳號
 
 以 HTTPS 開啟 `/admin`。管理密碼可由 Dokploy 的 `ADMIN_MASTER_PASSWORD` 提供，或從唯讀的 `admin_secret` volume 載入。密碼至少 16 字元。公開註冊帳號與管理登入各自使用獨立的工作階段。

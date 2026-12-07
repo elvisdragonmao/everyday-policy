@@ -3,6 +3,7 @@ import { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { providerSchema, runNative } from "./features/ai/native.js";
 import { isPolicyId } from "./features/policies/catalog.js";
+import { importCover } from "./features/policies/covers.js";
 import { generate } from "./features/policies/generate.js";
 import { fingerprint, publish } from "./features/policies/publication.js";
 import { seedDemo } from "./features/policies/seed.js";
@@ -18,6 +19,8 @@ if (command === "smoke") {
 	try {
 		if (command === "seed") {
 			console.info(await seedDemo(db));
+		} else if (command === "cover" && value && isPolicyId(value)) {
+			console.info(await importCover(db, value, process.stdin));
 		} else if (command === "generate" && value) {
 			console.info(await generate(db, value, mode === "mock" ? mode : providerSchema.parse(mode), model));
 		} else if (command === "publish" && value) {
@@ -25,7 +28,7 @@ if (command === "smoke") {
 			if (typeof policyId !== "string" || !isPolicyId(policyId)) throw new Error("Expected a valid policyId in the input file");
 			console.info({ policyId, written: await publish(db, policyId, page, { hash: fingerprint(page), model: "manual" }) });
 		} else {
-			throw new Error("Usage: policy-cli seed | generate <policy ID> [mock|codex|claude] [model] | publish <file.json> | smoke <codex|claude>");
+			throw new Error("Usage: policy-cli seed | cover <policy ID> < cover.json | generate <policy ID> [mock|codex|claude] [model] | publish <file.json> | smoke <codex|claude>");
 		}
 	} finally {
 		await db.end();

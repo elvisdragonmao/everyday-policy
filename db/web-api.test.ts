@@ -1,9 +1,11 @@
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
+import { Readable } from "node:stream";
 import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
+import { importCover } from "../apps/api/src/features/policies/covers.js";
 
 const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false };
 const db = new Pool({ host: config.PGHOST, port: config.PGPORT, user: "everyday_policy", database: "everyday_policy", password: config.POSTGRES_PASSWORD });
@@ -46,6 +48,31 @@ test("the newest valid page is used for detail and category filters", async () =
 	expect(detail.json().policy.title).toBe(pickedTitle);
 	const list = await app.inject(`/api/policies?q=${encodeURIComponent(pickedTitle)}&category=${encodeURIComponent("測試分類")}`);
 	expect(list.json()).toMatchObject([{ id: ids[0], title: pickedTitle }]);
+});
+
+test("a stored policy cover is linked in the catalog and served as WebP", async () => {
+	const [id, relatedId, noCover] = ids;
+	const base64 = "UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoBAAEAAgA0JaQAA3AA/vuUAAA=";
+	const metadata = { alt: "測試封面", credit: "測試來源", creditUrl: "https://example.test/cover" };
+	const input = Readable.from([Buffer.from(JSON.stringify({ base64, ...metadata }))]);
+	await importCover(db, id!, input);
+	await db.query("UPDATE generated_page SET content_json=jsonb_set(content_json,'{relatedPolicies}', $2::jsonb) WHERE policy_id=$1 AND input_hash='web-api-fixture'", [
+		relatedId,
+		JSON.stringify([{ id, title: pickedTitle, tags: [] }])
+	]);
+	const list = (await app.inject(`/api/policies?q=${encodeURIComponent(pickedTitle)}`)).json();
+	const page = (await app.inject(`/api/policies/${id}`)).json();
+	expect(page.cover).toMatchObject(metadata);
+	expect(list[0].cover).toEqual(page.cover);
+	const related = (await app.inject(`/api/policies/${relatedId}`)).json();
+	expect(related.relatedPolicies[0].cover).toEqual(page.cover);
+	const image = await app.inject(page.cover.src);
+	expect(image.statusCode).toBe(200);
+	expect(image.headers["content-type"]).toBe("image/webp");
+	expect(image.rawPayload).toEqual(Buffer.from(base64, "base64"));
+	const cached = await app.inject({ url: page.cover.src, headers: { "if-none-match": image.headers.etag } });
+	expect(cached.statusCode).toBe(304);
+	expect((await app.inject(`/api/policy-covers/${noCover}`)).statusCode).toBe(404);
 });
 
 test("analysis can find an older policy and record it in PostgreSQL history", async () => {

@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "./api";
-import { Header, PolicyLink } from "./parts";
+import { EditorialPolicyCard, Header } from "./parts";
 
 const categories = ["全部", "醫療福利", "財政", "社福"];
 export function Explore() {
@@ -22,6 +22,9 @@ export function Explore() {
 			return response.data;
 		}
 	});
+	const cards = policies.data ?? [];
+	const lead = !query && !category ? cards.find(policy => policy.cover) : undefined;
+	const others = cards.filter(policy => policy !== lead);
 	return (
 		<>
 			<Header back={!!query}>{query ? "搜尋" : "探索"}</Header>
@@ -49,10 +52,24 @@ export function Explore() {
 					))}
 				</div>
 			)}
-			<div className="cards policy-grid" aria-live="polite">
-				{policies.data?.map(policy => (
-					<PolicyLink key={policy.id} policy={policy} />
-				))}
+			<div className="explore-edition" aria-live="polite">
+				{lead && (
+					<div className="explore-headlines">
+						<EditorialPolicyCard policy={lead} lead />
+						{others.length > 0 && (
+							<div className="explore-briefs">
+								{others.slice(0, 2).map(policy => (
+									<EditorialPolicyCard key={policy.id} policy={policy} />
+								))}
+							</div>
+						)}
+					</div>
+				)}
+				<div className="explore-grid">
+					{(lead ? others.slice(2) : others).map(policy => (
+						<EditorialPolicyCard key={policy.id} policy={policy} />
+					))}
+				</div>
 			</div>
 			{policies.isError && <p role="alert">{policies.error.message}</p>}
 			{policies.data?.length === 0 && <p role="status">找不到相關政策</p>}
