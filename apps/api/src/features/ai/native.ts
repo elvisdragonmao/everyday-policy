@@ -7,12 +7,21 @@ import { z } from "zod";
 
 export const providerSchema = z.enum(["codex", "claude"]);
 export type NativeProvider = z.infer<typeof providerSchema>;
+/** A model name or alias for the native CLI, e.g. "sonnet" for claude or "gpt-5.5" for codex. */
+export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
 
 const execute = promisify(execFile);
 const claudeLogin = z.object({ loggedIn: z.literal(true), authMethod: z.literal("claude.ai"), apiProvider: z.literal("firstParty") });
-const claudeOutput = z.object({ is_error: z.literal(false), result: z.string() });
+const claudeOutput = z.object({
+	is_error: z.literal(false),
+	result: z.string(),
+	total_cost_usd: z.number().optional(),
+	duration_ms: z.number().optional(),
+	usage: z.record(z.string(), z.unknown()).optional()
+});
 
-export async function runNative(provider: NativeProvider, prompt: string): Promise<unknown> {
+export async function runNative(provider: NativeProvider, prompt: string, model?: string): Promise<unknown> {
+	if (model !== undefined) modelSchema.parse(model);
 	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
 	const env = {
 		PATH: process.env.PATH,
@@ -38,6 +47,7 @@ export async function runNative(provider: NativeProvider, prompt: string): Promi
 		const args =
 			provider === "codex"
 				? [
+						...(model ? ["-c", `model="${model}"`] : []),
 						"-a",
 						"never",
 						"-c",
@@ -59,6 +69,7 @@ export async function runNative(provider: NativeProvider, prompt: string): Promi
 						"-"
 					]
 				: [
+						...(model ? ["--model", model] : []),
 						"--print",
 						"--output-format",
 						"json",
@@ -76,7 +87,14 @@ export async function runNative(provider: NativeProvider, prompt: string): Promi
 			const run = execute(executable, args, { cwd, env, timeout: 120_000, maxBuffer: 4 * 1024 * 1024 });
 			run.child.stdin?.on("error", () => {}).end(prompt);
 			const { stdout } = await run;
-			const output = provider === "claude" ? claudeOutput.parse(JSON.parse(stdout)).result : stdout;
+			let output = stdout;
+			if (provider === "claude") {
+				const reply = claudeOutput.parse(JSON.parse(stdout));
+				const { input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens } = (reply.usage ?? {}) as Record<string, number | undefined>;
+				const input = (input_tokens ?? 0) + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0);
+				console.error(JSON.stringify({ native: "claude", model: model ?? "default", inputTokens: input, outputTokens: output_tokens, costUsd: reply.total_cost_usd, ms: reply.duration_ms }));
+				output = reply.result;
+			}
 			return JSON.parse(output.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1"));
 		} catch {
 			throw new Error(`${executable} did not return valid JSON with the current login`);

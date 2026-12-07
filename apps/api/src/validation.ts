@@ -15,6 +15,13 @@ export function readModel<Name extends keyof ApiModels>(name: Name, value: unkno
 	if (validate?.(value)) return value as ApiModels[Name];
 }
 
+/** Why a value fails a model, for logs: the first few schema errors as "path message". */
+export function modelErrors(name: keyof ApiModels, value: unknown, limit = 3) {
+	const validate = validator.getSchema(schemaId + "#/components/schemas/" + name);
+	if (!validate || validate(value)) return [];
+	return (validate.errors ?? []).slice(0, limit).map(error => `${error.instancePath || "/"} ${error.message ?? "is invalid"}`);
+}
+
 export function problem(reply: FastifyReply, status: number, code: string, message: string) {
 	return reply.code(status).send({ code, message });
 }

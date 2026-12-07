@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { pageFor, type Page } from "./catalog.js";
 
 export const schemaVersion = 1;
-export const promptVersion = "policy-page-v1";
+export const promptVersion = "policy-page-v2";
 
 function canonical(value: unknown): unknown {
 	if (Array.isArray(value)) return value.map(canonical);
@@ -39,6 +39,10 @@ export function verifyEvidence(page: Page, documents: Page["documents"], related
 	const relatedIds = new Set(related.map(policy => policy.id));
 	if (page.documents.some(doc => urls.get(doc.id) !== doc.url)) throw new Error("A published citation has an unrecognized ID or URL");
 	if (page.relatedPolicies.some(policy => !relatedIds.has(policy.id))) throw new Error("A related policy is not in the supplied evidence");
+	const social = new Set(documents.filter(doc => doc.kind === "social").map(doc => doc.id));
+	if ([...page.summary, ...page.background, ...page.schemes, ...page.backgroundCharts].some(entry => entry.sourceIds.some(id => social.has(id)))) {
+		throw new Error("A summary, background, scheme or background chart cites a social post");
+	}
 	if ([...page.backgroundCharts, ...page.viewpointCharts].some(chart => chart.points.some(point => !allowedNumbers.has(point.value)))) {
 		throw new Error("A chart value is not in the supplied statistical records");
 	}
