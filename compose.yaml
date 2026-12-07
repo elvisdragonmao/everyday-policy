@@ -44,10 +44,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     # Existing PG17 volumes keep their previous postgresql.conf.
     command: ["postgres", "-c", "shared_preload_libraries=pg_search"]
-    # Publish to the host (loopback only) so host-run tools — pnpm db:migrate, pnpm test — can reach
-    # it. Set PGPORT in .env if 5432 is taken locally.
-    ports:
-      - "127.0.0.1:${PGPORT:-5432}:5432"
+    # App and migrations connect over the Compose network. Local tools can use compose run --publish.
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
