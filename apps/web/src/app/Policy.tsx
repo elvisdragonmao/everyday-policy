@@ -242,10 +242,10 @@ export function Policy() {
 					))}
 				</section>
 
-				<section className="policy-chapter policy-schemes" id="schemes">
+				<section className="policy-chapter" id="schemes">
 					<h3>法規現狀</h3>
 					{page.schemes.map((scheme, index) => (
-						<details className="disclosure" key={scheme.title} open={index === 0 ? true : undefined}>
+						<details className="surface disclosure" key={scheme.title} open={index === 0 ? true : undefined}>
 							<summary>
 								<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
 								<span>
@@ -253,7 +253,7 @@ export function Policy() {
 									<strong>{scheme.title}</strong>
 								</span>
 							</summary>
-							<div className="scheme-body">
+							<div className="disclosure-body">
 								{scheme.description && <p>{scheme.description}</p>}
 								{scheme.steps.length > 0 && (
 									<>
@@ -343,14 +343,16 @@ export function Policy() {
 									<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
 									<strong>{step.title}</strong>
 								</summary>
-								{step.detail && <p>{step.detail}</p>}
-								{step.action && (
-									<>
-										<h4>我可以做什麼</h4>
-										<p>{step.action}</p>
-									</>
-								)}
-								{step.current && <SourceLinks ids={activeScheme.sourceIds} documents={documents} label="查通過條文與表決" />}
+								<div className="disclosure-body">
+									{step.detail && <p>{step.detail}</p>}
+									{step.action && (
+										<>
+											<h4>我可以做什麼</h4>
+											<p>{step.action}</p>
+										</>
+									)}
+									{step.current && <SourceLinks ids={activeScheme.sourceIds} documents={documents} label="查通過條文與表決" />}
+								</div>
 							</details>
 						))}
 					</>

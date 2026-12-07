@@ -731,11 +731,7 @@ a.metadata {
 .chart th {
 	text-align: left;
 }
-.disclosure {
-	border-bottom: 1px solid var(--line);
-	padding: 7px 0 11px;
-}
-.disclosure summary {
+.disclosure > summary {
 	display: flex;
 	gap: 9px;
 	align-items: center;
@@ -743,10 +739,10 @@ a.metadata {
 	cursor: pointer;
 	list-style: none;
 }
-.disclosure summary::-webkit-details-marker {
+.disclosure > summary::-webkit-details-marker {
 	display: none;
 }
-.disclosure summary strong {
+.disclosure > summary strong {
 	display: block;
 }
 .disclosure-arrow {
@@ -760,33 +756,18 @@ a.metadata {
 .disclosure h4 {
 	margin-top: 8px;
 }
-.policy-schemes {
-	border: 0;
-	gap: 0;
-}
-.policy-schemes > h3 {
-	border-bottom: 1px solid var(--line);
-	padding-bottom: 7px;
-	margin-bottom: 6px;
-}
-.policy-schemes > .disclosure {
-	border: 0;
-	padding: 0;
-}
-.policy-schemes summary {
-	min-height: 48px;
-	padding-block: 4px;
-}
-.policy-schemes summary:hover strong {
+.disclosure > summary:hover strong {
 	text-decoration: underline;
 	text-underline-offset: 0.18em;
 }
-.scheme-body {
+.disclosure-body {
 	margin-inline-start: 25px;
-	padding-bottom: 11px;
 }
-.scheme-body > p:first-child {
-	margin-top: 2px;
+.popup .disclosure > summary {
+	min-height: 44px;
+}
+.popup .disclosure-body {
+	padding-bottom: 10px;
 }
 .procedure-link {
 	display: inline-flex;
@@ -817,16 +798,13 @@ a.metadata {
 	color: var(--muted);
 }
 .timeline li span {
-	padding: 4px;
+	padding: 4px 2px;
 }
 .timeline li[aria-current="step"] span {
 	color: var(--green);
 	background: var(--soft);
 	border-radius: 5px;
 	font-weight: 700;
-}
-.scheme-body .timeline li[aria-current="step"] span {
-	background: transparent;
 }
 .document {
 	display: grid;
@@ -865,6 +843,8 @@ a.metadata {
 	justify-content: space-between;
 	align-items: center;
 	gap: 12px;
+	border-bottom: 1px solid var(--line);
+	padding-bottom: 5px;
 	margin-bottom: 10px;
 }
 .popup > a {
