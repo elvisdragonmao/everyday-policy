@@ -23,6 +23,8 @@ model NotFound { @statusCode statusCode: 404; @body body: Problem; }
 @error
 model Conflict { @statusCode statusCode: 409; @body body: Problem; }
 @error
+model PayloadTooLarge { @statusCode statusCode: 413; @body body: Problem; }
+@error
 model TooManyRequests { @statusCode statusCode: 429; @body body: Problem; }
 @error
 model Unavailable { @statusCode statusCode: 503; @body body: Problem; }
@@ -39,6 +41,12 @@ model Credentials {
   @minLength(8) @maxLength(128) password: string;
 }
 
+model HistoryItem {
+  title: string;
+  policyId?: string;
+  tags: string[];
+}
+
 model Profile {
   email: Email;
   analysisCount: int32;
@@ -52,6 +60,7 @@ namespace Account {
   @post @route("/login") op login(@body credentials: Credentials): Profile | AccountError;
   @useAuth(Session) @post @route("/logout") op logout(): NoContentResponse;
   @useAuth(Session) @get @route("/me") op me(): Profile | Unauthorized;
+  @useAuth(Session) @get @route("/history") op history(): HistoryItem[] | Unauthorized;
 }
 
 model PolicyCard {
@@ -75,7 +84,7 @@ model Citation {
 
 model Paragraph {
   text: string;
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model ChartPoint {
@@ -95,7 +104,7 @@ model Chart {
   unit?: string;
   scope?: string;
   period?: string;
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model TimelineStep {
@@ -112,14 +121,14 @@ model Scheme {
   description: string;
   milestone?: string;
   steps: TimelineStep[];
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model Viewpoint {
   title: string;
   attribution: string;
   text: string;
-  sourceIds: string[];
+  @minItems(1) sourceIds: string[];
 }
 
 model PolicyPage {
@@ -140,8 +149,14 @@ model PolicyPage {
 
 model Choice { id: string; label: string; }
 model FocusQuestion { prompt: string; choices: Choice[]; }
+model AnalysisImage {
+  contentType: "image/png" | "image/jpeg" | "image/webp";
+  @minLength(4) @maxLength(2097152) base64: string;
+}
+
 model AnalysisRequest {
-  @minLength(1) @maxLength(2000) description: string;
+  @maxLength(2000) description: string;
+  image?: AnalysisImage;
   input: "text" | "voice";
   @maxItems(3) answers?: string[];
 }
@@ -155,19 +170,20 @@ model AnalysisResult {
 @tag("公共政策")
 @route("/policies")
 namespace Policies {
-  @get op list(@query @maxLength(200) q?: string, @query @maxLength(80) category?: string): PolicyCard[] | BadRequest;
+  @get op list(@query @maxLength(200) q?: string, @query @maxLength(80) category?: string): PolicyCard[] | BadRequest | Unavailable;
   @get @route("/{id}") op get(@path id: string): PolicyPage | NotFound | Unavailable;
 }
 
 @tag("分析")
 @post @route("/analysis") @useAuth(Session | NoAuth)
-op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | TooManyRequests;
+op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
 
 @tag("追蹤")
 @route("/following")
 @useAuth(Session)
 namespace Following {
   @get op list(): PolicyCard[] | Unauthorized;
+  @get @route("/{id}") op status(@path id: string): { followed: boolean } | Unauthorized;
   @put @route("/{id}") op add(@path id: string): NoContentResponse | Unauthorized | NotFound;
   @delete @route("/{id}") op remove(@path id: string): NoContentResponse | Unauthorized;
 }

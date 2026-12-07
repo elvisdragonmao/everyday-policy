@@ -7,8 +7,8 @@
 		"dist"
 	],
 	"scripts": {
-		"build": "tsc",
-		"dev": "tsc --watch --preserveWatchOutput"
+		"build": "pnpm -w api:generate && tsc",
+		"dev": "pnpm -w api:generate && tsc --watch --preserveWatchOutput"
 	},
 	"dependencies": {
 		"zod": "^4"

@@ -7,7 +7,7 @@ export type ApiModels = components["schemas"];
 const schemaId = "https://everyday-policy.local/openapi";
 const validator = new Ajv({ strict: false });
 const addFormats = createRequire(import.meta.url)("ajv-formats") as (ajv: Ajv, formats: string[]) => void;
-addFormats(validator, ["uri", "date"]);
+addFormats(validator, ["uri", "date", "int32", "double"]);
 validator.addSchema({ $id: schemaId, components: apiSpecification.components });
 
 export function readModel<Name extends keyof ApiModels>(name: Name, value: unknown): ApiModels[Name] | undefined {

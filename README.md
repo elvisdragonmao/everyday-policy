@@ -24,7 +24,7 @@
 
 本機開發需要先啟動 PostgreSQL 並執行 `pnpm db:migrate`。使用 `pnpm dev` 啟動服務後，在 `/api-docs/` 查看 Scalar。TypeSpec 和 Prompt 契約見 [apps/api/spec](apps/api/spec/) 與 [docs/ai-prompts.md](docs/ai-prompts.md)。
 
-本機預設展示 Hi-Fi 參考資料。Compose 可設定 `DEMO_DATA=true` 展示相同範例。正式預設只讀已寫入 `generated_page` 並通過 `PolicyPage` 驗證的快照。原型裡的統計、政策狀態和文件入口是示範資料。線上分析目前用文字查詢與聚焦問題走通互動，資料管線按 Prompt 契約接入模型與混合檢索。
+所有政策分析頁都由 PostgreSQL 的 `generated_page` 提供，須符合 `PolicyPage` 契約。開發環境可執行 `pnpm build`、`pnpm db:migrate` 和 `pnpm policy seed`，將 Hi-Fi 示範資料實際寫入 PostgreSQL。示範政策只在 `DEMO_DATA=true` 或本機開發時顯示。正式資料由批次程序寫入同一張表。
 
 ## 本機開發
 
@@ -100,3 +100,14 @@ packages/
 管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 
 Claude 使用部署者的 Anthropic Console API 金鑰。金鑰從伺服器環境提供，管理頁顯示設定狀態。 [Claude Code 認證說明](https://code.claude.com/docs/en/legal-and-compliance)
+
+### 分析模型與離線發布
+
+- `AI_MODE=mock` 以同一套 API 在資料庫中比對文字、聚焦問題及取回政策頁，方便開發和驗證。圖片也會送至同一端點並驗證格式。
+- `AI_MODE=openai` 使用 OpenAI Responses API 產生查詢和聚焦問題。圖片會隨查詢送至支援圖像的模型。以 BM25 和已發布頁面的向量找候選，線上不生成政策頁。
+- `AI_MODE=auto` 依是否有環境變數 `OPENAI_API_KEY` 選擇模式。付費查詢需要登入。使用 `OPENAI_DAILY_REQUEST_LIMIT` 限制全站每日 OpenAI 請求數，預設 100 次。模型可用 `OPENAI_MODEL` 調整。
+- 驗證一次真實 API 呼叫可執行 `pnpm policy smoke`，Docker 部署可執行 `docker compose exec app node dist/policy-cli.js smoke`。此操作會消耗一次 API 額度。
+- 使用 `pnpm policy generate <政策 ID>` 讀取已匯入的關聯資料，產生、驗證及發布頁面。付費模式同時儲存頁面的檢索向量。使用 `pnpm policy publish <檔案.json>` 可直接發布 `{ "policyId": "...", "page": { ... } }`。
+- Dokploy 預設使用 `TRUST_PROXY_HOST=dokploy-traefik`。其他反向代理環境應設定可信代理的 DNS 名稱。
+
+[OpenAI Responses API](https://developers.openai.com/api/docs/guides/structured-outputs) · [圖像輸入](https://developers.openai.com/api/docs/guides/images-vision)

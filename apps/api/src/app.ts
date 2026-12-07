@@ -6,13 +6,16 @@ import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { registerAccountRoutes } from "./features/accounts/routes.js";
 import { registerAdminRoutes } from "./features/admin/routes.js";
+import { AiService } from "./features/ai/service.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
+import { loadProxy } from "./proxy.js";
 import { jsonError, problem } from "./validation.js";
 
 export async function createApp(config: ReturnType<typeof readConfig>) {
-	const app = fastify({ logger: true });
+	const proxy = await loadProxy(config.TRUST_PROXY_HOST);
+	const app = fastify({ logger: true, trustProxy: proxy.trustProxy });
 	const database = createPool(config);
 
 	database.on("error", error => app.log.error({ err: error }, "Idle database connection failed"));
@@ -21,6 +24,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	await app.register(cookie);
 	await app.register(rateLimit, {
 		global: false,
+		keyGenerator: proxy.rateKey,
 		errorResponseBuilder: () => ({ statusCode: 429, code: "rate_limit", message: "操作太頻繁，請稍後再試" })
 	});
 	app.addHook("onRequest", async (request, reply) => {
@@ -33,6 +37,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	});
 	app.setErrorHandler((error, _request, reply) => {
 		const status = (error as { statusCode?: number }).statusCode ?? 500;
+		if (status === 429) return problem(reply, 429, "rate_limit", "操作太頻繁，請稍後再試");
 		if (status >= 400 && status < 500) return problem(reply, status, "invalid_request", error instanceof Error ? error.message : "輸入有誤");
 		return jsonError(reply, error);
 	});
@@ -45,7 +50,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 		codexHome: config.CODEX_HOME,
 		claudeEnabled: Boolean(config.ANTHROPIC_API_KEY)
 	});
-	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production");
+	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", new AiService(database, config));
 	registerCrawlerRoutes(app);
 
 	if (config.WEB_ROOT) {
