@@ -123,9 +123,20 @@ def test_load_stores_laws_articles_and_one_raw_document_each(conn):
 
 def test_reloading_an_amended_law_updates_and_drops_articles(conn):
     moj_law.load(conn, moj_law.parse_laws({"Laws": [REPEALED]}))
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO chunk (owner_type, owner_id, seq, text) "
+            "SELECT 'law_article', id, 0, text FROM law_article"
+        )
+    moj_law.load(conn, moj_law.parse_laws({"Laws": [REPEALED]}))
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*) FROM chunk")
+        assert cur.fetchone() == (2,)
     amended = {**REPEALED, "LawArticles": [{"ArticleType": "A", "ArticleNo": "第 3 條", "ArticleContent": "修正後"}]}
     moj_law.load(conn, moj_law.parse_laws({"Laws": [amended]}))
     assert _articles(conn, "X0000001") == [("3", "修正後")]
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM law")
         assert cur.fetchone()[0] == 1
+        cur.execute("SELECT count(*) FROM chunk")
+        assert cur.fetchone() == (0,)

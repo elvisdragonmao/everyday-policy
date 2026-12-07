@@ -188,14 +188,26 @@ def load(conn: psycopg.Connection, laws: Iterable[Law]) -> dict[str, int]:
             law_id = cur.fetchone()[0]
             cur.executemany(
                 """
-                INSERT INTO law_article (law_id, article_no, text) VALUES (%s, %s, %s)
-                ON CONFLICT (law_id, article_no) DO UPDATE SET text = EXCLUDED.text
-                WHERE law_article.text IS DISTINCT FROM EXCLUDED.text
+                WITH changed AS (
+                    INSERT INTO law_article (law_id, article_no, text) VALUES (%s, %s, %s)
+                    ON CONFLICT (law_id, article_no) DO UPDATE SET text = EXCLUDED.text
+                    WHERE law_article.text IS DISTINCT FROM EXCLUDED.text
+                    RETURNING id
+                )
+                DELETE FROM chunk USING changed
+                WHERE owner_type = 'law_article' AND owner_id = changed.id
                 """,
                 [(law_id, article.code, article.text) for article in law.articles],
             )
             cur.execute(
-                "DELETE FROM law_article WHERE law_id = %s AND NOT (article_no = ANY(%s))",
+                """
+                WITH removed AS (
+                    DELETE FROM law_article WHERE law_id = %s AND NOT (article_no = ANY(%s))
+                    RETURNING id
+                )
+                DELETE FROM chunk USING removed
+                WHERE owner_type = 'law_article' AND owner_id = removed.id
+                """,
                 (law_id, [article.code for article in law.articles]),
             )
         counts["laws"] += 1
