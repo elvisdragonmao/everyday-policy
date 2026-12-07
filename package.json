@@ -4,8 +4,8 @@
 	"type": "module",
 	"scripts": {
 		"api:generate": "pnpm --filter @everyday-policy/api run generate",
-		"build": "pnpm api:generate && pnpm -r run build",
-		"build:packages": "pnpm api:generate && pnpm --filter \"./packages/*\" run build",
+		"build": "pnpm -r run build",
+		"build:packages": "pnpm --filter \"./packages/*\" run build",
 		"crawl:dry-run": "uv run --project packages/crawler crawler --dry-run",
 		"db:migrate": "node --env-file-if-exists=.env db/migrate.js up",
 		"db:migrate:down": "node --env-file-if-exists=.env db/migrate.js down",
