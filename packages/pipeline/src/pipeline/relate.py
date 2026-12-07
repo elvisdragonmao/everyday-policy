@@ -145,6 +145,25 @@ _BM25_QUERY = """
 """
 
 
+def bm25_segments(conn: psycopg.Connection) -> int:
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM paradedb.index_info('chunk_search')")
+        return int(cursor.fetchone()[0])
+
+
+def rebuild_bm25_index(conn: psycopg.Connection) -> None:
+    """Rebuild the BM25 index from the table's live rows, into one segment (migration 0013).
+
+    pg_search's BM25 statistics are per segment, and rows inserted by a transaction that rolled
+    back stay in them until a rebuild; neither shows in the segment count, since merges fold
+    them into one. So relate and the evals always rebuild before scoring (well under a second
+    for 30k chunks). It runs in the caller's transaction: commit to keep it.
+    """
+
+    with conn.cursor() as cursor:
+        cursor.execute("REINDEX INDEX chunk_search")
+
+
 def bm25_documents(conn: psycopg.Connection, texts: list[str], exclude: set[int], *,
                    depth: int = BM25_DEPTH, keep: set[int] | None = None) -> dict[int, float]:
     """The `bm25` method: Σ over query chunks of BM25(best chunk of D) / BM25(best chunk overall).
@@ -336,6 +355,9 @@ def relate(conn: psycopg.Connection, *, policy_ids: list[int] | None = None, top
     import sys
     import time
 
+    rebuild_bm25_index(conn)
+    if commit:
+        conn.commit()
     own, texts = load_policies(conn)
     unofficial = unofficial_sources(conn)
     todo = sorted(own) if policy_ids is None else sorted(set(policy_ids) & set(own))

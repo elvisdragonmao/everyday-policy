@@ -212,3 +212,13 @@ def test_social_posts_are_neither_query_nor_candidate(conn):
     assert all(source != post for (_, source), found_by in sources.items() if found_by == "similarity")
     assert (fire, rent_src[0]) not in sources
     assert sources[(fire, post)] == "keyword"  # the crawler's link is untouched
+
+
+def test_rebuild_bm25_index_leaves_one_segment_and_stable_scores(conn):
+    _corpus(conn)
+    relate.rebuild_bm25_index(conn)
+    assert relate.bm25_segments(conn) == 1
+    own, texts = relate.load_policies(conn)
+    first = {p: relate.relate_policy(conn, p, own, texts).sources for p in own}
+    relate.rebuild_bm25_index(conn)
+    assert {p: relate.relate_policy(conn, p, own, texts).sources for p in own} == first

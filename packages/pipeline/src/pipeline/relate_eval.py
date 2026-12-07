@@ -259,6 +259,8 @@ def cohen_kappa(a: list[int], b: list[int], *, weights: str | None = None, level
 
 def evaluate_links(conn: psycopg.Connection, model: Model, *, run_judge: bool = False, seed: int = 0,
                    client: httpx.Client | None = None, progress: bool = True) -> dict:
+    relate.rebuild_bm25_index(conn)  # reproducible BM25 statistics (migration 0013)
+    conn.commit()
     corpus = relate.load_corpus(conn, model)
     testset = load_testset(conn, corpus, model, seed=seed)
     policies = testset["policies"]

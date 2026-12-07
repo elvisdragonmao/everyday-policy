@@ -8,12 +8,14 @@ These are measurements of proposed changes to the chosen `bm25` linker. They reu
 | `chapters_testset.json` | 24 國家施政計畫 chapters, sampled by `md5(source_id:seed)` | first `eval chapters` run, then **never rewritten** |
 | `chapters_runs.json` | For each sampled chapter, its plan's top 10 (`plan`) and its own top 10 (`chapter`), with scores | every `eval chapters` run |
 | `chapters_qrels.jsonl` | Gemma grades (0–3) of each pooled (chapter, document) pair, judged against the chapter | `eval chapters --judge`, one line appended per judged pair |
+| `law_chunks_runs.json`, `law_chunks.json` | `bm25` top 10 on `../testset.json` without and with the law articles chunked (in a rolled-back transaction), and metrics on the shared `../qrels.jsonl` | `pipeline eval laws [--judge]` |
 | `chapters.json` | Metrics per list, with bootstrap 95% CI and a paired randomization test, plus the ministries each plan's top 10 names | every `eval chapters` run |
 
 To reproduce:
 
 ```
 pipeline eval cutoff
+pipeline eval laws --model qwen3 [--judge]
 pipeline eval chapters            # recomputes from the committed judgments
 pipeline eval chapters --judge    # only if the runs pool new pairs
 ```
