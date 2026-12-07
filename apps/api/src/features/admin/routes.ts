@@ -9,7 +9,7 @@ const adminCookie = "policy_admin";
 const ttl = 60 * 60;
 const prefix = "/api/admin";
 
-export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { secure: boolean; master?: string; codexHome?: string; claudeEnabled: boolean }) {
+export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { secure: boolean; master?: string; codexHome?: string }) {
 	const master = config.master;
 	const codex = new CodexLogin(config.codexHome);
 	const options = sessionOptions(config.secure, ttl);
@@ -84,7 +84,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 	app.get(prefix + "/providers", async (request, reply) => {
 		const owner = await admin(request);
 		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
-		const claude: ApiModels["ProviderStatus"] = { provider: "claude", state: config.claudeEnabled ? "ready" : "unavailable" };
+		const claude: ApiModels["ProviderStatus"] = { provider: "claude", state: "external" };
 		return reply.send([await codex.status(owner), claude]);
 	});
 
@@ -96,7 +96,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 		async (request, reply) => {
 			const owner = await admin(request);
 			if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
-			if (request.params.provider !== "codex") return problem(reply, 503, "provider_unavailable", "請在伺服器設定 Claude API 金鑰");
+			if (request.params.provider !== "codex") return problem(reply, 503, "provider_external", "請在自己的終端機使用 claude auth login");
 			return withOwnerLock(owner, async () => {
 				const status = await codex.status(owner);
 				if ((await admin(request)) !== owner) return problem(reply, 401, "admin_required", "請先登入管理頁");

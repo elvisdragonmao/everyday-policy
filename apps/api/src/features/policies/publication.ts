@@ -23,21 +23,13 @@ export function fingerprint(input: unknown) {
 		.digest("hex");
 }
 
-export async function publish(db: Pool | PoolClient, id: string, output: unknown, options: { hash: string; model: string; embedding?: number[] }) {
+export async function publish(db: Pool | PoolClient, id: string, output: unknown, options: { hash: string; model: string }) {
 	const page = pageFor(id, output);
 	if (!page) throw new Error("Page does not satisfy PolicyPage or contains an invalid source reference");
 	const result = await db.query(
-		`INSERT INTO generated_page (policy_id,content_json,cited_ids,chart_json,model,input_hash,search_embedding)
-		VALUES ($1,$2,$3,$4,$5,$6,$7::vector) ON CONFLICT (policy_id,input_hash) DO NOTHING`,
-		[
-			id,
-			JSON.stringify(page),
-			JSON.stringify(page.documents.map(doc => doc.id)),
-			JSON.stringify([...page.backgroundCharts, ...page.viewpointCharts]),
-			options.model,
-			options.hash,
-			options.embedding ? JSON.stringify(options.embedding) : null
-		]
+		`INSERT INTO generated_page (policy_id,content_json,cited_ids,chart_json,model,input_hash)
+		VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (policy_id,input_hash) DO NOTHING`,
+		[id, JSON.stringify(page), JSON.stringify(page.documents.map(doc => doc.id)), JSON.stringify([...page.backgroundCharts, ...page.viewpointCharts]), options.model, options.hash]
 	);
 	return Boolean(result.rowCount);
 }
