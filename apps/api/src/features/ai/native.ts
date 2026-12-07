@@ -37,7 +37,27 @@ export async function runNative(provider: NativeProvider, prompt: string): Promi
 
 		const args =
 			provider === "codex"
-				? ["-a", "never", "-c", 'web_search="disabled"', "exec", "--ignore-user-config", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only", "-"]
+				? [
+						"-a",
+						"never",
+						"-c",
+						'web_search="disabled"',
+						"--disable",
+						"shell_tool",
+						"--disable",
+						"unified_exec",
+						"--disable",
+						"computer_use",
+						"--disable",
+						"plugins",
+						"exec",
+						"--ignore-user-config",
+						"--ephemeral",
+						"--skip-git-repo-check",
+						"--sandbox",
+						"read-only",
+						"-"
+					]
 				: [
 						"--print",
 						"--output-format",
