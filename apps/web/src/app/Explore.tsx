@@ -1,0 +1,61 @@
+import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { api } from "./api";
+import { Header, PolicyLink } from "./parts";
+
+const categories = ["全部", "醫療福利", "財政", "社福"];
+export function Explore() {
+	const [params, setParams] = useSearchParams();
+	const query = params.get("q") ?? "";
+	const category = params.get("category") ?? "";
+	const [input, setInput] = useState(query);
+	useEffect(() => {
+		setInput(query);
+	}, [query]);
+	const policies = useQuery({
+		queryKey: ["policies", query, category],
+		queryFn: async () => {
+			const response = await api.GET("/api/policies", { params: { query: { q: query || undefined, category: category || undefined } } });
+			if (!response.data) throw new Error(response.error?.message ?? "暫時無法使用");
+			return response.data;
+		}
+	});
+	return (
+		<>
+			<Header back={!!query}>{query ? "搜尋" : "探索"}</Header>
+			<form
+				className="field search"
+				role="search"
+				onSubmit={event => {
+					event.preventDefault();
+					setParams(input.trim() ? { q: input.trim() } : {});
+				}}
+			>
+				<button type="submit" className="icon-button" aria-label="搜尋">
+					<MagnifyingGlassIcon size={21} />
+				</button>
+				<input className="search-field" value={input} onChange={event => setInput(event.target.value)} maxLength={200} aria-label="搜尋政策、生活關鍵字" placeholder="搜尋政策、生活關鍵字" />
+			</form>
+			{query ? (
+				<h2 className="section-gap">搜尋結果</h2>
+			) : (
+				<div className="chips">
+					{categories.map((name, index) => (
+						<button className="chip" type="button" key={name} aria-pressed={category === (index ? name : "")} onClick={() => setParams(index ? { category: name } : {})}>
+							{name}
+						</button>
+					))}
+				</div>
+			)}
+			<div className="cards" aria-live="polite">
+				{policies.data?.map(policy => (
+					<PolicyLink key={policy.id} policy={policy} />
+				))}
+			</div>
+			{policies.isError && <p role="alert">{policies.error.message}</p>}
+			{policies.data?.length === 0 && <p role="status">找不到相關政策</p>}
+		</>
+	);
+}

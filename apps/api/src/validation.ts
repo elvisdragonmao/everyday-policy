@@ -1,0 +1,25 @@
+import { apiSpecification, type components } from "@everyday-policy/contracts";
+import { Ajv } from "ajv";
+import type { FastifyReply } from "fastify";
+import { createRequire } from "node:module";
+
+export type ApiModels = components["schemas"];
+const schemaId = "https://everyday-policy.local/openapi";
+const validator = new Ajv({ strict: false });
+const addFormats = createRequire(import.meta.url)("ajv-formats") as (ajv: Ajv, formats: string[]) => void;
+addFormats(validator, ["uri", "date", "int32", "double"]);
+validator.addSchema({ $id: schemaId, components: apiSpecification.components });
+
+export function readModel<Name extends keyof ApiModels>(name: Name, value: unknown): ApiModels[Name] | undefined {
+	const validate = validator.getSchema<ApiModels[Name]>(schemaId + "#/components/schemas/" + name);
+	if (validate?.(value)) return value as ApiModels[Name];
+}
+
+export function problem(reply: FastifyReply, status: number, code: string, message: string) {
+	return reply.code(status).send({ code, message });
+}
+
+export function jsonError(reply: FastifyReply, error: unknown) {
+	reply.log.error({ err: error }, "API request failed");
+	return problem(reply, 503, "unavailable", "暫時無法使用");
+}

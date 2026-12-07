@@ -13,6 +13,7 @@
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"preinstall": "npx only-allow pnpm",
+		"policy": "node --env-file-if-exists=.env apps/api/dist/policy-cli.js",
 		"prepare": "sh -c 'if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then git config core.hooksPath .githooks; fi'",
 		"test": "vitest run",
 		"test:crawler": "uv run --project packages/crawler pytest packages/crawler/tests"
