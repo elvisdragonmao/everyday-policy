@@ -8,7 +8,9 @@ import { Navigation } from "./parts";
 
 function Screens() {
 	const { pathname } = useLocation();
-	useEffect(() => window.scrollTo(0, 0), [pathname]);
+	useEffect(() => {
+		window.scrollTo(0, 0);
+	}, [pathname]);
 	const showNavigation = ["/", "/explore", "/following", "/me"].includes(pathname);
 	return (
 		<>
