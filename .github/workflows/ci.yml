@@ -39,4 +39,13 @@ jobs:
 
       - name: Crawler tests (Python)
         # DB-backed tests skip without a Postgres service; the harness tests run.
-        run: uv run --project packages/crawler pytest
+        working-directory: packages/crawler
+        run: uv run pytest
+
+      - name: Pipeline tests (Python)
+        working-directory: packages/pipeline
+        run: uv run pytest
+
+      - name: Embedding service tests (Python)
+        working-directory: packages/embed-service
+        run: uv run pytest
