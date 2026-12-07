@@ -68,12 +68,24 @@ test("analysis can find an older policy and record it in PostgreSQL history", as
 	expect(history.json()).toMatchObject([{ policyId: ids[0], title: pickedTitle }]);
 });
 
+test("the session check is anonymous but analysis requires a valid session", async () => {
+	const guest = await app.inject("/api/account/session");
+	expect(guest.statusCode).toBe(200);
+	expect(guest.json()).toEqual({});
+	const user = await app.inject({ url: "/api/account/session", headers: { cookie } });
+	expect(user.json()).toMatchObject({ account: { email } });
+	const analysis = await app.inject({ method: "POST", url: "/api/analysis", payload: { description: "長輩健保費", input: "text" } });
+	expect(analysis.statusCode).toBe(401);
+	expect(analysis.json()).toMatchObject({ code: "sign_in" });
+	expect(analysis.headers["x-policy-analysis-source"]).toBeUndefined();
+});
+
 test("analysis searches indexed policy text when the title and tags do not match", async () => {
 	const id = ids[0];
 	const keyword = "epindex" + unique.replaceAll("-", "");
 	await db.query("INSERT INTO chunk(owner_type, owner_id, seq, text) VALUES ('policy',$1,0,$2)", [id, keyword]);
 	try {
-		const response = await app.inject({ method: "POST", url: "/api/analysis", payload: { description: keyword, input: "text" } });
+		const response = await app.inject({ method: "POST", url: "/api/analysis", headers: { cookie }, payload: { description: keyword, input: "text" } });
 		expect(response.statusCode).toBe(200);
 		expect(response.json()).toMatchObject({ state: "results", policies: [{ id, title: pickedTitle }] });
 	} finally {
@@ -107,12 +119,12 @@ test("policy reactions persist per account and can be changed or cleared", async
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XmeYAAAAASUVORK5CYII=";
 
-test("public image requests require text and validate image bytes", async () => {
+test("signed-in image requests require text when there is no model and validate image bytes", async () => {
 	for (const [base64, code] of [
 		[png, "image_description"],
 		["bm90IGltYWdl", "image"]
 	] as const) {
-		const response = await app.inject({ method: "POST", url: "/api/analysis", payload: { input: "text", description: "", image: { contentType: "image/png", base64 } } });
+		const response = await app.inject({ method: "POST", url: "/api/analysis", headers: { cookie }, payload: { input: "text", description: "", image: { contentType: "image/png", base64 } } });
 		expect(response.statusCode).toBe(400);
 		expect(response.json().code).toBe(code);
 	}

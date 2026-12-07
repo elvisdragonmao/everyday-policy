@@ -103,7 +103,7 @@ Claude Code 由操作人員在自己的終端機執行 `claude auth login`，並
 
 ### 分析模型與離線發布
 
-- 公開分析把文字、語音轉寫、圖片、最近對話及政策候選傳給 Docker 私網中的 Ollama，並限制模型只能回傳已發布的政策 ID。預設用 Qwen 3.5 2B。候選較多時至多送 34 筆，優先放入符合描述的項目。模型忙碌或不可用時，由資料庫的標題、關鍵詞和 BM25 接手。
+- 使用者登入後，分析服務會把文字、語音轉寫、圖片、最近對話及政策候選傳給 Docker 私網中的 Ollama，並限制模型只能回傳已發布的政策 ID。預設用 Qwen 3.5 2B。候選較多時至多送 34 筆，優先放入符合描述的項目。模型忙碌或不可用時，由資料庫的標題、關鍵詞和 BM25 接手。
 - 使用 `pnpm policy seed`（Docker 為 `docker compose exec app node dist/policy-cli.js seed`）載入可重跑的示範政策。Compose 預設顯示已匯入的示範資料。要隱藏，可設 `DEMO_DATA=false`。
 - 操作人員可在自己的終端機執行 `pnpm policy smoke codex` 或 `pnpm policy smoke claude`，確認目前 CLI 登入可以取得模型回應。
 - `pnpm policy generate <政策 ID> codex` 和 `pnpm policy generate <政策 ID> claude` 會使用操作人員登入的原版 CLI，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。

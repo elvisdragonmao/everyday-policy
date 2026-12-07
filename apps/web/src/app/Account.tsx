@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { api } from "./api";
+import { api, useAccount } from "./api";
 import { Header, Icon, PolicyLink } from "./parts";
 
 export function Login({ register = false }: { register?: boolean }) {
@@ -13,7 +13,7 @@ export function Login({ register = false }: { register?: boolean }) {
 	const label = register ? "註冊" : "登入";
 	return (
 		<>
-			<Header>日常政策所</Header>
+			<Header brand>日常政策所</Header>
 			<section className="login-screen">
 				<h2>{label}</h2>
 				<form
@@ -31,6 +31,7 @@ export function Login({ register = false }: { register?: boolean }) {
 								setError(result.error?.message ?? "暫時無法使用");
 								return;
 							}
+							await cache.cancelQueries({ queryKey: ["account"], exact: true });
 							cache.setQueryData(["account"], result.data);
 							await Promise.all([
 								cache.invalidateQueries({ queryKey: ["following"] }),
@@ -120,15 +121,7 @@ export function Profile() {
 	const cache = useQueryClient();
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
-	const account = useQuery({
-		queryKey: ["account"],
-		queryFn: async () => {
-			const response = await api.GET("/api/account/me");
-			if (response.response.status === 401) return null;
-			if (!response.data) throw new Error(response.error?.message ?? "暫時無法使用");
-			return response.data;
-		}
-	});
+	const account = useAccount();
 	return (
 		<>
 			<Header>我的</Header>

@@ -1,7 +1,8 @@
+import { MicrophoneIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
-import { api, type Models } from "./api";
+import { api, useAccount, type Models } from "./api";
 import { Header, Icon, PolicyLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
@@ -9,15 +10,17 @@ const exampleText = "健保費真的好煩，為什麼有人不用繳，有人�
 const inputLabel = "說說發生了什麼事⋯";
 export function Home() {
 	const navigate = useNavigate();
+	const account = useAccount();
 	const fileInput = useRef<HTMLInputElement>(null);
 	const [error, setError] = useState("");
 	const history = useQuery({
 		queryKey: ["account", "history"],
+		enabled: Boolean(account.data),
 		queryFn: async ({ signal }) => (await api.GET("/api/account/history", { signal })).data ?? []
 	});
 	return (
 		<>
-			<Header>日常政策所</Header>
+			<Header brand>日常政策所</Header>
 			<section className="surface capture">
 				<Link to="/analysis" className="input-start">
 					{inputLabel}
@@ -26,7 +29,7 @@ export function Home() {
 					<Link className="round-button" to="/analysis?voice=1" aria-label="語音輸入">
 						<Icon name="mic" />
 					</Link>
-					<button className="icon-button camera" type="button" aria-label="上傳圖片" onClick={() => fileInput.current?.click()}>
+					<button className="icon-button camera" type="button" aria-label="上傳圖片" disabled={account.isPending} onClick={() => (account.data ? fileInput.current?.click() : navigate("/analysis"))}>
 						<Icon name="camera" />
 					</button>
 				</div>
@@ -123,6 +126,34 @@ const resultsHeading = "以下是你可能感興趣的公共政策";
 const noMatchText = "找不到相關政策，請補充說明。";
 
 export function Analysis() {
+	const account = useAccount();
+	const { pathname, search } = useLocation();
+	if (account.data) return <AnalysisConversation key={account.data.email} />;
+	return (
+		<>
+			<Header back>新的分析</Header>
+			{account.isPending ? (
+				<p role="status">正在確認登入狀態…</p>
+			) : account.isError ? (
+				<section className="surface analysis-sign-in">
+					<p role="alert">暫時無法確認登入狀態。</p>
+					<button className="secondary" type="button" onClick={() => void account.refetch()}>
+						重試
+					</button>
+				</section>
+			) : (
+				<section className="surface analysis-sign-in">
+					<p>請先登入再開始分析。</p>
+					<Link className="primary" to="/login" state={{ returnTo: pathname + search }}>
+						登入
+					</Link>
+				</section>
+			)}
+		</>
+	);
+}
+
+function AnalysisConversation() {
 	const cache = useQueryClient();
 	const navigate = useNavigate();
 	const location = useLocation();
@@ -131,6 +162,7 @@ export function Analysis() {
 	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>("text");
 	const [turns, setTurns] = useState<Turn[]>([]);
 	const [pending, setPending] = useState<Turn>();
+	const [started, setStarted] = useState(false);
 	const [error, setError] = useState("");
 	const [voice, setVoice] = useState(params.has("voice"));
 	const [recording, setRecording] = useState(false);
@@ -145,6 +177,8 @@ export function Analysis() {
 	const fileInput = useRef<HTMLInputElement>(null);
 	const tail = useRef<HTMLDivElement>(null);
 	const currentRequest = useRef<AbortController | null>(null);
+	const composer = useRef<HTMLFormElement>(null);
+	const previousComposerTop = useRef<number | undefined>(undefined);
 
 	useEffect(() => {
 		if (location.state?.image) navigate(location.pathname + location.search, { replace: true, state: null });
@@ -165,6 +199,16 @@ export function Analysis() {
 	useEffect(() => {
 		if (turns.length || pending) tail.current?.scrollIntoView({ block: "end" });
 	}, [turns.length, pending, voice]);
+
+	useLayoutEffect(() => {
+		const field = composer.current;
+		const previousTop = previousComposerTop.current;
+		previousComposerTop.current = undefined;
+		if (!started || !field || previousTop === undefined || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		const offset = previousTop - field.getBoundingClientRect().top;
+		const movement = field.animate([{ transform: `translateY(${offset}px)` }, { transform: "none" }], { duration: 360, easing: "cubic-bezier(.2,.75,.22,1)" });
+		return () => movement.cancel();
+	}, [started]);
 
 	useEffect(() => {
 		if (!recording) return;
@@ -264,6 +308,10 @@ export function Analysis() {
 		const request = new AbortController();
 		currentRequest.current = request;
 		setError("");
+		if (!started) {
+			previousComposerTop.current = composer.current?.getBoundingClientRect().top;
+			setStarted(true);
+		}
 		setPending(turn);
 		try {
 			const response = await api.POST("/api/analysis", {
@@ -271,6 +319,10 @@ export function Analysis() {
 				body: { description: text, input: choice ? "text" : input, answers: choice ? [choice.id] : undefined, context, image: attached ?? previousImage }
 			});
 			if (!response.data) {
+				if (response.response.status === 401) {
+					cache.setQueryData(["account"], null);
+					return;
+				}
 				setError(response.error?.message ?? "暫時無法使用");
 				return;
 			}
@@ -323,11 +375,11 @@ export function Analysis() {
 
 	const messages = pending ? [...turns, pending] : turns;
 	const busy = Boolean(pending);
-	const label = messages.length ? "補充說明" : inputLabel;
+	const label = started ? "補充說明" : inputLabel;
 	return (
 		<>
 			<Header back>{pending ? "分析中" : "新的分析"}</Header>
-			<div className="conversation" role="log" aria-live="polite">
+			<div className={started ? "conversation" : "conversation conversation-empty"} role="log" aria-live="polite">
 				{messages.map(({ text, image, result }, index) => (
 					<div className="conversation-turn" key={index}>
 						<div className="surface conversation-user">
@@ -363,7 +415,8 @@ export function Analysis() {
 				<div ref={tail} />
 			</div>
 			<form
-				className="composer"
+				className={started ? "composer docked" : "composer"}
+				ref={composer}
 				onSubmit={event => {
 					event.preventDefault();
 					void submit();
@@ -379,7 +432,7 @@ export function Analysis() {
 						value={description}
 						onChange={event => setDescription(event.target.value)}
 						aria-label={label}
-						placeholder={messages.length ? "補充說明⋯" : inputLabel}
+						placeholder={started ? "補充說明⋯" : inputLabel}
 						maxLength={2000}
 						rows={2}
 						disabled={busy}
@@ -391,7 +444,7 @@ export function Analysis() {
 					)}
 					<div className="form-actions">
 						<button className="icon-button" type="button" aria-label="語音輸入" disabled={busy} onClick={startVoice}>
-							<Icon name="mic" />
+							<MicrophoneIcon className="icon" aria-hidden="true" />
 						</button>
 						<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => fileInput.current?.click()}>
 							<Icon name="camera" />

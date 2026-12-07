@@ -13,10 +13,12 @@ function Screens() {
 		window.scrollTo(0, 0);
 	}, [pathname]);
 	const showNavigation = ["/", "/explore", "/following", "/me", "/login", "/register"].includes(pathname);
+	const showDesktopNavigation = showNavigation || pathname === "/analysis" || pathname.startsWith("/policies/");
+	const screenClass = ["screen", showNavigation && "with-navigation", showDesktopNavigation && "with-desktop-navigation", pathname === "/analysis" && "analysis-screen"].filter(Boolean).join(" ");
 	return (
 		<>
-			{showNavigation && <Navigation />}
-			<main className={showNavigation ? "screen with-navigation" : pathname === "/analysis" ? "screen analysis-screen" : "screen"}>
+			{showDesktopNavigation && <Navigation desktopOnly={!showNavigation} />}
+			<main className={screenClass}>
 				<Routes>
 					<Route index element={<Home />} />
 					<Route path="/analysis" element={<Analysis />} />

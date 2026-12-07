@@ -70,6 +70,7 @@ namespace Account {
   @post @route("/login") op login(@body credentials: Credentials): Profile | AccountError;
   @useAuth(Session) @post @route("/logout") op logout(): NoContentResponse;
   @useAuth(Session) @get @route("/me") op me(): Profile | Unauthorized;
+  @useAuth(Session | NoAuth) @get @route("/session") op session(): { account?: Profile } | Unavailable;
   @useAuth(Session) @get @route("/history") op history(): HistoryItem[] | Unauthorized;
 }
 
@@ -200,8 +201,8 @@ namespace Policies {
 }
 
 @tag("分析")
-@post @route("/analysis") @useAuth(Session | NoAuth)
-op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | PayloadTooLarge | TooManyRequests | Unavailable;
+@post @route("/analysis") @useAuth(Session)
+op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
 
 @tag("追蹤")
 @route("/following")

@@ -103,6 +103,11 @@ export function registerAccountRoutes(app: FastifyInstance, db: Pool, secure: bo
 		return reply.send(profile(account));
 	});
 
+	app.get("/api/account/session", async request => {
+		const account = await currentAccount(db, request);
+		return account ? { account: profile(account) } : {};
+	});
+
 	app.post("/api/account/logout", async (request, reply) => {
 		const token = request.cookies[sessionCookie];
 		if (token) await db.query("DELETE FROM app_session WHERE token_hash = $1", [tokenDigest(token)]);
