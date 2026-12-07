@@ -4,7 +4,21 @@ import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
 
 export default defineConfig({
-	plugins: [react(), tailwindcss()],
+	plugins: [
+		react(),
+		tailwindcss(),
+		{
+			name: "api-docs-slash",
+			configureServer(server) {
+				server.middlewares.use((request, response, next) => {
+					const [path, query] = request.url?.split("?", 2) ?? [];
+					if (path !== "/api-docs" || !["GET", "HEAD"].includes(request.method ?? "")) return next();
+					response.writeHead(307, { Location: "/api-docs/" + (query ? "?" + query : "") });
+					response.end();
+				});
+			}
+		}
+	],
 	build: {
 		rolldownOptions: {
 			input: [fileURLToPath(new URL("./index.html", import.meta.url)), fileURLToPath(new URL("./api-docs/index.html", import.meta.url))]

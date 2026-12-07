@@ -59,8 +59,8 @@
 	"schemaVersion": 1,
 	"asOf": "2026-11-14",
 	"policy": { "id": "42", "title": "65 歲以上長者健保費中央補助", "tags": ["醫療福利"] },
-	"documents": [],
-	"paragraphs": [{ "topic": "65 歲以上長者，健保費誰來付？" }],
+	"documents": [{ "id": "source-1", "kind": "official", "title": "老人福利法", "url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0050037" }],
+	"paragraphs": [{ "sourceId": "source-1", "anchor": "第 22 條", "text": "此處放來源段落原文。" }],
 	"statistics": [],
 	"events": [],
 	"relatedPolicies": []
@@ -75,7 +75,7 @@
 背景說明這項政策要處理的生活問題。區分生效中的制度、研議中方案、三讀未公布及已施行。
 如有法定程序，逐階段寫出實際進度與日期。沒有可靠資料的階段留空。
 呈現各方立場時列出提出者、理由與原始文件。將社群留言、民調、人口統計及立法院表決分開表達。
-每項事實必須有輸入中的 sourceIds。轉述的每個數字都須保留單位、統計範圍和期間。
+每項包含事實的段落、圖表、方案或看法至少有一個輸入中的 sourceIds。轉述的每個數字都須保留單位、統計範圍和期間。
 圖表可用 distribution、bar 或 metric，回傳結構化數列，勿提供 HTML、SVG、腳本或別的圖表程式。
 分布圖只用同一期間與母體的類別；只有單一數值時用 metric。沒有明確數值時保持空陣列。
 只回傳符合 PolicyPage 的 JSON 物件。保留政策識別碼、來源網址和日期。
@@ -87,4 +87,4 @@
 
 ### 寫入 PostgreSQL
 
-應先用 OpenAPI 中的 `PolicyPage` schema 驗證結構，再檢查輸出政策 ID 與目標一致、所有來源和相關政策 ID 皆在輸入內、引用的數字可回查原文、來源網址使用 HTTPS 或 HTTP。以政策、所有輸入證據、`promptVersion` 和 `schemaVersion` 的內容指紋跳過未改變的版本。每個 `sourceIds` 都要對到輸出的 `documents[].id`，文件網址須與輸入相同。以交易寫入 `generated_page` 的 `policy_id`、`content_json`、`cited_ids`、`model`、`input_hash`。含圖表的完整頁面仍以 `content_json` 為交付資料，`chart_json` 可保留另行處理的圖表中介結果。驗證或寫入失敗時保留前一個已發布版本。
+應先用 OpenAPI 中的 `PolicyPage` schema 驗證結構，再檢查輸出政策 ID 與目標一致、所有來源和相關政策 ID 皆在輸入內、引用的數字可回查原文、來源網址使用 HTTPS 或 HTTP。以政策、所有輸入證據、`promptVersion` 和 `schemaVersion` 的內容指紋跳過未改變的版本。每段事實的 `sourceIds` 至少包含一筆來源，且每一筆都要對到輸出的 `documents[].id`，文件網址須與輸入相同。以交易寫入 `generated_page` 的 `policy_id`、`content_json`、`cited_ids`、`model`、`input_hash`。含圖表的完整頁面仍以 `content_json` 為交付資料，`chart_json` 可保留另行處理的圖表中介結果。驗證或寫入失敗時保留前一個已發布版本。
