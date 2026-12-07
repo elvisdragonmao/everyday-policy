@@ -6,6 +6,7 @@
 //   pnpm db:migrate:down   -> roll back the latest migration (down)
 
 import runner from "node-pg-migrate";
+import pg from "pg";
 
 const direction = process.argv[2] === "down" ? "down" : "up";
 
@@ -33,14 +34,38 @@ const logger = {
 	}
 };
 
+const databaseUrl = {
+	host: process.env.PGHOST ?? "127.0.0.1",
+	port,
+	database: "everyday_policy",
+	user: "everyday_policy",
+	password
+};
+
+// Moving the PG17 volume from Debian bookworm to ParadeDB can change the
+// collation version. Rebuild the user indexes before recording the new version.
+if (direction === "up") {
+	const client = new pg.Client(databaseUrl);
+	await client.connect();
+	try {
+		await client.query("SELECT pg_advisory_lock(7241865325823965)");
+		const { rows } = await client.query(`
+			SELECT datcollversion <> pg_database_collation_actual_version(oid) AS changed
+			FROM pg_database
+			WHERE datname = current_database()
+		`);
+		if (rows[0]?.changed) {
+			console.info("Rebuilding PostgreSQL indexes for the changed collation version");
+			await client.query("REINDEX DATABASE everyday_policy");
+			await client.query("ALTER DATABASE everyday_policy REFRESH COLLATION VERSION");
+		}
+	} finally {
+		await client.end();
+	}
+}
+
 await runner({
-	databaseUrl: {
-		host: process.env.PGHOST ?? "127.0.0.1",
-		port,
-		database: "everyday_policy",
-		user: "everyday_policy",
-		password
-	},
+	databaseUrl,
 	dir: "db/migrations",
 	migrationsTable: "pgmigrations",
 	direction,
