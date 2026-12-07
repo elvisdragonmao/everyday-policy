@@ -1,6 +1,6 @@
 # Workflow
 
-This flowchart reproduces the team's design in Figma — file **人機互動統整與實作**, frame **workflow** ([link](https://www.figma.com/design/Prevq6MUf4pDVSGBxyrMbH/%E4%BA%BA%E6%A9%9F%E4%BA%92%E5%8B%95%E7%B5%B1%E6%95%B4%E8%88%87%E5%AF%A6%E4%BD%9C?node-id=753-493)). It is the source of truth for the pipeline; the written build spec is in [`../Data Collection & Storage Plan for Policy Page Generation.md`](../Data%20Collection%20%26%20Storage%20Plan%20for%20Policy%20Page%20Generation.md).
+This flowchart reproduces the team's design in Figma — file **人機互動統整與實作**, frame **workflow** ([link](https://www.figma.com/design/Prevq6MUf4pDVSGBxyrMbH/%E4%BA%BA%E6%A9%9F%E4%BA%92%E5%8B%95%E7%B5%B1%E6%95%B4%E8%88%87%E5%AF%A6%E4%BD%9C?node-id=753-493)). The Figma frame is the single source of truth for the pipeline; the written build spec is in [`../Data Collection & Storage Plan for Policy Page Generation.md`](../Data%20Collection%20%26%20Storage%20Plan%20for%20Policy%20Page%20Generation.md).
 
 The three offline stages — **爬取資訊 → 關聯資訊 → 生頁面** — run as a batch pipeline. The **使用者查詢** path is the only thing that runs online: it finds a policy and serves the page the batch already built.
 
@@ -95,13 +95,12 @@ flowchart LR
   end
 
   %% crawl -> relate
-  CLEAN --> RE_PARA
   CLEAN --> RE_CHART
   CLEAN --> RE_KW
-  TH --> RE_PARA
-  LAW --> RE_PARA
-  RE_CHART -.-> RE_REL
-  RE_KW -.-> RE_REL
+  TH --> RE_KW
+  LAW --> RE_KW
+  RE_CHART --> RE_PARA
+  RE_KW --> RE_PARA
 
   %% relate -> generate
   RE_REL -->|"for i in 公共政策 · if 有 diff"| GEN_JSON
@@ -115,8 +114,9 @@ flowchart LR
     Q_CHECK["查出的 Policy 最好的 similarity 有沒有過 threshold、candidate 不多"]
     Q_SERVE["直接給頁面"]
     Q_ASK --> Q_MODEL --> Q_SEARCH --> Q_CHECK
-    Q_CHECK -->|"true || i<3"| Q_SERVE
-    Q_CHECK -->|"false; i++"| Q_MODEL
+    Q_CHECK -->|"通過門檻且候選有限"| Q_SERVE
+    Q_CHECK -->|"未通過且尚有嘗試次數"| Q_MODEL
+    Q_CHECK -->|"用完嘗試次數"| Q_FOCUS["提出聚焦問題或回傳查無政策"]
   end
 
   %% the page served online is the one the batch built
@@ -128,9 +128,9 @@ flowchart LR
 | Figma stage | What it does | Code / tables |
 | --- | --- | --- |
 | **爬取資訊** | Crawl 施政報告 / 公共政策 / 資料 / 社群 Threads / 法案; clean to Markdown, summarize, store raw + parsed | `crawler/sources/*`, `raw_document`, `source`, `law`, `law_article` |
-| **洗資料** | Extract PDF text + titles and HTML tags → Markdown → AI 百字 summary → store | `crawler`, `pipeline/summarize.py` |
-| **關聯資訊** | Chunk by paragraph, embed + BM25, use each policy's doc as a query to pull Top-N related policies and documents, store every relation; also charts + keyword table | `pipeline/chunk.py`, `embed.py`, `relate.py`, `charts.py`, `keywords.py`, link tables, `chunk`, `keyword` |
-| **生頁面** | `for i in 公共政策`, `if 有 diff`: assemble JSON → Gemma → validate JSON → store | `pipeline/generate.py`, `generated_page` |
-| **使用者查詢** | 使用者提問 → Gemma 產 query → hybrid search → threshold/candidate check → serve pre-built page, else reformulate and retry (`i < 3`) | `api/` `/search`, `generated_page` |
+| **洗資料** | Extract PDF text + titles and HTML tags → Markdown → AI 百字 summary → store | `crawler` stores Markdown. The 100-character source summary is a planned enrichment |
+| **關聯資訊** | Chunk by paragraph, embed + BM25, use each policy's doc as a query to pull Top-N related policies and documents, store every relation; also charts + keyword table | `pipeline/chunk.py`, `embed.py`, `relate.py`, `crawler/keywords.py`, link tables, `chunk`, `keyword`. Chart production is planned |
+| **生頁面** | `for i in 公共政策`, `if 有 diff`: assemble JSON → Gemma → validate JSON → store | `generated_page` is the publication table. The generation worker is planned |
+| **使用者查詢** | 使用者提問 → Gemma 產 query → hybrid search → threshold/candidate check → serve pre-built page, otherwise reformulate within a three-attempt budget | Planned online API and the `generated_page` table |
 
-> The dotted edge from **存回資料庫** to **直接給頁面** is not drawn in the Figma; it is shown here only to make explicit that the online path serves the page the offline batch produced. Everything else matches the frame node-for-node.
+> The dotted edge from **存回資料庫** to **直接給頁面** is not drawn in the Figma; it is shown here only to make explicit that the online path serves the page the offline batch produced. The frame labels the success edge `true || i<3` and the retry edge `false; i++`. Taken literally they overlap. The Mermaid uses three total attempts, returns a confident match as soon as one exists, and uses the Hi-Fi prototype’s clarification path for unresolved intent before presenting any policy.
