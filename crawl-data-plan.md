@@ -9,7 +9,7 @@ Companion to [`Data Collection & Storage Plan for Policy Page Generation.md`](Da
 Every source, whatever its input type, is normalised to the same shape before it enters the DB:
 
 - **Raw copy first.** Save the exact fetched bytes to `raw_document` (url, content_hash, mime, raw) before parsing. Parsers read the raw copy, never the network.
-- **Clean Markdown body.** Preserve document structure: headings (`#`/`##`/`###`), ordered/unordered lists, tables (GFM pipe tables), blockquotes for forewords/notes. Chinese enumerations (`一、二、三、`, `（一）（二）`, `1. 2.`) become list structure; full-width space (`　`) paragraph indents are stripped and used only as paragraph boundaries.
+- **Clean Markdown body.** Preserve document structure: headings (`#`/`##`/`###`), ordered/unordered lists, tables (GFM pipe tables), blockquotes for forewords/notes. Chinese enumerations (`一、二、三、`, `（一）（二）`, `1. 2.`) become list structure; full-width space (`　`) paragraph indents are stripped and used only as paragraph boundaries. **Implemented:** PDFs via `pymupdf4llm.to_markdown` (`crawler/pdf.py`), the EY `內容` run via `crawler/clean.py`; stored in `raw_document.raw_text` with mime `text/markdown`.
 - **Keywords from emphasis.** Pull **bold** and <u>underlined</u> runs out of the cleaned document into the `keyword` table (`抓粗體`), in addition to free-text `plain_keywords`. In HTML these are `<strong>`/`<b>`/`<u>`; in PDFs they are detected from per-character font weight/flags; in the law and open-data JSON there is no inline emphasis, so keyword candidates come from defined terms, article numbers and quoted law names (`「」`/`《》`).
 - **Metadata.** title, publish/amend date (ROC→Gregorian), category, source URL, attachment links.
 
@@ -34,10 +34,11 @@ These apply to almost every source — handle them once in shared helpers (`craw
 | --- | --- | --- |
 | JSON API / ZIP-of-JSON | `requests` → `.json()`; `ijson` for the ~26 MB law dump (stream) | strip UTF-8 BOM before `json.load` |
 | HTML listing / detail | `requests` + `BeautifulSoup` (lxml) | scope to the main-content container, not site chrome |
-| HTML → Markdown | `markdownify` on the content block | keeps headings/lists/tables/`<strong>`/`<u>` |
-| Digital PDF | `pdfplumber` (text + `extract_tables()`), `pymupdf`/`fitz` as fallback | per-char `fontname`/flags → bold/underline keyword runs |
-| PDF **tables** | ruled/grid tables → `pdfplumber.extract_tables()`; fallback `pymupdf` `page.find_tables()` → `.to_markdown()`/`.to_pandas()`; borderless/merged-cell → `camelot` (lattice/stream) or `tabula` | the 績效報告 budget/KPI tables are mostly ruled, so `pdfplumber` handles them; emit every table as a GFM pipe table |
-| Scanned PDF | `ocrmypdf` + `tesseract` lang `chi_tra` | only when `pdfplumber` returns near-empty text for a page |
+| HTML → Markdown | `markdownify` via `crawler/html.py` `to_markdown()` | keeps headings/lists/GFM tables; include-only (content selector), ATX headings, `-` bullets. **Implemented as the contract** for HTML-body sources — none use it yet (EY bodies are JSON `內容`, the rest are PDFs). |
+| JSON/run text → Markdown | `crawler/clean.py` `enumerated_markdown()` | the EY `內容` field is one run: `一、`/`（一）` → paragraphs, `■`/`●` → bullets, `　` → paragraph break |
+| Digital PDF → Markdown | **`pymupdf4llm.to_markdown(doc, use_ocr=False)`** (`crawler/pdf.py` `to_markdown`) | reconstructs headings, lists and **GFM tables** directly; bold keyword runs come separately from `pymupdf` span flags (`keywords.from_pdf`) |
+| PDF **tables** | handled by `pymupdf4llm` (emits GFM pipe tables) | `pdfplumber.extract_tables()` / `camelot` remain a fallback for hard borderless/merged tables if needed |
+| Scanned PDF (OCR) | `pymupdf4llm` `use_ocr=True` (needs a Tesseract plugin), or `ocrmypdf`+`tesseract` `chi_tra` | **off by default** (bulk speed); a later fallback only when a page's text layer is near-empty |
 | DOC / DOCX / ODT | `python-docx`, or LibreOffice `--headless --convert-to` | none observed yet, but keep the path ready |
 | JS-rendered / Cloudflare | Playwright / headless browser (or `claude-in-chrome`) | NDC and some HCCG JS-paged lists |
 
@@ -106,7 +107,9 @@ HTML listings; content is either inline detail pages or PDF downloads. All EY pa
 - **Keywords/markdown:** convert the list page's content div to a per-bill structure; PDF handled separately.
 - **Gotchas:** `/File/` link has no extension; the hub itself is not the data — resolve through it to the list.
 
-## B2. 行政院重要政策 (含分類) — HTML
+## B2. 行政院重要政策 (含分類) — HTML — ⚠ DUPLICATE (not implemented; use A2)
+
+> Skipped: same content as the A2 dataset-34 API. We crawl A2 (`ey-policies`) instead; this HTML view is A2's `WEBSITE_URL`.
 
 - **URL:** `https://www.ey.gov.tw/Page/2124AB8A95F79A75` (listing actually lives at `/Page/5A8A0CB5B41DA11E`). _(Same content as the A2 dataset-34 API — prefer the API; use HTML only for fields the API lacks.)_
 - **Data type:** paginated HTML listing → each item links to an **inline HTML detail page** (not PDF). 344 items, 23 pages at 15/page.
@@ -116,7 +119,9 @@ HTML listings; content is either inline detail pages or PDF downloads. All EY pa
 - **Relations:** for structured edges prefer the **A2 JSON `相關連結`** — the HTML body's related links are wrapped in `PageRedirect.aspx?l=<guid>` indirection and in-body prose citations are plain text. See _Structured relation signals_.
 - **Gotchas:** prefer plain `?page/PS` over `__doPostBack` viewstate POSTs.
 
-## B3. 行政院施政方針與報告 — HTML
+## B3. 行政院施政方針與報告 — HTML — ⚠ DUPLICATE (not implemented; use A4)
+
+> Skipped: same dataset as the A4 API (dataset 98). We crawl A4 (`ey-reports`) instead; this HTML view is A4's `WEBSITE_URL`.
 
 - **URL:** `https://www.ey.gov.tw/Page/5C208DA85C814C47` _(same dataset as the A4 API; the API gives clean title+date+link, this page is the human view)._
 - **Data type:** paginated HTML listing where **every item is a PDF download**. 122 items, 9 pages at 15/page.
@@ -222,26 +227,58 @@ Four distinct platforms: **(a)** `law.hccg.gov.tw` ASP.NET law portal; **(b)** `
 
 ---
 
+# Group E — 中央統計 (主計總處 總體統計) — probed 2026-12-05
+
+Central-government macro statistics (CPI, 失業率, 薪資, GDP, 家庭收支…). Two access paths were probed. The clean standalone API is **frozen**, so the recommended path is the provider file reached through data.gov.tw's keyless metadata. Both fill `statistic` (爬資料). Numbers here are already structured (not report prose), so no Gemma.
+
+## E1. 主計總處總體統計 — via data.gov.tw metadata → provider file — ✅ IMPLEMENTED (`central-stats`)
+
+- **Why this path:** the nstatdb SDMX-JSON API (E2) is frozen at 2020–2021, but each statistics dataset's **current** file is published on the agency's own server and indexed by data.gov.tw, whose dataset **metadata is keyless**. So: a curated set of dataset ids → data.gov.tw metadata (current resource URL) → provider file (fresh) → `statistic`. Resolving the URL from metadata keeps it current instead of hardcoding a file path.
+- **Curated allowlist (implemented):** CPI `6019`, 失業率 `6637`, 薪資 `9634`, GDP/國民所得 `44218`, 家庭收支 `6565`. Add an (id, name) to `DATASETS` to include more.
+- **URLs (verified 2026-12-05):**
+  - WEBSITE_URL: `https://data.gov.tw/dataset/6019` (消費者物價基本分類指數)
+  - LIST_URL: a curated dataset-id allowlist (no keyless search — see gotchas). Metadata: `GET https://data.gov.tw/api/v2/rest/dataset/{id}` → `result.distribution[].resourceDownloadUrl` (keyless, 200 JSON).
+  - EXAMPLE_URL: `GET .../dataset/6019` → CPI resource on `ws.dgbas.gov.tw` (latest period **2026M10**, confirmed current).
+- **Data type / structure — THREE shapes, auto-detected:**
+  - `<DataSet><Obs>` SDMX time series (CPI, GDP): `Item` / `TIME_PERIOD` / `FREQ` / `TYPE` (原始值 / 年增率(%)) / `Item_VALUE`. One Obs with a value = one statistic. (This is the PoC `dgbas_stats` shape.)
+  - `<DataCollection>` flat per-record XML (失業率, 薪資): each record has a period child (年月別…) + measure children named with unit hints (`…_百分比`, `…_金額_新臺幣元`).
+  - **CSV** (家庭收支): a 年 column + measure columns (unit in the header, e.g. `…-億元`).
+- **Extraction:** `requests` → metadata JSON → resource URL → fetch file → auto-detect shape → one `statistic` per numeric cell. → fills `source`, `statistic`, `source_statistic`.
+- **Mapping to `statistic`:** `name` = `{dataset title} / {item|column}` (+ TYPE qualifier for Obs); `number` = the cell; `unit` = inferred from the item/column (`%`, 元, 億元, 指數, 人…); `period` = normalized (`2026M10` → `2026-10`, else the year); `region` = 全國; `quote` = the row/obs.
+- **Volume bound:** keep only periods in year ≥ `SINCE` (default **2023**) — CPI alone is 81 subcategories × monthly × 2 types, so SINCE=2023 ≈ 7k CPI stats; raise `SINCE` (or add per-dataset item filtering) to tighten.
+- **Gotchas:** no keyless search → curate dataset ids; Cloudflare fronts data.gov.tw (metadata/download OK with a browser UA, ≤1 req/s); large files (CPI XML ~16 MB); mixed ROC/Gregorian (file periods Gregorian, index base years ROC); many data.gov.tw datasets are document indexes, not numbers → whitelist statistical ones only; skip empty/`-` values.
+- **Verdict:** clean, fresh, low-junk **with curation**. Implemented; the main knob is `SINCE` / which items to keep for CPI.
+
+## Alternatives considered (not used)
+
+Probed 2026-12-05 and rejected, recorded here so they are not re-investigated:
+
+- **主計總處 nstatdb SDMX-JSON API** (`…/dgbasAll/webMain.aspx?sdmx/<CODE>/…`) — a clean, keyless, self-describing API, but **frozen**: CPI ends 2020-M5, labour 2021-M7 despite a fresh timestamp. The current figures live in the provider files (E1), so this is skipped.
+- **A generic data.gov.tw crawler** — dataset metadata + download are keyless, but **keyword search needs a free API key** and the catalog is heterogeneous (many entries are document indexes, not numbers). So data.gov.tw is used only as the keyless metadata resolver for E1's curated ids, not as a general source.
+
+---
+
 # Summary table
 
-| #   | Source                      | Data type                                                  | Content location        | Primary tool                   | Fills                    |
-| --- | --------------------------- | ---------------------------------------------------------- | ----------------------- | ------------------------------ | ------------------------ |
-| A1  | 全國法規資料庫              | ZIP-of-JSON                                                | inline (`LawArticles`)  | `requests`+`ijson`             | `law`, `law_article`     |
-| A2  | 行政院重要政策 (34)         | JSON array                                                 | inline (`內容`)         | `requests`                     | `policy`                 |
-| A3  | 行政院院會決議 (40)         | JSON array                                                 | inline + `/File` PDFs   | `requests`+`pdfplumber`        | `source`, `policy_event` |
-| A4  | 行政院施政方針與報告 (98)   | JSON (metadata)                                            | `/File` PDFs only       | `requests`+`pdfplumber`        | `source`, `policy_event` |
-| B1  | 行政院進行中法案            | HTML hub→bill list (`/Page/B7DE…`)                         | list HTML + roll-up PDF | `bs4`+`pdfplumber`             | `law`, `source`          |
-| B2  | 行政院重要政策 (HTML)       | HTML list→detail                                           | inline HTML detail      | `bs4`+`markdownify`            | `policy`                 |
-| B3  | 行政院施政方針與報告 (HTML) | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `policy_event` |
-| B4  | 國家施政計劃 (NDC)          | ⚠ Cloudflare                                               | unknown (needs browser) | Playwright / check data.gov.tw | `policy`                 |
-| C1  | 財政部績效報告              | HTML list→PDF                                              | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| C2  | 主計總處績效報告            | HTML list (mixed)→PDF                                      | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| C3  | 人事行政總處績效報告        | HTML list (`informationlist?uid=98`)→detail→PDF            | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
-| D1  | 新竹市主管法規              | ASP.NET list→detail                                        | `LawContent.aspx` HTML  | `bs4` (print route)            | `law`, `law_article`     |
-| D2  | 新竹市公報                  | JSP list→PDF/ZIP                                           | PDF/ZIP                 | `bs4`+`pdfplumber`             | `source`, `policy_event` |
-| D3  | 新竹市施政計畫              | HTML list→ZIP/PDF                                          | ZIP/PDF                 | `bs4`+`pdfplumber`             | `policy`/`source`        |
-| D4  | 新竹市公開資料 API          | JSON REST                                                  | inline JSON tables      | `requests` (`/API/V3/docs`)    | `statistic`              |
-| D5  | 新竹市施政績效報告          | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF                     | `bs4`+`pdfplumber`             | `source`, `statistic`    |
+| # | Source | Data type | Content location | Primary tool | Fills |
+| --- | --- | --- | --- | --- | --- |
+| A1 | 全國法規資料庫 | ZIP-of-JSON | inline (`LawArticles`) | `requests`+`ijson` | `law`, `law_article` |
+| A2 | 行政院重要政策 (34) | JSON array | inline (`內容`) | `requests` | `policy` |
+| A3 | 行政院院會決議 (40) | JSON array | inline + `/File` PDFs | `requests`+`pdfplumber` | `source`, `policy_event` |
+| A4 | 行政院施政方針與報告 (98) | JSON (metadata) | `/File` PDFs only | `requests`+`pdfplumber` | `source`, `policy_event` |
+| B1 | 行政院進行中法案 | HTML hub→bill list (`/Page/B7DE…`) | list HTML + roll-up PDF | `bs4`+`pdfplumber` | `law`, `source` |
+| B2 | 行政院重要政策 (HTML) | ⚠ DUPLICATE of A2 — not implemented (use the API) | — | — | — (see A2) |
+| B3 | 行政院施政方針與報告 (HTML) | ⚠ DUPLICATE of A4 — not implemented (use the API) | — | — | — (see A4) |
+| B4 | 國家施政計劃 (NDC) | ⚠ Cloudflare | unknown (needs browser) | Playwright / check data.gov.tw | `policy` |
+| C1 | 財政部績效報告 | HTML list→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| C2 | 主計總處績效報告 | HTML list (mixed)→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| C3 | 人事行政總處績效報告 | HTML list (`informationlist?uid=98`)→detail→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| D1 | 新竹市主管法規 | ASP.NET list→detail | `LawContent.aspx` HTML | `bs4` (print route) | `law`, `law_article` |
+| D2 | 新竹市公報 | JSP list→PDF/ZIP | PDF/ZIP | `bs4`+`pdfplumber` | `source`, `policy_event` |
+| D3 | 新竹市施政計畫 | HTML list→ZIP/PDF | ZIP/PDF | `bs4`+`pdfplumber` | `policy`/`source` |
+| D4 | 新竹市公開資料 API | JSON REST | inline JSON tables | `requests` (`/API/V3/docs`) | `statistic` |
+| D5 | 新竹市施政績效報告 | HTML folder→report list (`fileDownload/list?id=30521`)→PDF | PDF | `bs4`+`pdfplumber` | `source`, `statistic` |
+| E1 | 主計總處總體統計 (via data.gov.tw) ✅ `central-stats` | metadata (keyless) → provider file (`<Obs>` XML / flat XML / CSV) | XML/CSV (fresh) | `requests`+`xml`/`csv` | `source`, `statistic` |
 
 # Structured relation signals (building source↔entity relations)
 
@@ -280,7 +317,8 @@ The 關聯資訊 stage (see [`docs/workflow.md`](docs/workflow.md) and the compa
 ## Open items
 
 - **Extend the link match-type.** The companion plan tags each link row `keyword` / `llm` / `manual`; add **`link`** (structured, deterministic) for the edges above, and record it in the schema and `CLAUDE.md` in the same PR.
-- **B4 (NDC)** is the only source blocked by anti-bot protection. Before building a Playwright path, check `data.gov.tw` / RSS for the same 國家施政計畫 data. Decide whether NDC is in scope for the first round if it needs a separate browser fetcher.
+- **B4 (NDC)** — implemented via a headless-browser fetch (`crawler.browser`, the optional `browser` extra); Cloudflare clears and the plan PDFs on `ws.ndc.gov.tw` fetch over plain HTTP.
+- **Central statistics (E1)** — implemented as `central-stats` with CPI (6019), 失業率 (6637), 薪資 (9634), GDP (44218), 家庭收支 (6565): curated dataset ids → keyless metadata → provider file (`<Obs>` XML / flat XML / CSV, auto-detected). The nstatdb SDMX-JSON API is frozen and a generic data.gov.tw crawler is skipped (see "Alternatives considered"). Open knob: `SINCE` (default 2023) and whether to item-filter CPI's 81 subcategories.
 - **JS pagination** (D2, D3, D5) needs either the backing request replicated or a `PageSize=全部`/`size=500` override; keep a headless-browser fallback ready.
 - **ZIP sources** (D2, D3, A1): extract into isolated dirs, keep raw ZIP in `raw_document`.
 - Confirm no source hides **DOC/DOCX/ODT** (none seen so far) before dropping that extraction path.

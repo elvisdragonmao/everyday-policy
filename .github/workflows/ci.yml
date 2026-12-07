@@ -33,3 +33,10 @@ jobs:
 
       - name: Build workspace
         run: pnpm run build
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Crawler tests (Python)
+        # DB-backed tests skip without a Postgres service; the harness tests run.
+        run: uv run --project packages/crawler pytest
