@@ -20,6 +20,23 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 	const passwordFingerprint = (password: string) => createHmac("sha256", "everyday-policy-admin").update(password).digest();
 	const fingerprint = master ? passwordFingerprint(master) : undefined;
 
+	const owners = new Map<string, Promise<void>>();
+	async function withOwnerLock<T>(owner: string, work: () => Promise<T>): Promise<T> {
+		const previous = owners.get(owner);
+		let release!: () => void;
+		const pending = new Promise<void>(resolve => {
+			release = resolve;
+		});
+		owners.set(owner, pending);
+		await previous;
+		try {
+			return await work();
+		} finally {
+			if (owners.get(owner) === pending) owners.delete(owner);
+			release();
+		}
+	}
+
 	async function admin(request: FastifyRequest) {
 		const token = request.cookies[adminCookie];
 		if (!master || !token) return;
@@ -38,17 +55,28 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 		}
 		const old = request.cookies[adminCookie];
 		const token = randomBytes(32).toString("base64url");
-		if (old) codex.stop(hash(old));
-		await db.query("DELETE FROM app_admin_session WHERE expires_at <= now() OR token_hash = $1", [old ? hash(old) : ""]);
-		await db.query("INSERT INTO app_admin_session(token_hash, expires_at) VALUES ($1, now() + make_interval(secs => $2))", [hash(token), ttl]);
+
+		const oldOwner = old ? hash(old) : "";
+		await withOwnerLock(oldOwner, async () => {
+			await db.query(
+				`WITH revoked AS (
+					DELETE FROM app_admin_session WHERE expires_at <= now() OR token_hash=$1
+				)
+				INSERT INTO app_admin_session(token_hash, expires_at) VALUES ($2, now() + make_interval(secs => $3))`,
+				[oldOwner, hash(token), ttl]
+			);
+			if (oldOwner) codex.stop(oldOwner);
+		});
 		return reply.setCookie(adminCookie, token, options).code(204).send();
 	});
 
 	app.delete(prefix + "/session", async (request, reply) => {
 		const owner = await admin(request);
 		if (owner) {
-			codex.stop(owner);
-			await db.query("DELETE FROM app_admin_session WHERE token_hash = $1", [owner]);
+			await withOwnerLock(owner, async () => {
+				await db.query("DELETE FROM app_admin_session WHERE token_hash = $1", [owner]);
+				codex.stop(owner);
+			});
 		}
 		return reply.clearCookie(adminCookie, options).code(204).send();
 	});
@@ -69,11 +97,14 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 			const owner = await admin(request);
 			if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
 			if (request.params.provider !== "codex") return problem(reply, 503, "provider_unavailable", "請在伺服器設定 Claude API 金鑰");
-			const status = await codex.status(owner);
-			if (status.state === "unavailable") return problem(reply, 503, "provider_unavailable", "伺服器尚未設定 Codex");
-			if (status.state === "connected") return reply.send(status);
-			if (!codex.start(owner)) return problem(reply, 409, "authorization_running", "登入進行中");
-			return reply.send(await codex.status(owner));
+			return withOwnerLock(owner, async () => {
+				const status = await codex.status(owner);
+				if ((await admin(request)) !== owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+				if (status.state === "unavailable") return problem(reply, 503, "provider_unavailable", "伺服器尚未設定 Codex");
+				if (status.state === "connected") return reply.send(status);
+				if (!codex.start(owner)) return problem(reply, 409, "authorization_running", "登入進行中");
+				return reply.send(await codex.status(owner));
+			});
 		}
 	);
 }

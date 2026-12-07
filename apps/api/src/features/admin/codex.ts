@@ -19,7 +19,7 @@ type ActiveLogin = {
 export function extractDeviceCode(output: string) {
 	const text = stripVTControlCharacters(output);
 	if (!text.includes(loginUrl)) return;
-	return /(?:one-time code|enter this code|enter code)(?:\s*\([^\r\n]*\))?\s*:?\s*([A-Z0-9]{3,6}(?:-[A-Z0-9]{3,6}){1,2})\b/i.exec(text)?.[1];
+	return /(?:one-time code|enter this code|enter code)(?:\s*\([^\r\n]*\))?\s*:?\s*([A-Z0-9]{3,6}(?:-[A-Z0-9]{3,6}){1,2})(?=\s)/i.exec(text)?.[1];
 }
 
 export class CodexLogin {

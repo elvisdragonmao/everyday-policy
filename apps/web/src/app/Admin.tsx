@@ -14,8 +14,8 @@ export function Admin() {
 	const cache = useQueryClient();
 	const providers = useQuery({
 		queryKey: ["admin", "providers"],
-		queryFn: async () => {
-			const { data, response, error } = await api.GET("/api/admin/providers");
+		queryFn: async ({ signal }) => {
+			const { data, response, error } = await api.GET("/api/admin/providers", { signal });
 			if (response.status === 401) return null;
 			if (!data) throw new Error(error?.message ?? "暫時無法使用");
 			return data;
@@ -44,7 +44,10 @@ export function Admin() {
 			const { response } = await api.DELETE("/api/admin/session");
 			if (!response.ok) throw new Error("無法登出");
 		},
-		onSuccess: () => cache.setQueryData(["admin", "providers"], null)
+		onSuccess: async () => {
+			await cache.cancelQueries({ queryKey: ["admin", "providers"] });
+			cache.setQueryData(["admin", "providers"], null);
+		}
 	});
 
 	return (
