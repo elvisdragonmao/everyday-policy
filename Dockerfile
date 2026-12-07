@@ -20,9 +20,11 @@ RUN pnpm build && pnpm --filter @everyday-policy/api deploy --prod /out
 FROM node:24.15.0-bookworm-slim AS runtime
 
 ENV NODE_ENV=production \
-    WEB_ROOT=/app/public
+    WEB_ROOT=/app/public \
+    CODEX_HOME=/app/.codex
 
 WORKDIR /app
+RUN npm install -g @openai/codex@0.174.0 && install -d -m 700 -o node -g node /app/.codex
 COPY --chown=node:node --from=build /out/ ./
 COPY --chown=node:node --from=build /workspace/apps/web/dist/ ./public/
 
