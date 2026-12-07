@@ -1,18 +1,17 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { api, type Models } from "./api";
 import { Header, Icon, PolicyLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
 const inputLabel = "說說發生了什麼事⋯";
-const history = [
-	{ title: "65 歲以上長者，健保費誰來付？", tag: "#健保", id: "senior-health" },
-	{ title: "為什麼街道這麼臭", tag: "#環保" },
-	{ title: "新竹交通拉完了", tag: "#交通" }
-];
-
 export function Home() {
+	const history = useQuery({
+		queryKey: ["account", "history"],
+		queryFn: async ({ signal }) => (await api.GET("/api/account/history", { signal })).data ?? []
+	});
 	return (
 		<>
 			<Header>日常政策所</Header>
@@ -36,20 +35,22 @@ export function Home() {
 					</Link>
 				))}
 			</div>
-			<section className="section-gap">
-				<h2>過去對話</h2>
-				<div className="cards">
-					{history.map(item => (
-						<Link key={item.title} className="surface policy-link" to={item.id ? "/policies/" + item.id : "/analysis?description=" + encodeURIComponent(item.title)}>
-							<div>
-								<strong>{item.title}</strong>
-								<p>{item.tag}</p>
-							</div>
-							<Icon name="next" />
-						</Link>
-					))}
-				</div>
-			</section>
+			{history.data?.length ? (
+				<section className="section-gap">
+					<h2>過去對話</h2>
+					<div className="cards">
+						{history.data.map(item => (
+							<Link key={item.policyId ?? item.title} className="surface policy-link" to={item.policyId ? "/policies/" + item.policyId : "/analysis"}>
+								<div>
+									<strong>{item.title}</strong>
+									<p>{item.tags.map(tag => "#" + tag).join(" ")}</p>
+								</div>
+								<Icon name="next" />
+							</Link>
+						))}
+					</div>
+				</section>
+			) : null}
 		</>
 	);
 }
@@ -70,32 +71,62 @@ type SpeechWindow = Window & {
 	webkitSpeechRecognition?: new () => Recognition;
 };
 
+const imageTypes = ["image/jpeg", "image/png", "image/webp"] as const;
+function readImage(file: File): Promise<Models["AnalysisImage"]> {
+	const contentType = imageTypes.find(type => type === file.type);
+	if (!contentType || file.size > 1_572_864) {
+		throw new Error("請選擇 1.5 MB 以下的 JPG、PNG 或 WebP 圖片");
+	}
+	return new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onerror = () => reject(new Error("圖片無法讀取"));
+		reader.onload = () => {
+			const data = typeof reader.result === "string" ? reader.result.split(",")[1] : undefined;
+			if (!data) reject(new Error("圖片無法讀取"));
+			else resolve({ contentType, base64: data });
+		};
+		reader.readAsDataURL(file);
+	});
+}
+
+type Draft = Pick<Models["AnalysisRequest"], "description" | "input" | "image" | "answers"> & { supplement: string };
+let loginDraft: Draft | undefined;
+
 export function Analysis() {
+	const cache = useQueryClient();
+	const { pathname, search } = useLocation();
 	const [params] = useSearchParams();
-	const [description, setDescription] = useState(params.get("description") ?? (params.has("example") ? exampleText : ""));
-	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>("text");
-	const [answers, setAnswers] = useState<string[]>([]);
-	const [supplement, setSupplement] = useState("");
+	const [description, setDescription] = useState(loginDraft?.description ?? params.get("description") ?? (params.has("example") ? exampleText : ""));
+	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>(loginDraft?.input ?? "text");
+	const [answers, setAnswers] = useState<string[]>(loginDraft?.answers ?? []);
+	const [supplement, setSupplement] = useState(loginDraft?.supplement ?? "");
 	const [result, setResult] = useState<Models["AnalysisResult"]>();
 	const [error, setError] = useState("");
 	const [busy, setBusy] = useState(false);
+	const [needsLogin, setNeedsLogin] = useState(false);
 	const [voice, setVoice] = useState(params.has("voice"));
 	const [recording, setRecording] = useState(false);
 	const [transcript, setTranscript] = useState("");
 	const [seconds, setSeconds] = useState(0);
-	const [image, setImage] = useState<File>();
+	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(loginDraft?.image);
+	const [readingImage, setReadingImage] = useState(false);
+	const [finishing, setFinishing] = useState(false);
+	const finalTranscript = useRef("");
+	const keepOnEnd = useRef(false);
 	const recorder = useRef<Recognition | null>(null);
 	const fileInput = useRef<HTMLInputElement>(null);
 	const imagePicker = useRef<HTMLDialogElement>(null);
 
 	useEffect(() => {
-		if (params.has("image") && !imagePicker.current?.open) imagePicker.current?.showModal();
-	}, [params]);
+		if (params.has("image") && !image && !imagePicker.current?.open) imagePicker.current?.showModal();
+	}, [params, image]);
 
 	useEffect(() => {
+		loginDraft = undefined;
 		return () => {
 			if (recorder.current) {
 				recorder.current.onend = null;
+				recorder.current.onresult = null;
 				recorder.current.onerror = null;
 				recorder.current.abort();
 			}
@@ -122,17 +153,24 @@ export function Analysis() {
 		recognition.lang = "zh-TW";
 		recognition.continuous = true;
 		recognition.interimResults = true;
-		recognition.onresult = event =>
-			setTranscript(
-				Array.from(event.results)
-					.map(item => item[0].transcript)
-					.join("")
-			);
-		recognition.onend = () => setRecording(false);
+		recognition.onresult = event => {
+			finalTranscript.current = Array.from(event.results)
+				.map(item => item[0].transcript)
+				.join("");
+			setTranscript(finalTranscript.current);
+		};
+		recognition.onend = () => {
+			setRecording(false);
+			if (keepOnEnd.current) finishVoice();
+		};
 		recognition.onerror = () => {
+			keepOnEnd.current = false;
+			setFinishing(false);
 			setRecording(false);
 			setError("無法取得語音，請確認麥克風權限。");
 		};
+		finalTranscript.current = "";
+		keepOnEnd.current = false;
 		setTranscript("");
 		setSeconds(0);
 		setVoice(true);
@@ -144,35 +182,59 @@ export function Analysis() {
 		}
 	}
 
-	function endVoice(keep: boolean) {
-		if (recording) recorder.current?.stop();
-		if (keep && transcript.trim()) {
-			setDescription([description.trim(), transcript.trim()].filter(Boolean).join("\n"));
+	function finishVoice() {
+		keepOnEnd.current = false;
+		setFinishing(false);
+		const captured = finalTranscript.current.trim();
+		if (captured) {
+			setDescription(previous => [previous.trim(), captured].filter(Boolean).join("\n").slice(0, 2000));
 			setInput("voice");
 			setResult(undefined);
 			setAnswers([]);
 		}
-		setRecording(false);
 		setVoice(false);
 	}
 
+	function endVoice(keep: boolean) {
+		if (!keep) {
+			keepOnEnd.current = false;
+			recorder.current?.abort();
+			setFinishing(false);
+			setRecording(false);
+			setVoice(false);
+			return;
+		}
+		if (!recording) {
+			finishVoice();
+			return;
+		}
+		keepOnEnd.current = true;
+		setFinishing(true);
+		recorder.current?.stop();
+	}
+
 	async function analyze(choices = answers) {
-		if (busy) return;
-		if (!description.trim()) {
+		if (busy || readingImage) return;
+		if (!description.trim() && !supplement.trim() && !image) {
 			setError("請先輸入內容");
 			return;
 		}
 		setError("");
+		setNeedsLogin(false);
 		setBusy(true);
 		try {
 			const combined = [description.trim(), supplement.trim()].filter(Boolean).join("\n");
-			const response = await api.POST("/api/analysis", { body: { description: combined, input, answers: choices } });
+			const response = await api.POST("/api/analysis", { body: { description: combined, input, answers: choices, image } });
 			if (response.data) {
 				setResult(response.data);
 				setDescription(combined);
 				setSupplement("");
 				setAnswers(choices);
-			} else setError(response.error?.message ?? "暫時無法使用");
+				void cache.invalidateQueries({ queryKey: ["account"] });
+			} else {
+				setNeedsLogin(response.response.status === 401);
+				setError(response.error?.message ?? "暫時無法使用");
+			}
 		} catch {
 			setError("暫時無法使用");
 		} finally {
@@ -197,7 +259,7 @@ export function Analysis() {
 				</p>
 				{error && <p role="alert">{error}</p>}
 				{recording || transcript ? (
-					<button className="primary wide" type="button" onClick={() => endVoice(true)}>
+					<button className="primary wide" type="button" disabled={finishing} onClick={() => endVoice(true)}>
 						停止錄音
 					</button>
 				) : (
@@ -230,9 +292,9 @@ export function Analysis() {
 					<div className="surface description-preview">{description}</div>
 				) : (
 					<div className="surface text-entry">
-						<textarea value={description} onChange={event => edit(event.target.value)} aria-label={inputLabel} placeholder={inputLabel} maxLength={2000} />
+						<textarea disabled={busy} value={description} onChange={event => edit(event.target.value)} aria-label={inputLabel} placeholder={inputLabel} maxLength={2000} />
 						{image && (
-							<button className="chip" type="button" aria-label="移除圖片" onClick={() => setImage(undefined)}>
+							<button className="chip" type="button" aria-label="移除圖片" disabled={busy || readingImage} onClick={() => setImage(undefined)}>
 								已附上 1 張圖片
 							</button>
 						)}
@@ -271,8 +333,21 @@ export function Analysis() {
 						{error}
 					</p>
 				)}
+				{needsLogin && (
+					<Link
+						className="secondary"
+						to="/login"
+						state={{ returnTo: pathname + search }}
+						onClick={() => {
+							loginDraft = { description, supplement, input, image, answers };
+						}}
+					>
+						登入
+					</Link>
+				)}
 				{result && (
 					<textarea
+						disabled={busy}
 						className="surface supplement"
 						aria-label="補充說明"
 						placeholder="補充說明⋯"
@@ -282,13 +357,13 @@ export function Analysis() {
 					/>
 				)}
 				<div className="form-actions">
-					<button className="icon-button" type="button" aria-label="語音輸入" onClick={startVoice}>
+					<button className="icon-button" type="button" aria-label="語音輸入" disabled={busy} onClick={startVoice}>
 						<Icon name="mic" />
 					</button>
-					<button className="icon-button" type="button" aria-label="上傳圖片" onClick={() => imagePicker.current?.showModal()}>
+					<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => imagePicker.current?.showModal()}>
 						<Icon name="camera" />
 					</button>
-					<button className="primary icon-button send" aria-label="送出" disabled={busy}>
+					<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage}>
 						<Icon name="send" />
 					</button>
 				</div>
@@ -307,10 +382,23 @@ export function Analysis() {
 					hidden
 					ref={fileInput}
 					type="file"
-					accept="image/*"
-					onChange={event => {
-						setImage(event.target.files?.[0]);
+					accept={imageTypes.join(",")}
+					onChange={async event => {
+						const file = event.target.files?.[0];
+						event.target.value = "";
 						imagePicker.current?.close();
+						if (!file) return;
+						setReadingImage(true);
+						try {
+							setImage(await readImage(file));
+							setResult(undefined);
+							setAnswers([]);
+							setError("");
+						} catch (error) {
+							setError(error instanceof Error ? error.message : "圖片無法讀取");
+						} finally {
+							setReadingImage(false);
+						}
 					}}
 				/>
 			</dialog>

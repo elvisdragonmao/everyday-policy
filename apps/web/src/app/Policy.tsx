@@ -34,7 +34,16 @@ function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["do
 	const max = Math.max(1, ...data.points.map(point => point.value));
 	return (
 		<figure className="surface chart">
-			{data.kind === "metric" && data.headline && <strong className="chart-number">{data.headline}</strong>}
+			{data.kind === "metric" &&
+				(data.headline ? (
+					<strong className="chart-number">{data.headline}</strong>
+				) : (
+					data.points.map(point => (
+						<p key={point.label}>
+							{point.label} <strong className="chart-number">{point.displayValue ?? point.value}</strong>
+						</p>
+					))
+				))}
 			<figcaption>{data.title}</figcaption>
 			{data.kind !== "metric" && data.headline && <strong className="chart-number">{data.headline}</strong>}
 			{data.subtitle && <p>{data.subtitle}</p>}
@@ -71,7 +80,7 @@ function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["do
 					))}
 				</div>
 			)}
-			{data.scope && <p className="metadata">{data.scope}</p>}
+			{[data.unit, data.period, data.scope].filter(Boolean).length > 0 && <p className="metadata">{[data.unit, data.period, data.scope].filter(Boolean).join(" · ")}</p>}
 			<SourceLinks ids={data.sourceIds} documents={documents} />
 		</figure>
 	);
@@ -105,10 +114,10 @@ export function Policy() {
 		}
 	});
 	const following = useQuery({
-		queryKey: ["following"],
-		queryFn: async () => (await api.GET("/api/following")).data ?? null
+		queryKey: ["following", id],
+		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id } }, signal })).data?.followed ?? false
 	});
-	const isFollowed = following.data?.some(card => card.id === id) === true;
+	const isFollowed = following.data ?? false;
 	const toggle = useMutation({
 		mutationFn: async () => {
 			const options = { params: { path: { id } } };

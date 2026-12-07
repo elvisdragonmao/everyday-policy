@@ -1,6 +1,6 @@
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { Header, PolicyLink } from "./parts";
@@ -11,6 +11,9 @@ export function Explore() {
 	const query = params.get("q") ?? "";
 	const category = params.get("category") ?? "";
 	const [input, setInput] = useState(query);
+	useEffect(() => {
+		setInput(query);
+	}, [query]);
 	const policies = useQuery({
 		queryKey: ["policies", query, category],
 		queryFn: async () => {

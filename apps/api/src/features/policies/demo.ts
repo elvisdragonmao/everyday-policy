@@ -21,7 +21,7 @@ const documents: Page["documents"] = [
 		title: "三讀條文與院會表決紀錄",
 		publisher: "立法院公報 · 2026/10/16",
 		referenceLabel: "立法院院會公報 · 原始表決紀錄",
-		url: "https://lis.ly.gov.tw/lynewbill/upload/000009160/250000a/老人福利法修正第二十二條條文.pdf",
+		url: "https://lis.ly.gov.tw/lynewbill/upload/000009160/250000a/%E8%80%81%E4%BA%BA%E7%A6%8F%E5%88%A9%E6%B3%95%E4%BF%AE%E6%AD%A3%E7%AC%AC%E4%BA%8C%E5%8D%81%E4%BA%8C%E6%A2%9D%E6%A2%9D%E6%96%87.pdf",
 		kind: "official"
 	},
 	{ id: "ey", title: "行政院對修法的三項疑慮", publisher: "政府說明 · 2026/11/05", referenceLabel: "查看政府估算與財源說明", url: "https://www.ey.gov.tw/36871/AnnoucePage2.aspx", kind: "official" },
@@ -48,7 +48,7 @@ const page: Page = {
 		creditUrl: "https://commons.wikimedia.org/wiki/File:NHI_Building%2C_NHIA_Taipei_Division_20230708.jpg"
 	},
 	background: [
-		{ text: "退休不等於退出健保。符合眷屬資格者，通常依附配偶或子女投保；沒有可依附對象等法定情形，才以地區人口身分投保。誰繳、繳多少，會因投保身分而不同。", sourceIds: [] },
+		{ text: "退休不等於退出健保。符合眷屬資格者，通常依附配偶或子女投保；沒有可依附對象等法定情形，才以地區人口身分投保。誰繳、繳多少，會因投保身分而不同。", sourceIds: ["nhi"] },
 		{ text: "健保費：為維持投保，每月繳納。\n部分負擔：就醫時依法分擔的費用。\n自費醫療：健保未給付的項目。\n本次擴大補助討論的是「保費」。", sourceIds: ["nhi"] }
 	],
 	backgroundCharts: [
@@ -117,7 +117,7 @@ export const demoPages = new Map<string, Page>([
 			schemaVersion: 1,
 			policy: card,
 			asOf: page.asOf,
-			summary: card.summary ? [{ text: card.summary, sourceIds: [] }] : [],
+			summary: [],
 			background: [],
 			backgroundCharts: [],
 			schemes: [],

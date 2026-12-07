@@ -5,6 +5,11 @@ services:
     environment:
       PGHOST: db
       DEMO_DATA: ${DEMO_DATA:-false}
+      TRUST_PROXY_HOST: ${TRUST_PROXY_HOST:-dokploy-traefik}
+      AI_MODE: ${AI_MODE:-auto}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      OPENAI_DAILY_REQUEST_LIMIT: ${OPENAI_DAILY_REQUEST_LIMIT:-100}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     depends_on:
       db:
@@ -44,7 +49,7 @@ services:
       POSTGRES_USER: everyday_policy
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
     # Existing PG17 volumes keep their previous postgresql.conf.
-    command: ["postgres", "-c", "shared_preload_libraries=pg_search"]
+    command: ["postgres", "-c", "shared_preload_libraries=pg_search,pg_cron"]
     # App and migrations connect over the Compose network. Local tools can use compose run --publish.
     volumes:
       - postgres_data:/var/lib/postgresql/data

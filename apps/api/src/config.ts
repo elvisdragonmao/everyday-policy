@@ -6,6 +6,11 @@ const environmentSchema = z.object({
 	PGPORT: z.coerce.number().int().min(1).max(65535).default(5432),
 	POSTGRES_PASSWORD: z.string().min(1),
 	WEB_ROOT: z.string().min(1).optional(),
+	TRUST_PROXY_HOST: z.string().optional(),
+	AI_MODE: z.enum(["mock", "openai", "auto"]).default("auto"),
+	OPENAI_API_KEY: z.string().optional(),
+	OPENAI_MODEL: z.string().min(1).default("gpt-5-mini"),
+	OPENAI_DAILY_REQUEST_LIMIT: z.coerce.number().int().positive().max(10000).default(100),
 	DEMO_DATA: z
 		.enum(["true", "false"])
 		.optional()
