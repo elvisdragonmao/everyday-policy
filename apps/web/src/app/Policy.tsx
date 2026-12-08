@@ -1,11 +1,17 @@
+import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { api, type Models } from "./api";
-import { Header, Icon, PolicyLink } from "./parts";
+import { lazy, Suspense, useRef, useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import { api, useAccount, type Models } from "./api";
+import { EditorialPolicyCard, Icon } from "./parts";
 
 type Page = Models["PolicyPage"];
-const reactions = { care: "在乎", indifferent: "不在乎" } satisfies Record<Models["PolicyReaction"], string>;
+const PolicyDiagram = lazy(() => import("./PolicyDiagram"));
+const chartColors = ["#23634f", "#6b9270", "#ad672f", "#547c97", "#9b677e", "#868e48"];
+const reactions = [
+	{ value: "care", label: "在乎", Arrow: ArrowUpIcon },
+	{ value: "indifferent", label: "不在乎", Arrow: ArrowDownIcon }
+] as const;
 const chapters = [
 	["background", "議題背景"],
 	["schemes", "法規現狀"],
@@ -32,7 +38,23 @@ function SourceLinks({ ids, documents, label }: { ids: string[]; documents: Page
 }
 
 function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["documents"] }) {
-	const max = Math.max(1, ...data.points.map(point => point.value));
+	const isPie = data.kind === "pie" || data.kind === "distribution";
+	const table = (
+		<table aria-label={data.title}>
+			<tbody>
+				{data.points.map((point, index) => (
+					<tr key={point.label}>
+						<th scope="row">
+							{isPie && <span className="chart-swatch" style={{ backgroundColor: chartColors[index % chartColors.length] }} aria-hidden="true" />}
+							{point.label}
+						</th>
+						<td>{point.displayValue ?? point.value.toLocaleString("zh-TW")}</td>
+						{isPie && <td>{point.displayShare}</td>}
+					</tr>
+				))}
+			</tbody>
+		</table>
+	);
 	return (
 		<figure className="surface chart">
 			{data.kind === "metric" &&
@@ -48,37 +70,19 @@ function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["do
 			<figcaption>{data.title}</figcaption>
 			{data.kind !== "metric" && data.headline && <strong className="chart-number">{data.headline}</strong>}
 			{data.subtitle && <p>{data.subtitle}</p>}
-			{data.kind === "distribution" && (
-				<div className="distribution" aria-hidden="true">
-					{data.points.map(point => (
-						<span key={point.label} style={{ flexGrow: Math.max(0, point.share ?? point.value) }} />
-					))}
-				</div>
-			)}
-			{data.kind === "distribution" && (
-				<table>
-					<tbody>
-						{data.points.map(point => (
-							<tr key={point.label}>
-								<th scope="row">{point.label}</th>
-								<td>{point.displayValue ?? point.value}</td>
-								<td>{point.displayShare}</td>
-							</tr>
-						))}
-					</tbody>
-				</table>
-			)}
-			{data.kind === "bar" && (
-				<div className="bars">
-					{data.points.map(point => (
-						<div key={point.label}>
-							<span>{point.label}</span>
-							<span className="bar-track" aria-hidden="true">
-								<i style={{ width: `${Math.max(0, point.value / max) * 100}%` }} />
-							</span>
-							<span>{point.displayValue ?? point.value}</span>
-						</div>
-					))}
+			{data.kind !== "metric" && data.points.length > 0 && (
+				<div className={isPie ? "chart-visual chart-visual-pie" : "chart-visual"}>
+					<Suspense fallback={<div className="chart-plot" aria-hidden="true" />}>
+						<PolicyDiagram data={data} colors={chartColors} />
+					</Suspense>
+					{isPie ? (
+						table
+					) : (
+						<details className="chart-data">
+							<summary>查看數據</summary>
+							{table}
+						</details>
+					)}
 				</div>
 			)}
 			{[data.unit, data.period, data.scope].filter(Boolean).length > 0 && <p className="metadata">{[data.unit, data.period, data.scope].filter(Boolean).join(" · ")}</p>}
@@ -90,9 +94,10 @@ function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["do
 function Timeline({ scheme, popup = false }: { scheme: Models["Scheme"]; popup?: boolean }) {
 	return (
 		<ol className="timeline">
-			{scheme.steps.map(step => (
-				<li className={step.current ? "current" : ""} key={step.title} aria-current={step.current ? "step" : undefined}>
-					{!popup && step.title === "公布與施行" ? "公布" : step.title}
+			{scheme.steps.map((step, index) => (
+				<li key={step.title} aria-current={step.current ? "step" : undefined}>
+					<span>{!popup && step.title === "公布與施行" ? "公布" : step.title}</span>
+					{index < scheme.steps.length - 1 && <ArrowRightIcon size={12} aria-hidden="true" />}
 				</li>
 			))}
 		</ol>
@@ -103,6 +108,7 @@ export function Policy() {
 	const { id = "" } = useParams();
 	const navigate = useNavigate();
 	const cache = useQueryClient();
+	const account = useAccount();
 	const procedure = useRef<HTMLDialogElement>(null);
 	const [activeScheme, setActiveScheme] = useState<Models["Scheme"]>();
 	const policyPath = { params: { path: { id } } };
@@ -116,6 +122,7 @@ export function Policy() {
 	});
 	const following = useQuery({
 		queryKey: ["following", id],
+		enabled: Boolean(account.data),
 		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id } }, signal })).data?.followed ?? false
 	});
 	const isFollowed = following.data ?? false;
@@ -149,25 +156,31 @@ export function Policy() {
 	});
 
 	const page = pageQuery.data;
+	const back = (
+		<Link className="policy-back" to="/explore">
+			<ArrowLeftIcon size={19} aria-hidden="true" />
+			返回探索
+		</Link>
+	);
 	if (!page)
 		return (
-			<>
-				<Header back>政策分析</Header>
+			<div className="policy-page">
+				{back}
 				{pageQuery.isError && <p role="alert">{pageQuery.error.message}</p>}
-			</>
+			</div>
 		);
 	const { documents, policy } = page;
 	const titleParts = policy.title.includes("，") ? [policy.title.slice(0, policy.title.indexOf("，") + 1), policy.title.slice(policy.title.indexOf("，") + 1)] : [policy.title];
 	return (
 		<>
-			<Header back>政策分析</Header>
 			<article className="policy-page">
+				{back}
 				<div className="policy-title">
-					<h2>
+					<h1>
 						{titleParts.map(part => (
 							<span key={part}>{part}</span>
 						))}
-					</h2>
+					</h1>
 					<button className="icon-button flag" type="button" aria-pressed={isFollowed} aria-label="追蹤" disabled={toggle.isPending} onClick={() => toggle.mutate()}>
 						<Icon name="bookmark" />
 					</button>
@@ -188,8 +201,8 @@ export function Policy() {
 						</ul>
 					</section>
 				)}
-				<div className="chips reactions">
-					{(Object.keys(reactions) as Models["PolicyReaction"][]).map(value => (
+				<div className="reactions">
+					{reactions.map(({ value, label, Arrow }) => (
 						<button
 							type="button"
 							className="chip"
@@ -198,7 +211,8 @@ export function Policy() {
 							disabled={reaction.isPending || updateReaction.isPending}
 							onClick={() => updateReaction.mutate(value)}
 						>
-							{reactions[value]}
+							<Arrow size={17} weight="bold" aria-hidden="true" />
+							{label}
 						</button>
 					))}
 				</div>
@@ -233,30 +247,33 @@ export function Policy() {
 					{page.schemes.map((scheme, index) => (
 						<details className="surface disclosure" key={scheme.title} open={index === 0 ? true : undefined}>
 							<summary>
-								<div>
+								<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
+								<span>
 									<span className="metadata">{scheme.state}</span>
 									<strong>{scheme.title}</strong>
-								</div>
-								<Icon name="chevron" />
+								</span>
 							</summary>
-							{scheme.description && <p>{scheme.description}</p>}
-							{scheme.steps.length > 0 && (
-								<>
-									<Timeline scheme={scheme} />
-									{scheme.milestone && <p className="metadata">{scheme.milestone}</p>}
-									<button
-										type="button"
-										className="secondary wide"
-										onClick={() => {
-											setActiveScheme(scheme);
-											procedure.current?.showModal();
-										}}
-									>
-										了解法律通過程序
-									</button>
-								</>
-							)}
-							<SourceLinks ids={scheme.sourceIds} documents={documents} label="查看原始文件" />
+							<div className="disclosure-body">
+								{scheme.description && <p>{scheme.description}</p>}
+								{scheme.steps.length > 0 && (
+									<>
+										<Timeline scheme={scheme} />
+										{scheme.milestone && <p className="metadata">{scheme.milestone}</p>}
+										<button
+											type="button"
+											className="procedure-link"
+											onClick={() => {
+												setActiveScheme(scheme);
+												procedure.current?.showModal();
+											}}
+										>
+											了解法案通過程序
+											<ArrowRightIcon size={16} aria-hidden="true" />
+										</button>
+									</>
+								)}
+								<SourceLinks ids={scheme.sourceIds} documents={documents} label="查看原始文件" />
+							</div>
 						</details>
 					))}
 				</section>
@@ -286,18 +303,23 @@ export function Policy() {
 								{doc.publisher && <span className="metadata">{doc.publisher}</span>}
 							</a>
 						))}
-					{page.cover?.credit && (
-						<a className="metadata" href={page.cover.creditUrl} target="_blank" rel="noreferrer">
-							{page.cover.credit} ↗
-						</a>
-					)}
+					{page.cover?.credit &&
+						(page.cover.creditUrl ? (
+							<a className="metadata" href={page.cover.creditUrl} target="_blank" rel="noreferrer">
+								{page.cover.credit} ↗
+							</a>
+						) : (
+							<p className="metadata">{page.cover.credit}</p>
+						))}
 				</section>
 
 				<section className="policy-chapter" id="related">
 					<h3>相關公共政策</h3>
-					{page.relatedPolicies.map(item => (
-						<PolicyLink key={item.id} policy={item} />
-					))}
+					<div className="related-rail">
+						{page.relatedPolicies.map(item => (
+							<EditorialPolicyCard key={item.id} policy={item} />
+						))}
+					</div>
 				</section>
 				<a className="secondary wide centered" href="#contents">
 					回到目錄
@@ -316,19 +338,21 @@ export function Policy() {
 						<Timeline scheme={activeScheme} popup />
 						{activeScheme.milestone && <p className="metadata">目前：{activeScheme.milestone.split(" · ").at(-1)}</p>}
 						{activeScheme.steps.map(step => (
-							<details key={step.title} className="surface disclosure" open={step.current}>
+							<details key={step.title} className="disclosure" open={step.current}>
 								<summary>
+									<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
 									<strong>{step.title}</strong>
-									<Icon name="chevron" />
 								</summary>
-								{step.detail && <p>{step.detail}</p>}
-								{step.action && (
-									<>
-										<h4>我可以做什麼</h4>
-										<p>{step.action}</p>
-									</>
-								)}
-								{step.current && <SourceLinks ids={activeScheme.sourceIds} documents={documents} label="查通過條文與表決" />}
+								<div className="disclosure-body">
+									{step.detail && <p>{step.detail}</p>}
+									{step.action && (
+										<>
+											<h4>我可以做什麼</h4>
+											<p>{step.action}</p>
+										</>
+									)}
+									{step.current && <SourceLinks ids={activeScheme.sourceIds} documents={documents} label="查通過條文與表決" />}
+								</div>
 							</details>
 						))}
 					</>

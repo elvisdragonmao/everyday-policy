@@ -17,7 +17,7 @@ summary、background、schemes 不可引用 social 文件。
 schemes 有 title、state、description、steps、sourceIds。只依有來源的進度寫出方案，缺少就回空陣列。
 steps 是物件陣列，每項為 {"title": 字串, "detail": 字串(可省略), "date": 來源中的日期(可省略), "current": 是否為目前階段(可省略)}，不可直接寫成字串。
 viewpoints 有 title、attribution、text、sourceIds。區分各方主張和客觀統計，缺少來源就回空陣列。
-圖表包含 kind (distribution, bar, metric)、title、points、sourceIds，並保留 unit、period 或 scope。points 含 label 和 value。
+圖表包含 kind (distribution, bar, metric, line, pie)、title、points、sourceIds，並保留 unit、period 或 scope。points 含 label 和 value。等時間間距的同口徑數列才用 line，按時間排列。確定各類互斥並加總為同一整體才用 pie。
 只使用 statistics 列出的數值，證據不足時用空陣列。documents 與 relatedPolicies 只能使用給定的項目和網址。
 不要編造日期、法規條文、數字、人物、連結或證據，不要輸出 HTML。用臺灣繁體中文，保持簡潔。
 只輸出一個 JSON 物件，不要加說明文字或 Markdown。`;

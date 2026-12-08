@@ -20,6 +20,14 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		if (!page) return problem(reply, 404, "policy_missing", "找不到這項政策");
 		return reply.send(page);
 	});
+	app.get<{ Params: { id: string } }>("/api/policy-covers/:id", async (request, reply) => {
+		const cover = await catalog.cover(request.params.id);
+		if (!cover) return problem(reply, 404, "cover_missing", "找不到政策封面");
+		const etag = `"${cover.checksum}"`;
+		reply.header("cache-control", "public, max-age=300").header("etag", etag);
+		if (request.headers["if-none-match"] === etag) return reply.code(304).send();
+		return reply.type("image/webp").send(cover.image);
+	});
 
 	app.get<{ Params: { id: string } }>("/api/policies/:id/reaction", async (request, reply) => {
 		const { id } = request.params;

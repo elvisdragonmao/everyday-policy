@@ -27,7 +27,21 @@ const documents: Page["documents"] = [
 	{ id: "ey", title: "行政院對修法的三項疑慮", publisher: "政府說明 · 2026/11/05", referenceLabel: "查看政府估算與財源說明", url: "https://www.ey.gov.tw/36871/AnnoucePage2.aspx", kind: "official" },
 	{ id: "news", title: "行政院宣布不予副署", publisher: "中央社報導 · 2026/11/06", url: "https://www.cna.com.tw/search/hysearchws.aspx?q=老人福利法", kind: "news" },
 	{ id: "nhi", title: "健保署｜退休記得加健保", url: "https://cihtong.yunlin.gov.tw/News_Content.aspx?n=9906&s=549027", kind: "official", shownInDocuments: false },
-	{ id: "population", title: "內政部戶政統計 · 2026/11/10", url: "https://www.ris.gov.tw/app/portal/346", kind: "official", shownInDocuments: false },
+	{ id: "population", title: "內政部 · 2025 年 12 月戶口統計", url: "https://www.moi.gov.tw/News_Content.aspx?n=9&s=335870&sms=9009", kind: "official", shownInDocuments: false },
+	{
+		id: "population-years",
+		title: "內政統計通報 · 人口年齡分布",
+		url: "https://ws.moi.gov.tw/Download.ashx?n=MTEz5bm056ysNDTpgLHlhafmlL%2FntbHoqIjpgJrloLFf6YCA5LyR5r2uLnBkZg%3D%3D&u=LzAwMS9VcGxvYWQvNDAwL3JlbGZpbGUvMC8yMTAwMS83MGYyZDI1MS01ZjE5LTQ3NzUtODRlOS01Mzc3MWYwNGQ1Y2MucGRm#page=4",
+		kind: "official",
+		shownInDocuments: false
+	},
+	{
+		id: "population-2024",
+		title: "內政部 · 民國 113 年內政統計年報",
+		url: "https://ws.moi.gov.tw/Download.ashx?icon=.pdf&n=MS0xLnBkZg%3D%3D&u=LzAwMS9VcGxvYWQvNDAwL3JlbGZpbGUvMC8yMjc1NS9mMjk4YTFhYS03YjIxLTRiZDgtYjI0MC1kMGNiMDAzMmExZTEucGRm#page=5",
+		kind: "official",
+		shownInDocuments: false
+	},
 	{ id: "doctors", title: "醫師公會全聯會聲明", url: "https://www.tma.tw/", kind: "official", shownInDocuments: false }
 ];
 
@@ -41,29 +55,32 @@ const page: Page = {
 		{ text: "中央擴大補助修法已三讀，不副署、未公布。", sourceIds: ["vote", "news"] },
 		{ text: "補助依投保身分、經濟條件與戶籍地辦理。", sourceIds: ["nhi", "law"] }
 	],
-	cover: {
-		src: "/figma/nhi.webp",
-		alt: "健保署臺北業務組",
-		credit: "封面：Solomon203 · CC BY-SA 4.0（裁切）",
-		creditUrl: "https://commons.wikimedia.org/wiki/File:NHI_Building%2C_NHIA_Taipei_Division_20230708.jpg"
-	},
 	background: [
 		{ text: "退休不等於退出健保。符合眷屬資格者，通常依附配偶或子女投保；沒有可依附對象等法定情形，才以地區人口身分投保。誰繳、繳多少，會因投保身分而不同。", sourceIds: ["nhi"] },
 		{ text: "健保費：為維持投保，每月繳納。\n部分負擔：就醫時依法分擔的費用。\n自費醫療：健保未給付的項目。\n本次擴大補助討論的是「保費」。", sourceIds: ["nhi"] }
 	],
 	backgroundCharts: [
 		{
-			kind: "distribution",
+			kind: "pie",
 			title: "每 5 人，約有 1 位長者",
-			headline: "482.4 萬人",
-			subtitle: "65 歲以上 · 占戶籍人口 20.79%",
-			scope: "2026 年 10 月底戶籍人口 · 總數 23,204,000 人",
+			headline: "467.3 萬人",
+			subtitle: "65 歲以上 · 占戶籍人口 20.06%",
+			scope: "2025 年 12 月底戶籍人口 · 總數 23,299,132 人",
 			sourceIds: ["population"],
 			points: [
-				{ label: "0–14 歲", value: 259.5, displayValue: "259.5 萬", share: 11.18, displayShare: "11.18%" },
-				{ label: "15–64 歲", value: 1578.5, displayValue: "1,578.5 萬", share: 68.03, displayShare: "68.03%" },
-				{ label: "65 歲以上", value: 482.4, displayValue: "482.4 萬", share: 20.79, displayShare: "20.79%" }
+				{ label: "0–14 歲", value: 2681890, displayValue: "268.2 萬", share: 11.51, displayShare: "11.51%" },
+				{ label: "15–64 歲", value: 15944087, displayValue: "1,594.4 萬", share: 68.43, displayShare: "68.43%" },
+				{ label: "65 歲以上", value: 4673155, displayValue: "467.3 萬", share: 20.06, displayShare: "20.06%" }
 			]
+		},
+		{
+			kind: "line",
+			title: "65 歲以上人口占比",
+			period: "2020–2025 年底",
+			scope: "全國戶籍人口",
+			unit: "%",
+			sourceIds: ["population-years", "population-2024", "population"],
+			points: [16.07, 16.85, 17.56, 18.35, 19.18, 20.06].map((value, index) => ({ label: String(2020 + index), value }))
 		},
 		{ kind: "metric", title: "擴大中央補助的新增經費估算", headline: "約 400 億元／年", scope: "行政院估算 · 2026.11.05", sourceIds: ["ey"], points: [{ label: "新增經費", value: 400 }] }
 	],
@@ -109,6 +126,34 @@ const page: Page = {
 };
 
 const otherPages: Card[] = [{ id: "pension", title: "國民年金保費補助", tags: ["經濟扶助"] }, { id: "care", title: "長照服務給付與部分負擔", tags: ["醫療福利"] }, ...related];
+const careDocuments: Page["documents"] = [
+	{ id: "care-trend", title: "衛福部 · 長照服務涵蓋率說明", url: "https://www.mohw.gov.tw/cp-4343-88097-1.html", kind: "official" },
+	{ id: "care-2024", title: "衛福部 · 2024 年長照服務涵蓋率", url: "https://www.mohw.gov.tw/dl-88608-9d7a650b-ac63-43cb-a469-7d1cb37a2d77.html#page=1", kind: "official" }
+];
+const careCharts: Page["backgroundCharts"] = [
+	{
+		kind: "line",
+		title: "全國長照服務涵蓋率",
+		period: "2022–2024 年",
+		scope: "實際服務人數占推估長照需求人數",
+		unit: "%",
+		sourceIds: ["care-trend"],
+		points: [69.51, 80.19, 84.86].map((value, index) => ({ label: String(2022 + index), value }))
+	},
+	{
+		kind: "pie",
+		title: "長照服務使用人數分布",
+		period: "2024 年",
+		scope: "全國服務使用人數共 757,089 人",
+		unit: "人",
+		sourceIds: ["care-2024"],
+		points: [
+			{ label: "長照給付及支付", value: 558071 },
+			{ label: "住宿式機構", value: 112851 },
+			{ label: "失智未失能及衰弱老人服務", value: 86167 }
+		]
+	}
+];
 export const demoPages = new Map<string, Page>([
 	[policy.id, page],
 	...otherPages.map((card, index): [string, Page] => [
@@ -119,11 +164,11 @@ export const demoPages = new Map<string, Page>([
 			asOf: page.asOf,
 			summary: [],
 			background: [],
-			backgroundCharts: [],
+			backgroundCharts: card.id === "care" ? careCharts : [],
 			schemes: [],
 			viewpoints: [],
 			viewpointCharts: [],
-			documents: [],
+			documents: card.id === "care" ? careDocuments : [],
 			relatedPolicies: index < 2 ? [policy] : []
 		}
 	])
