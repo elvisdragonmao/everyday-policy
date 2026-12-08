@@ -11,7 +11,11 @@ export const instructions = `你是日常政策所的政策分析編輯。只依
 證據依類型分組，每份文件只附與本政策最相關的段落：
 - own：本政策的官方文件，是 summary 與 schemes 的主要依據。
 - related：與本政策相關的其他官方文件，用於 background。
-- laws：相關法規與條文，用於 schemes 的法源與進度。
+- law：相關法規與條文，用於 schemes 的法源與進度。
+events 是本政策在院會決議、施政報告中的紀錄 (stage、date、sourceId)，可作為 schemes steps 的日期與進度依據。
+statistics 是官方統計數列：每個數列有 name、unit、region、sourceId，points 依時間排列 (period、number)。
+同一數列有 3 期以上用 line 畫趨勢；同一期間比較不同組別用 bar。圖表標題寫出統計對象，scope 寫 region，period 寫起訖期間。
+統計只是背景，不可寫成本政策的成效，除非來源文件這樣說。
 - social：社群貼文與留言，只能用於 viewpoints，attribution 寫「社群討論」，不可當成事實或官方說法。
 summary、background、schemes 不可引用 social 文件。
 schemes 有 title、state、description、steps、sourceIds。只依有來源的進度寫出方案，缺少就回空陣列。
@@ -19,7 +23,7 @@ steps 是物件陣列，每項為 {"title": 字串, "detail": 字串(可省略),
 viewpoints 有 title、attribution、text、sourceIds。區分各方主張和客觀統計，缺少來源就回空陣列。
 圖表包含 kind (distribution, bar, metric, line, pie)、title、points、sourceIds，並保留 unit、period 或 scope。points 含 label 和 value。等時間間距的同口徑數列才用 line，按時間排列。確定各類互斥並加總為同一整體才用 pie。
 只使用 statistics 列出的數值，證據不足時用空陣列。documents 與 relatedPolicies 只能使用給定的項目和網址。
-不要編造日期、法規條文、數字、人物、連結或證據，不要輸出 HTML。用臺灣繁體中文，保持簡潔。
+日期依來源，一律寫成西元 (例如 2024年3月5日、2024年3月)。不要編造日期、法規條文、數字、人物、連結或證據，不要輸出 HTML。用臺灣繁體中文，保持簡潔。
 只輸出一個 JSON 物件，不要加說明文字或 Markdown。`;
 
 /** How much of each evidence type the model sees. Everything stays in the database; these only bound one prompt. */
@@ -29,7 +33,7 @@ export const limits = {
 	related: 5, // related official documents (relate's top N)
 	laws: 5,
 	lawArticles: 3, // cited articles per law
-	statistics: 10,
+	statistics: 30, // rows across all linked series, best concept first (link-statistics scores)
 	events: 10,
 	social: 5,
 	relatedPolicies: 5,
@@ -45,6 +49,34 @@ type SourceRow = { id: string; url: string; publisher: string | null; date: stri
 const sourceColumns = `s.id::text, COALESCE(s.link,r.url) AS url, s.publisher, s.published_at::text AS date,
 	COALESCE(NULLIF(s.summary,''),s.publisher,r.source_name) AS title, s.is_official AS official`;
 const own = `ps.found_by NOT IN ('similarity','llm') AND s.is_official`;
+
+type Series = { name: string; unit: string | null; region: string | null; sourceId: string; points: { period: string | null; number: number }[] };
+
+/**
+ * A series label for people, same rules as the pipeline's link_statistics.clean_item:
+ * "消費者物價基本分類指數 / (2)學雜費(指數基期：民國110年=100) (年增率(%))" → "消費者物價基本分類指數 / 學雜費 年增率",
+ * "人力資源調查失業率 / age 45 49" → "人力資源調查失業率 / 45至49歲".
+ */
+export function seriesName(name: string) {
+	const at = name.indexOf(" / ");
+	if (at < 0) return name;
+	let item = name.slice(at + 3);
+	const yearOnYear = item.endsWith(" (年增率(%))");
+	item = item
+		.replace(/ \(年增率\(%\)\)$/, "")
+		.replace(/\(指數基期：[^)]*\)/g, "")
+		.trim();
+	const age = /^age (\d+) (\d+|over)$/.exec(item);
+	if (age) item = age[2] === "over" ? `${age[1]}歲以上` : `${age[1]}至${age[2]}歲`;
+	else
+		item = item
+			.replace(/^(?:[一二三四五六七八九十]+\.|\d+\.|\(\d+\))/, "")
+			.replace(/\s+[A-Za-z][A-Za-z ,&'-]*/g, " ")
+			.replace("金額", " ")
+			.replace(/\s+/g, " ")
+			.trim();
+	return `${name.slice(0, at)} / ${item}${yearOnYear ? " 年增率" : ""}`;
+}
 
 function clip(text: string, length = limits.passageChars) {
 	return text.length > length ? text.slice(0, length) + "…" : text;
@@ -137,8 +169,8 @@ export async function collectEvidence(db: Pool, id: string) {
 			ORDER BY (pl.found_by='manual') DESC, pl.score DESC NULLS LAST, cardinality(pl.articles) DESC, l.id LIMIT $2`,
 			[id, limits.laws, limits.lawArticles]
 		),
-		db.query<{ name: string; number: string; unit: string | null; period: string | null; source: SourceRow | null }>(
-			`SELECT st.name, st.number::text, st.unit, st.period,
+		db.query<{ name: string; number: string; unit: string | null; period: string | null; region: string | null; source: SourceRow | null }>(
+			`SELECT st.name, st.number::text, st.unit, st.period, st.region,
 				(SELECT to_jsonb(x) FROM (SELECT ${sourceColumns} FROM source s LEFT JOIN raw_document r ON r.id=s.raw_document_id WHERE s.id=st.source_id) x) AS source
 			FROM policy_statistic ps JOIN statistic st ON st.id=ps.statistic_id
 			WHERE ps.policy_id=$1 AND st.number IS NOT NULL ORDER BY ps.score DESC NULLS LAST, st.id LIMIT $2`,
@@ -199,10 +231,16 @@ export async function collectEvidence(db: Pool, id: string) {
 		if (!documents.has(source.id)) documents.set(source.id, citation(source));
 		return source.id;
 	};
-	const statistics = statisticResult.rows.flatMap(stat => {
+	// Rows of one series (same name, unit, region and source) go together, oldest period first, so the model can chart them.
+	const series = new Map<string, Series>();
+	for (const stat of statisticResult.rows) {
 		const sourceId = cite(stat.source);
-		return sourceId ? [{ name: stat.name, number: Number(stat.number), unit: stat.unit, period: stat.period, sourceId }] : [];
-	});
+		if (!sourceId) continue;
+		const key = JSON.stringify([stat.name, stat.unit, stat.region, sourceId]);
+		if (!series.has(key)) series.set(key, { name: seriesName(stat.name), unit: stat.unit, region: stat.region, sourceId, points: [] });
+		series.get(key)!.points.push({ period: stat.period, number: Number(stat.number) });
+	}
+	const statistics = [...series.values()].map(item => ({ ...item, points: item.points.sort((a, b) => (a.period ?? "").localeCompare(b.period ?? "")) }));
 	const events = eventResult.rows.flatMap(event => {
 		const sourceId = cite(event.source);
 		return sourceId ? [{ stage: event.stage, date: event.date, sourceId }] : [];
@@ -251,12 +289,12 @@ export async function generate(db: Pool, id: string, provider: NativeProvider | 
 					viewpoints: [],
 					viewpointCharts: [],
 					backgroundCharts: evidence.statistics.slice(0, 5).map(stat => ({
-						kind: "metric",
+						kind: "line",
 						title: stat.name,
 						unit: stat.unit ?? undefined,
-						period: stat.period ?? undefined,
+						scope: stat.region ?? undefined,
 						sourceIds: [stat.sourceId],
-						points: [{ label: stat.name, value: stat.number }]
+						points: stat.points.map(point => ({ label: point.period ?? "", value: point.number }))
 					})),
 					documents,
 					relatedPolicies: evidence.relatedPolicies
@@ -266,7 +304,7 @@ export async function generate(db: Pool, id: string, provider: NativeProvider | 
 		const reasons = modelErrors("PolicyPage", output);
 		throw new Error(`Model output failed PolicyPage validation (${reasons.length ? reasons.join("; ") : "unknown citation or URL"}); previous page retained`);
 	}
-	verifyEvidence(page, documents, evidence.relatedPolicies, new Set(evidence.statistics.map(stat => stat.number)));
+	verifyEvidence(page, documents, evidence.relatedPolicies, new Set(evidence.statistics.flatMap(stat => stat.points.map(point => point.number))));
 	const written = await publish(db, id, page, { hash, model: model ? `${provider}:${model}` : provider });
 	return { policyId: id, skipped: !written };
 }

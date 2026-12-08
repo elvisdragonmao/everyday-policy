@@ -3,7 +3,7 @@ import type { Pool, PoolClient } from "pg";
 import { pageFor, type Page } from "./catalog.js";
 
 export const schemaVersion = 1;
-export const promptVersion = "policy-page-v2";
+export const promptVersion = "policy-page-v3";
 
 function canonical(value: unknown): unknown {
 	if (Array.isArray(value)) return value.map(canonical);
