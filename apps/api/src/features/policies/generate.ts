@@ -221,6 +221,13 @@ export async function collectEvidence(db: Pool, id: string) {
 	};
 }
 
+type Collected = Awaited<ReturnType<typeof collectEvidence>>;
+
+/** The exact text the model is sent for one policy. */
+export function prompt({ evidence, documents }: Pick<Collected, "evidence" | "documents">, asOf: string) {
+	return instructions + "\n\n" + JSON.stringify({ ...evidence, documents, asOf });
+}
+
 export async function generate(db: Pool, id: string, provider: NativeProvider | "mock", model?: string) {
 	if (!isPolicyId(id)) throw new Error("Usage: policy generate <numeric policy ID>");
 	const { row, documents, evidence } = await collectEvidence(db, id);
@@ -233,7 +240,7 @@ export async function generate(db: Pool, id: string, provider: NativeProvider | 
 	const firstOwn = evidence.sources.find(source => source.type === "own")!.id;
 	const output =
 		provider !== "mock"
-			? await runNative(provider, instructions + "\n\n" + JSON.stringify({ ...evidence, documents, asOf }), model)
+			? await runNative(provider, prompt({ evidence, documents }, asOf), model)
 			: {
 					schemaVersion: 1,
 					policy: evidence.policy,

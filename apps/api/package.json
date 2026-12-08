@@ -8,6 +8,7 @@
 	"scripts": {
 		"build": "tsc",
 		"dev": "node --watch --import tsx --env-file-if-exists=../../.env src/server.ts",
+		"evidence": "node --watch --import tsx --env-file-if-exists=../../.env src/evidence-viewer.ts",
 		"generate": "tsp compile spec --output-dir ../../packages/contracts/src/generated && node spec/copy-openapi.mjs && openapi-typescript ../../packages/contracts/src/generated/openapi.json -o ../../packages/contracts/src/generated/api.ts",
 		"start": "node dist/server.js"
 	},
