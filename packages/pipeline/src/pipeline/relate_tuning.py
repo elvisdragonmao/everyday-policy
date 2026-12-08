@@ -24,7 +24,7 @@ today) and the chapter's own list. Same judge, rubric and metrics as ``evaluate_
 statistics (IDF, average length) over every chunk, so law text changes source scores. The test
 set is ranked by ``bm25`` as the database stands (no law chunks), then again after chunking the
 laws **inside the same transaction**, which is rolled back: the database is not changed. Both
-rankings run on a freshly rebuilt one-segment BM25 index (migration 0013), so they differ only by
+rankings run on a freshly rebuilt one-segment BM25 index (migration 0018), so they differ only by
 the law chunks; the law chunks only ever enter index files local to the rolled-back transaction. New
 pooled pairs are judged into the shared ``qrels.jsonl``; the two runs are compared on the
 link-scoring metrics.
@@ -335,7 +335,7 @@ def evaluate_law_chunks(conn: psycopg.Connection, model, *, run_judge: bool = Fa
         before_chunks = dict(cursor.fetchall())
     if before_chunks.get("law_article"):
         raise SystemExit("law articles are already chunked: this eval needs a database without law chunks")
-    relate.rebuild_bm25_index(conn)  # reproducible statistics (migration 0013), kept
+    relate.rebuild_bm25_index(conn)  # reproducible statistics (migration 0018), kept
     conn.commit()
     runs = {"without_laws": ranked_all()}
     # Rebuild again *before* inserting: the law chunks then go into this transaction's own index

@@ -152,7 +152,7 @@ def bm25_segments(conn: psycopg.Connection) -> int:
 
 
 def rebuild_bm25_index(conn: psycopg.Connection) -> None:
-    """Rebuild the BM25 index from the table's live rows, into one segment (migration 0013).
+    """Rebuild the BM25 index from the table's live rows, into one segment (migration 0018).
 
     pg_search's BM25 statistics are per segment, and rows inserted by a transaction that rolled
     back stay in them until a rebuild; neither shows in the segment count, since merges fold
