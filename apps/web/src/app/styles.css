@@ -668,13 +668,30 @@ h4 {
 .source-links {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 5px 10px;
+	align-items: center;
+	gap: 5px;
 	margin-top: 6px;
+	font-size: 0.81rem;
+	color: var(--muted, inherit);
 }
-.source-links:empty {
-	display: none;
+.reference {
+	display: inline-grid;
+	place-items: center;
+	min-width: 1.6em;
+	height: 1.6em;
+	padding: 0 0.35em;
+	border: 1px solid currentColor;
+	border-radius: 999px;
+	font-size: 0.75rem;
+	font-variant-numeric: tabular-nums;
+	line-height: 1;
+	color: var(--green);
+	text-decoration: none;
 }
-.source-links a,
+.document .reference {
+	margin-right: 0.5em;
+	vertical-align: 0.1em;
+}
 a.metadata {
 	font-size: 0.81rem;
 	color: var(--green);
