@@ -43,7 +43,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-開啟 [localhost:5173](http://localhost:5173)。Vite 會將 `/api` 轉發到 Fastify（連接埠 3000）。若 PostgreSQL 的 5432 已被占用，修改 `--publish` 的主機連接埠及 `.env` 的 `PGPORT`。
+開啟 [localhost:5173](http://localhost:5173)。Vite 會將 `/api` 轉發到 Fastify（連接埠 3000）。要在本機生成分析頁或調整提示，依 [docs/prompt-tuning-setup.md](docs/prompt-tuning-setup.md) 載入資料庫快照並登入 Claude。若 PostgreSQL 的 5432 已被占用，修改 `--publish` 的主機連接埠及 `.env` 的 `PGPORT`。
 
 ```sh
 pnpm format:check

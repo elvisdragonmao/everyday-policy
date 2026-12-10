@@ -38,6 +38,8 @@ How the inputs to those rules are computed:
 
 ## See the result of a change
 
+First set up a local copy with data: [docs/prompt-tuning-setup.md](../../../docs/prompt-tuning-setup.md).
+
 Run these from the repository root. They use the models chosen on the admin page and the local database. Build first (`pnpm --filter @everyday-policy/api build`), or run `node --env-file=.env --import tsx apps/api/src/policy-cli.ts …` from `apps/api`.
 
 ```sh
