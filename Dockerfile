@@ -15,6 +15,10 @@ COPY packages ./packages
 # db/ (migrate.js + migrations) so the one-shot `migrate` compose service can run `pnpm db:migrate`
 # from this build stage (`target: build`). Not copied into the slim runtime below.
 COPY db ./db
+ARG VITE_ANALYTICS_SCRIPT_URL
+ARG VITE_UMAMI_WEBSITE_ID
+ARG VITE_UMAMI_DOMAINS
+ARG VITE_GA_MEASUREMENT_ID
 RUN pnpm build && pnpm --filter @everyday-policy/api deploy --prod /out
 
 FROM node:24.15.0-bookworm-slim AS runtime
