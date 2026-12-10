@@ -20,24 +20,41 @@ const chapters = [
 	["related", "相關公共政策"]
 ] as const;
 
-function SourceLinks({ ids, documents, label }: { ids: string[]; documents: Page["documents"]; label?: string }) {
+type References = Map<string, { number: number; doc: Page["documents"][number] }>;
+
+/** Number each cited document once, in the order the page first cites it, so a document cited in several places keeps one number. */
+function numberReferences(page: Page): References {
+	const cited = [
+		...page.background.flatMap(item => item.sourceIds),
+		...page.backgroundCharts.flatMap(chart => chart.sourceIds),
+		...page.schemes.flatMap(scheme => scheme.sourceIds),
+		...page.viewpoints.flatMap(view => view.sourceIds),
+		...page.viewpointCharts.flatMap(chart => chart.sourceIds)
+	];
+	const references: References = new Map();
+	for (const id of cited) {
+		const doc = page.documents.find(item => item.id === id);
+		if (doc && !references.has(id)) references.set(id, { number: references.size + 1, doc });
+	}
+	return references;
+}
+
+function SourceLinks({ ids, references }: { ids: string[]; references: References }) {
+	const cited = [...new Set(ids)].flatMap(id => references.get(id) ?? []).sort((a, b) => a.number - b.number);
+	if (!cited.length) return null;
 	return (
-		<div className="source-links">
-			{ids.flatMap(id => {
-				const doc = documents.find(item => item.id === id);
-				return doc
-					? [
-							<a key={id} target="_blank" rel="noreferrer" href={doc.url}>
-								{label ?? doc.referenceLabel ?? doc.title} ↗
-							</a>
-						]
-					: [];
-			})}
-		</div>
+		<p className="source-links">
+			<span>來源</span>
+			{cited.map(({ number, doc }) => (
+				<a key={doc.id} className="reference" target="_blank" rel="noreferrer" href={doc.url} title={doc.title} aria-label={`來源 ${number}：${doc.title}`}>
+					{number}
+				</a>
+			))}
+		</p>
 	);
 }
 
-function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["documents"] }) {
+function Chart({ data, references }: { data: Models["Chart"]; references: References }) {
 	const isPie = data.kind === "pie" || data.kind === "distribution";
 	const table = (
 		<table aria-label={data.title}>
@@ -86,7 +103,7 @@ function Chart({ data, documents }: { data: Models["Chart"]; documents: Page["do
 				</div>
 			)}
 			{[data.unit, data.period, data.scope].filter(Boolean).length > 0 && <p className="metadata">{[data.unit, data.period, data.scope].filter(Boolean).join(" · ")}</p>}
-			<SourceLinks ids={data.sourceIds} documents={documents} />
+			<SourceLinks ids={data.sourceIds} references={references} />
 		</figure>
 	);
 }
@@ -170,6 +187,9 @@ export function Policy() {
 			</div>
 		);
 	const { documents, policy } = page;
+	const references = numberReferences(page);
+	// 相關文件: the cited documents by number, then the other listed ones.
+	const listed = [...references.values(), ...documents.filter(doc => !references.has(doc.id) && doc.shownInDocuments !== false).map(doc => ({ number: undefined, doc }))];
 	const titleParts = policy.title.includes("，") ? [policy.title.slice(0, policy.title.indexOf("，") + 1), policy.title.slice(policy.title.indexOf("，") + 1)] : [policy.title];
 	return (
 		<>
@@ -234,11 +254,11 @@ export function Policy() {
 					{page.background.map((item, index) => (
 						<div className={index ? "surface paragraph" : "paragraph"} key={item.text}>
 							<p>{item.text}</p>
-							<SourceLinks ids={item.sourceIds} documents={documents} />
+							<SourceLinks ids={item.sourceIds} references={references} />
 						</div>
 					))}
 					{page.backgroundCharts.map(data => (
-						<Chart key={data.title} data={data} documents={documents} />
+						<Chart key={data.title} data={data} references={references} />
 					))}
 				</section>
 
@@ -272,7 +292,7 @@ export function Policy() {
 										</button>
 									</>
 								)}
-								<SourceLinks ids={scheme.sourceIds} documents={documents} label="查看原始文件" />
+								<SourceLinks ids={scheme.sourceIds} references={references} />
 							</div>
 						</details>
 					))}
@@ -285,24 +305,25 @@ export function Policy() {
 							<h4>{view.title}</h4>
 							<p className="metadata">{view.attribution}</p>
 							<p>{view.text}</p>
-							<SourceLinks ids={view.sourceIds} documents={documents} label="閱讀原始立場" />
+							<SourceLinks ids={view.sourceIds} references={references} />
 						</div>
 					))}
 					{page.viewpointCharts.map(data => (
-						<Chart key={data.title} data={data} documents={documents} />
+						<Chart key={data.title} data={data} references={references} />
 					))}
 				</section>
 
 				<section className="policy-chapter" id="documents">
 					<h3>相關文件</h3>
-					{documents
-						.filter(doc => doc.shownInDocuments !== false)
-						.map(doc => (
-							<a className="surface document" key={doc.id} href={doc.url} target="_blank" rel="noreferrer">
-								<strong>{doc.title} ↗</strong>
-								{doc.publisher && <span className="metadata">{doc.publisher}</span>}
-							</a>
-						))}
+					{listed.map(({ number, doc }) => (
+						<a className="surface document" key={doc.id} id={number ? "ref-" + number : undefined} href={doc.url} target="_blank" rel="noreferrer">
+							<strong>
+								{number && <span className="reference">{number}</span>}
+								{doc.title} ↗
+							</strong>
+							{doc.publisher && <span className="metadata">{doc.publisher}</span>}
+						</a>
+					))}
 					{page.cover?.credit &&
 						(page.cover.creditUrl ? (
 							<a className="metadata" href={page.cover.creditUrl} target="_blank" rel="noreferrer">
@@ -351,7 +372,7 @@ export function Policy() {
 											<p>{step.action}</p>
 										</>
 									)}
-									{step.current && <SourceLinks ids={activeScheme.sourceIds} documents={documents} label="查通過條文與表決" />}
+									{step.current && <SourceLinks ids={activeScheme.sourceIds} references={references} />}
 								</div>
 							</details>
 						))}
