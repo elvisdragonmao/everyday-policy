@@ -1,10 +1,10 @@
 """Law-name linking (Stage 4): connect sources and policies to the laws, and articles, they cite.
 
-The ``law`` table (filled by the laws stack) is the dictionary. Every source's official title and
+The ``law`` table (filled by the laws stack) is the dictionary. Every **official** source's title and
 cleaned Markdown body is scanned for **full law names**, and each match becomes a ``source_law``
-row with ``found_by='keyword'``. The articles cited right after the name (民法第184條) are recorded
-in its ``articles`` column. A policy gets a ``policy_law`` row (relation ``reference``) for every
-law named in its own name or in its sources, with the union of their articles. These links are
+row with ``found_by='keyword'``; social posts (``is_official = false``) are not scanned. The
+articles cited right after the name (民法第184條) are recorded in its ``articles`` column. A policy gets a ``policy_law`` row (relation ``reference``) for every
+law named in its own name or in its official sources, with the union of their articles. These links are
 authoritative: the document itself names the law.
 
 The citation grammar — article numbers, 之-suffixes, 項/款/目 and 前段/後段/但書 qualifiers, ranges
@@ -200,6 +200,7 @@ _SOURCES = """
     SELECT s.id, coalesce(s.summary, '') || E'\\n' ||
            CASE WHEN r.mime = 'text/markdown' THEN coalesce(r.raw_text, '') ELSE '' END
     FROM source s LEFT JOIN raw_document r ON r.id = s.raw_document_id
+    WHERE s.is_official
     ORDER BY s.id
 """
 
@@ -253,7 +254,8 @@ def link(conn: psycopg.Connection) -> dict[str, object]:
             source_laws[source_id] = matcher.laws_in(text)
         cursor.execute("""
             SELECT p.id, p.name, coalesce(array_agg(ps.source_id) FILTER (WHERE ps.source_id IS NOT NULL), '{}')
-            FROM policy p LEFT JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by NOT IN ('similarity', 'llm')
+            FROM policy p LEFT JOIN (policy_source ps JOIN source s ON s.id = ps.source_id AND s.is_official)
+                ON ps.policy_id = p.id AND ps.found_by NOT IN ('similarity', 'llm')
             GROUP BY p.id ORDER BY p.id
         """)
         policies = cursor.fetchall()

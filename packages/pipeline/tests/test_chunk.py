@@ -19,6 +19,17 @@ def insert_source_markdown(conn, markdown: str, *, url: str = "https://example.g
         return cur.fetchone()[0]
 
 
+def add_social_post(conn, policy_id: int, markdown: str, *, url: str = "https://www.threads.com/post/1") -> int:
+    """A non-official source (a Threads post) linked to the policy by keyword, as the crawler does."""
+
+    source_id = insert_source_markdown(conn, markdown, url=url)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE source SET is_official = false WHERE id = %s", (source_id,))
+        cur.execute("INSERT INTO policy_source (policy_id, source_id, found_by) VALUES (%s, %s, 'keyword')",
+                    (policy_id, source_id))
+    return source_id
+
+
 def test_packs_small_paragraphs_into_one_chunk():
     out = chunk.split_markdown("甲。\n\n乙。\n\n丙。", target=100, hard_max=200)
     assert out == [(0, "", "甲。\n\n乙。\n\n丙。")]  # merged; no heading, body only

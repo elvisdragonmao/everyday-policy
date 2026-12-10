@@ -89,6 +89,21 @@ Per policy:
    - 2,732 matches are unquoted mentions that a quotes-only rule would miss. A random 15 were all genuine (恪遵公共債務法, 依食品安全衛生管理法規定…), as were a random 12 of the 481 short-name matches (「羈押法」, 「民法」部分條文修正草案).
    - 國家施政計畫 policies inherit a median of 64 laws each from their ~35 ministry documents. That is faithful, but too broad to list as-is on a page; ordering or grouping them is page generation's job.
 
+8. **Event links (built; `pipeline link-events`).** The crawler stores each 行政院院會決議 (stage 院會決議, 500) and each 施政方針與報告 PDF (stage 施政報告, 122) as a `source` plus one dated `policy_event` anchored only to that source, since it cannot know at crawl time what the event is about. Without a `policy_id` no event reached any policy page's 方案 timeline. `link_events.py` fills in `policy_id` and `law_id`. A timeline event claims that "this policy reached this stage on this date", so the rules favour precision:
+   - **Title only.** The event's subject is its official title (`source.summary`). Bodies are never scanned. A general 施政報告, 施政方針 or 總預算案報告 covers every ministry, so it links to nothing. A 專案報告 on one plan links to that plan.
+   - **Policy by name.** A national policy matches if its name without the slogan after a dash occurs in the title, or if the title without bracketed years occurs in its name. Both sides are normalized first: NFKC; spaces, quotes and middle dots dropped; 台 → 臺; 第三期 → 第3期; 2.0版 → 2.0. Commas are not split on, because 落實居住正義，… would otherwise reduce to a generic phrase. Names under 5 characters do not match.
+   - **Policy by law.** A policy whose name names a law (修正《財政收支劃分法》) matches an event whose title names the same law.
+   - **Versions must agree.** A title that names a version or phase (第二期, 2.0) does not match a policy without it. 投資青年就業方案第二期 does not link the first 投資青年就業方案.
+   - **Ambiguity links nothing.** A key shared by several policies links none of them. 前瞻基礎建設計畫 is the core of nine policies, and 產業創新條例 is amended by four.
+   - **`law_id`** is set when the title names exactly one law. It uses the `pipeline link` matcher.
+   - **One row per (event, policy).** An event about two policies becomes two rows that share stage, date and source. The run is a refresh keyed by (stage, date, source_id): re-runs never duplicate rows, and a link that no longer holds is undone. The crawler dedupes a source-only event by (stage, date, source_id), so a re-crawl finds the linked rows instead of adding an unlinked copy.
+
+   **First run (Dec 2026).** 94 of 622 events got a policy (91 院會決議 and 3 施政報告), and 16 got a law. 73 policies now have at least one event, up from 0. Of 22 links checked against the source text, all were about the linked policy. Two kinds are borderline:
+   - 10 「因應國際情勢…特別條例工作項目」 reports, linked through the law to 修正《因應國際情勢…特別條例》. They report on carrying out the amended act, not on the amendment itself.
+   - The March 2025 財劃法 覆議案報告, linked to the November 2025 財劃法 amendment policy. It is an earlier step in the same law's dispute.
+
+   Known misses include fuzzy titles such as 公部門AI人才培育加速智慧政府創新應用 against 公部門AI人才培育與智慧政府, and 三 written for 3 (投資臺灣三大方案). Page generation reads `policy_event WHERE policy_id = $1`, so it needs no change.
+
 **Optional precision pass (reserved, decided).** Found links are `found_by='similarity'`. If they are noisy, add a **Gemma relevance re-rank/judge** over the top candidates and mark the links it confirms `found_by='llm'`. Not built initially — reserved for when precision needs it.
 
 Together these are the workflow's 公共政策對於所有東西的 relation.
@@ -166,9 +181,35 @@ The literature cannot set these values; they are fixed parameters, recorded in t
   2. **Table templates.** The table-only 新竹市 plans (殯葬管理所) still rank other departments' plans 4–10, because the shared column headers match.
   3. **Near-duplicate versions.** A 草案版 and a 核定版 of the same yearly plan are separate sources, so both take a slot, among documents and among related policies.
 - Candidate fixes, each to be measured on the eval before adoption:
-  - a score cutoff;
-  - collapsing 草案/核定 versions;
-  - for the national-plan policies, linking per ministry chapter rather than per policy.
+  - a score cutoff (measured below: rejected);
+  - collapsing 草案/核定 versions (not yet measured);
+  - for the national-plan policies, linking per ministry chapter rather than per policy (measured below: much better; built as `pipeline relate --chapters`).
+
+**Tuning measurements (Dec 2026).** Both are scripted and reproducible: `pipeline eval cutoff` and `pipeline eval chapters`, with outputs and judgments in `packages/pipeline/evals/relate/tuning/` (see its README).
+
+- **Score cutoff: rejected.** It was measured on the 400 judged `bm25` top-10 links of the link-scoring test set, with no new judging.
+  - The stored score barely separates relevant (grade ≥ 2) from other links: AUC 0.55. Score relative to the policy's best link reaches 0.63, the same as rank position.
+  - Threshold choice used linear utility, as in the TREC Filtering track: +2 per kept relevant link and −1 per other kept link, or +1/−1. Under leave-one-policy-out, the best threshold is "no cutoff" for both the absolute and the relative score. With +1/−1 weights a cutoff makes things worse.
+  - The low end isn't the noise. Dropping the lowest 10% by score removes 31 relevant links and 9 others.
+  - The reason: the score is normalised per query chunk by that chunk's best match, so it ranks within a policy but is not comparable across policies. Policies with a higher top score even have slightly lower P@10 (r = −0.35).
+  - The omnibus tail needs a different signal than this score.
+- **Per-chapter linking for 國家施政計畫: much better.** The test set is 24 chapters sampled by `md5(source_id:seed 0)` from the 591 chapters of the 18 plans. Each chapter's top 10 is compared with its plan's top 10 (today's links), both judged against the chapter by the same Gemma judge and rubric (`j1`). The pool is 467 pairs, all judged.
+
+  | List                    | nDCG@10 (95% CI)    | P@10 | Noise@10 |
+  | ----------------------- | ------------------- | ---- | -------- |
+  | Chapter's own top 10    | 0.975 (0.963–0.984) | 0.90 | 0.03     |
+  | Plan's top 10 (current) | 0.104 (0.048–0.167) | 0.03 | 0.81     |
+  - The difference is significant: paired randomization p < 0.001.
+  - A plan's single top 10 names only 3.9 of its ~33 ministries on average, because the longest chapters (教育部) decide it.
+  - What the chapter lists find: 210 of their 240 links are the same ministry's chapter in other years or the other version, 26 are other ministries' chapters, and only 4 are not 國家施政計畫. So per-chapter links give each ministry its own history, but they rarely connect a plan to concrete 行政院 policies.
+  - **Built (Dec 2026): `pipeline relate --chapters`.** It writes to a new table, `source_source(source_id, related_source_id, found_by, score)` (migration `0017`). Each row is a directed link from a chapter to a document it found.
+    - Why a table and not a `policy_source` column: `policy_source` holds one row per (policy, source), and two chapters of one plan can find the same document with different scores. A source→source link also fits the existing `source_law` / `source_statistic` tables.
+    - It uses the same method and exclusions as the eval. The query is the chapter's own chunks, scored by `bm25`. The candidates leave out all sources of the chapter's plan and every non-official source. The stored score is the sum divided by the number of query chunks, as in `relate`. It writes only `similarity` rows and refreshes them, as `relate` does.
+    - The plan-level `policy_source` / `policy_policy` links are kept unchanged. Page generation still reads them.
+    - Run: 591 chapters, 9,650 query chunks, about 8 minutes. It wrote 5,910 links, 10 per chapter, with scores from 0.27 to 1.0.
+    - What the links point to: 5,266 (89%) are the same ministry's chapter in other years or the other version, 572 are other ministries' chapters, and 72 are 行政院施政方針 and 施政報告. None point to 行政院重要政策 or 新竹市 documents. Only 18 chapters link a document outside the national plans. The same-ministry count is by name, so a renamed ministry (農委會→農業部) counts as another ministry.
+    - Spot check of 10 random chapters (財政部, 農委會, 教育部, 主計總處, 交通部, 文化部, 勞動部, 衛福部, 內政部, 原能會): each chapter's first link is its other version of the same year (score 0.98–1.0). The rest are the same ministry's chapters from neighbouring years, nearest years first.
+  - Caveat: the judge's agreement was audited on 行政院 and 新竹市 pairs, not on these chapter pairs.
 
 ## Summaries (生總結, Gemma)
 
@@ -187,7 +228,7 @@ The workflow's **生總結** = summary _generation_ (not 生頁面 page generati
 ## Data model (already migrated — infra stack)
 
 - `chunk(owner_type, owner_id, seq, source_paragraph, heading, text, embedding_qwen3, embedding_gemini2)` — one `vector(1024)` column per embedding model (migration `0009` renamed the infra `chunk.embedding` → `embedding_qwen3`, added `embedding_gemini2`, and dropped the always-on HNSW index); per-model HNSW indexes are built on demand; BM25 `chunk_search` (Jieba).
-- Link tables `policy_policy`, `policy_law`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic` — each with `found_by` (`keyword` | `similarity` | `llm` | `manual`) + `score real`.
+- Link tables `policy_policy`, `policy_law`, `policy_source`, `source_law`, `source_statistic`, `policy_statistic`, `source_source` (migration `0017`; directed, for per-chapter links) — each with `found_by` (`keyword` | `similarity` | `llm` | `manual`) + `score real`.
 - `policy.summary_input_hash` / `summary_model`; `generated_page.chart_json`.
 
 ## Pipeline stages (CLI)
@@ -204,12 +245,27 @@ pipeline similar --chunk ID | --text "..."   # inspect: nearest chunks (ensures 
 pipeline eval chunks --model M [--within M2] # semantic chunk-quality report
 pipeline eval links --model M [--judge]      # rank the link-scoring methods on the judged test set (evals/relate/)
 pipeline link        # deterministic law-name links (found_by='keyword')
+pipeline link-events # policy_event policy_id / law_id from each 院會決議 / 施政報告 title (refresh)
 pipeline relate [--policy ID…] [--top-sources N] [--top-policies N]   # bm25 similarity links (found_by='similarity')
+pipeline relate --chapters [--policy ID…] [--top-sources N]   # per 國家施政計畫 chapter → source_source
+pipeline link-statistics [--policy ID…] [--dry-run]   # policy → statistic-series links (found_by='keyword'; qwen3 sidecar)
 ```
 
 `summarize` (生總結) runs **before** `embed`: it is part of the 關聯資訊 flow we designed, the summaries are needed regardless (`short_summary` is what search matches), and running it first lets `embed` pick up the summary when the summary-augmentation toggle is on.
 
 **Embed vs. index are separate steps (decided).** `embed` only writes vectors, so a bulk backfill pays no per-row index maintenance and a new experimental model is embedded cheaply. The **HNSW index is a setup step**, built on demand for the one model you are about to search with (`EMBED_MODEL`), ensured by `similar` and the evals before an embedding search (`relate` uses BM25 and needs no vector index). **Unused models stay stored-unindexed** until you point `EMBED_MODEL` at them and run `index` — bounding index build + storage to the model actually in use. (Charts are built in the later generate stack, not here.)
+
+## Statistics links (`pipeline link-statistics`, `link_statistics.py`)
+
+Fills `policy_statistic`, the only numbers page generation may chart. A wrong link is a wrong chart (a fuel-price index on an education page), so the linker is tuned for **precision; no link beats a wrong one**.
+
+- **Data (Dec 2026):** 9,813 `statistic` rows = 362 series from 7 sources — 中央統計 CPI 基本分類 (81 items × index + 年增率, monthly 2023-01…), 失業率 (21 groups), 受僱員工總薪資 (22 industries/sexes), 國民所得 (annual), 家庭收支五等分位 (annual), and two 新竹市 歲入預算結構表 (106, 115 年度; one number per 科目｜column). Series mix annual and monthly periods (`2025`, `202507`, `2025-07`, `2026Ⓟ`).
+- **Unit = series** (source, name, unit, region), or for a one-year table its `原預算百分比` column across 科目. Only chart-worthy rows are stored: one granularity (years if ≥ 3 final years, else months — avoids the 年終獎金 spikes in monthly 薪資 and partial-year `Ⓟ` averages), the newest 10 periods; an index (CPI) is linked by its 年增率, other series by their level.
+- **Concepts, not free matching.** A short explicit list (`CONCEPTS`: 失業率 [+ 青年 / 中高齡 / 高齡 / 女性 bands], 薪資 [+ 製造業 / 社工 / 教育 / …], 經濟成長 [+ GDP / 人均所得], 家庭所得, 歲入, and a few CPI price items: 物價, 房租, 學雜費, 電費, 水費, 油價…) says which series chart which subject and which words a policy uses for it. Unlisted series (most CPI sub-indices) are never linked. Plain embedding similarity between chunks and series labels was tried first and is useless here: on 448 policies the top matches were noise (新竹市 budget tables matched every 施政計畫, 失業率 age bands matched 長照).
+- **Rule** (regions must be equal — the model is not told a figure's region, so a national 失業率 on a 新竹市 page would read as local): link if a concept term is in the **policy name**, or the terms are a **theme of the policy's own text** (≥ 4 hits and ≥ 15 per 10k chars — also keeps the whole-government 施政計畫 out) **and** the name is close to the concept (qwen3 cosine ≥ 0.55; ≥ 0.65 for a CPI price item, which fits only when the policy is about that cost). Sub-concepts need their parent plus their own recurring words (≥ 2 hits and ≥ 25 % of the parent's). ≤ 3 concepts per policy.
+- **Score:** per concept (name cosine, +0.3 for a name hit), distinct per policy; each row adds a recency offset < 0.001, rows interleaved period-major, so `ORDER BY score DESC` reads the best concept first, newest period first.
+- **Result (local DB):** 16 / 448 policies linked, 134 rows, 24 concept links. Hand-judged (31 policies): all 24 links on the 16 linked policies correct; 10 plausible-looking rejects (智慧電表/智慧電網/節電 ← 電價 wording, 職災保險 ← 投保薪資, 所得稅 ← 薪資所得, 移工薪資門檻, 週休二日 加倍工資, 原鄉健康 ← 菸, 芬普尼 ← 雞蛋, 10大政策 ← 教師 as a 教育業 sub-band) — all correctly rejected. Known misses (recall, by design): 推動社會住宅 / 青年婚育租屋 ← 房租 (name cosine 0.60 / 0.649), 國家發展四年計畫 ← 經濟成長 (0.54), 玉山計畫 ← 薪資 (0.52), 新竹市 勞工處 ← national 失業率 (region).
+- Idempotent: re-running replaces only `found_by='keyword'` rows in `policy_statistic` (`relate._replace` with a `found_by`), `statistic` is never modified.
 
 ## Chunk-quality guards
 
@@ -251,6 +307,7 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 - **Embed and index are separate steps.** `embed` is store-only (no index); the HNSW index is a **setup step built on demand** for the active model and ensured before any embedding search. **Indexing of unused models is deferred** — their vectors are kept, but no index is built until that model is the active one.
 - **`similarity` for found links; `llm` reserved** for an optional Gemma re-rank.
 - **Link scoring is `bm25`**, chosen by measurement over five alternatives (see "Link scoring"). Embeddings are kept for evaluation and future experiments, not used by `relate`.
+- **The BM25 index is one segment and is rebuilt before scoring** (migration `0013`, `relate.rebuild_bm25_index`). pg_search computes BM25 term statistics per segment, so the same rows split differently score differently: a parallel rebuild of identical data changed about 3% of top-10 links. Rows inserted by a rolled-back transaction also stay in the statistics until a rebuild, and that doesn't show in the segment count. With the index rebuilt to one segment before scoring, `relate` and the evals are reproducible run to run. The re-run eval on the rebuilt index puts `bm25` at 0.829, still best, with every other method significantly worse.
 - **`summarize` (生總結) runs before `embed`** in the flow — summaries are needed regardless and this lets embed use them.
 - **Summary-augmented embedding is experimental augmentation** — embed each doc's AI summary as an extra doc-level signal, fused (RRF) with per-chunk retrieval; off by default, raw-chunk stays the base.
 - **Relation scope:** policy-centric similarity (`policy_policy`/`policy_source`/`policy_law`) **plus** the deterministic law-name linker for **`source↔law`** (and `policy↔law`), built & kept as a capability even with no law data this round. `source↔statistic` stays authoritative from the crawler.
@@ -260,4 +317,11 @@ The goal of a chunk: it **represents one part of its document** — specific, no
 
 ## Open questions
 
-- **Tune the retrieval parameters** via experiments: Top-N per type, per-chunk score aggregation (max vs sum), and whether/where to apply a score cutoff to drop weak links.
+- **Tune the retrieval parameters** via experiments: Top-N per type and per-chunk score aggregation (max vs sum). A score cutoff on the current score was measured and rejected (see "Tuning measurements").
+- **Per-chapter links for 國家施政計畫:** measured as much better; choose the storage (chapter→document link vs a `policy_source` column) before building it.
+- **Collapsing 草案/核定 versions:** not yet measured.
+- **Law chunks and relate: measured, no detectable effect (Dec 2026).** `pipeline eval laws` ranks the test set with `bm25` before and after chunking the laws (224k `law_article` chunks, 7× the source chunks, inside a rolled-back transaction).
+  - The law chunks change about 2.7 of each policy's top-10 links.
+  - Quality doesn't measurably change: nDCG@10 is 0.829 without and 0.814 with law chunks (p = 0.42). 行政院 is 0.792 → 0.792 (p = 0.99). 新竹市 is 0.942 → 0.880, but that's 3 worse and 2 better out of 10 policies (p = 0.44).
+  - So `pipeline chunk` may run on the laws. Nothing here argues for a separate index.
+  - Results are in `evals/relate/tuning/law_chunks.json`.

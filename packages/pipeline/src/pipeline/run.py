@@ -5,11 +5,23 @@
     pipeline summarize [--dry-run] [--policy ID ...] [--max-chars N] [--limit N]
                                          生總結: policy short/full summaries via Gemma (layered when long)
     pipeline link                        refresh law-name links (source_law / policy_law, found_by='keyword')
+    pipeline relate [--policy ID ...] [--top-sources N] [--top-policies N]
+                                         bm25 similarity links per policy (policy_source / policy_policy)
+    pipeline relate --chapters [--policy ID ...] [--top-sources N]
+                                         bm25 similarity links per 國家施政計畫 ministry chapter (source_source)
+    pipeline link-events                 refresh policy_event policy_id / law_id from each event's title
+                                         (院會決議 / 施政報告; law names via link's matcher)
+    pipeline link-statistics [--policy ID ...] [--dry-run]
+                                         refresh policy → statistic-series links (policy_statistic,
+                                         found_by='keyword'; needs the qwen3 embed-service sidecar)
     pipeline embed  [--model M]          fill chunk.embedding_<M> (store-only, resumable)
     pipeline index  [--model M]          build the model's HNSW index if missing (setup step)
     pipeline similar --chunk ID | --text "..."  [--model M] [-k N]   nearest chunks, for inspection
     pipeline eval chunks [--model M] [--sample N] [--within M2 ...]  semantic chunk-quality report
     pipeline eval links  [--model M] [--judge]   rank the link-scoring methods on the judged test set
+    pipeline eval cutoff                         can a score cutoff drop weak bm25 links? (no LLM calls)
+    pipeline eval chapters [--judge]             per-chapter vs whole-plan links for 國家施政計畫
+    pipeline eval laws [--model M] [--judge]     bm25 with law chunks present (chunked in a rolled-back txn)
 
 ``--model`` defaults to ``EMBED_MODEL`` (else gemini2); known models are in ``pipeline.embedders``.
 Stages read the records the crawler stored; summarize, link and relate land here as they are built.
@@ -46,11 +58,19 @@ def main(argv: list[str] | None = None) -> int:
     summarize.add_argument("--limit", type=int, help="summarize at most this many policies")
 
     sub.add_parser("link", help="refresh law-name links (found_by='keyword') from official text")
+    sub.add_parser("link-events", help="refresh the policy and law of 院會決議 / 施政報告 events, from their titles")
 
     relate_parser = sub.add_parser("relate", help="refresh policy similarity links (found_by='similarity', bm25)")
     relate_parser.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
     relate_parser.add_argument("--top-sources", type=int, default=10, help="related documents kept per policy")
     relate_parser.add_argument("--top-policies", type=int, default=5, help="related policies kept per policy")
+    relate_parser.add_argument("--chapters", action="store_true",
+                               help="instead: link each 國家施政計畫 chapter (source_source); --policy picks plans")
+
+    stats_parser = sub.add_parser("link-statistics",
+                                  help="refresh policy → statistic-series links (found_by='keyword')")
+    stats_parser.add_argument("--policy", type=int, nargs="+", help="only these policy ids")
+    stats_parser.add_argument("--dry-run", action="store_true", help="print the links that would be kept; no writes")
 
     def with_model(p: argparse.ArgumentParser) -> argparse.ArgumentParser:
         p.add_argument("--model", choices=sorted(MODELS), help="embedding model (default: $EMBED_MODEL or gemini2)")
@@ -67,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     similar.add_argument("-k", type=int, default=10)
 
     evaluate = sub.add_parser("eval", help="quality reports")
-    evaluate.add_argument("what", choices=["chunks", "links"])
+    evaluate.add_argument("what", choices=["chunks", "links", "cutoff", "chapters", "laws"])
     with_model(evaluate)
     evaluate.add_argument("--sample", type=int, default=50)
     evaluate.add_argument("-k", type=int, default=10)
@@ -123,12 +143,44 @@ def main(argv: list[str] | None = None) -> int:
             print(json.dumps({"stage": "link", **report}, ensure_ascii=False, indent=2))
             return 0
 
+        if args.stage == "link-events":
+            from pipeline import link_events
+
+            report = link_events.link_events(conn)
+            conn.commit()
+            print(json.dumps({"stage": "link-events", **report}, ensure_ascii=False, indent=2))
+            return 0
+
         if args.stage == "relate":
             from pipeline import relate
 
+            if args.chapters:
+                report = relate.relate_chapters(conn, policy_ids=args.policy, top_sources=args.top_sources)
+                print(json.dumps({"stage": "relate-chapters", **report}, ensure_ascii=False, indent=2))
+                return 0
             report = relate.relate(conn, policy_ids=args.policy, top_sources=args.top_sources,
                                    top_policies=args.top_policies)
             print(json.dumps({"stage": "relate", **report}, ensure_ascii=False, indent=2))
+            return 0
+
+        if args.stage == "link-statistics":
+            import httpx
+
+            from pipeline import link_statistics as stats
+            from pipeline.embedders import MODELS, embedder
+
+            with httpx.Client(timeout=300.0) as client:
+                embed = embedder(MODELS["qwen3"], client)
+                if args.dry_run:
+                    chosen = stats.plan(conn, embed, policy_ids=args.policy)
+                    for pid, choices in chosen.items():
+                        for choice in choices:
+                            print(json.dumps({"policy": pid, "concept": choice.concept, "score": round(choice.score, 3),
+                                              "why": choice.why, "rows": [r[1] for r in choice.rows]},
+                                             ensure_ascii=False))
+                    return 0
+                report = stats.link_statistics(conn, embed, policy_ids=args.policy)
+            print(json.dumps({"stage": "link-statistics", **report}, ensure_ascii=False, indent=2))
             return 0
 
         model = get_model(args.model)
@@ -163,6 +215,19 @@ def main(argv: list[str] | None = None) -> int:
                     [vector] = embedder(model, client)([args.text])
             print(format_hits(neighbors(conn, model, vector, k=args.k)))
             conn.commit()  # keep the index if this search had to build it
+            return 0
+
+        if args.stage == "eval" and args.what in ("cutoff", "chapters", "laws"):
+            from pipeline import relate_tuning
+
+            if args.what == "laws":
+                report = relate_tuning.evaluate_law_chunks(conn, get_model(args.model), run_judge=args.judge,
+                                                           seed=args.seed)
+            elif args.what == "cutoff":
+                report = relate_tuning.evaluate_cutoff(conn)
+            else:
+                report = relate_tuning.evaluate_chapters(conn, run_judge=args.judge, seed=args.seed)
+            print(json.dumps(report, ensure_ascii=False, indent=2))
             return 0
 
         if args.stage == "eval" and args.what == "links":

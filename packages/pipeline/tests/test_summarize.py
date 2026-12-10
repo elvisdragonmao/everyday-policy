@@ -8,7 +8,7 @@ import httpx
 import pytest
 
 from pipeline import gemma, summarize
-from test_chunk import insert_source_markdown
+from test_chunk import add_social_post, insert_source_markdown
 
 
 @pytest.fixture(autouse=True)
@@ -181,3 +181,10 @@ def test_plan_counts_direct_and_layered_without_calls(conn, tiny_budget):
     group = estimate["by_source"]["test"]
     assert (group["policies"], group["direct"], group["layered"]) == (2, 1, 1)
     assert estimate["calls"] >= 3 and estimate["hours_free_tier"] >= 0
+
+
+def test_evidence_is_official_text_only(conn):
+    policy = add_policy(conn, "租金補貼", ["補助 120 元。"])
+    add_social_post(conn, policy, "聽說補助 999 元？")
+    [evidence] = summarize.load_evidence(conn)
+    assert [text for _, _, text in evidence.sources] == ["補助 120 元。"]

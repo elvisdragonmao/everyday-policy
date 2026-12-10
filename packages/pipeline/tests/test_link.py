@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pipeline import link
-from test_chunk import insert_source_markdown
+from test_chunk import add_social_post, insert_source_markdown
 
 
 def matcher(*names: str) -> link.LawMatcher:
@@ -164,3 +164,14 @@ def test_refresh_is_idempotent_removes_stale_keyword_links_and_keeps_other_metho
     third = link.link(conn)
     assert third["source_law"]["updated"] == 1
     assert _rows(conn, "SELECT source_id, law_id, articles FROM source_law") == {(src, labor, ("30",))}
+
+
+def test_social_posts_are_not_scanned_or_counted_as_policy_sources(conn):
+    labor = _law(conn, "勞動基準法")
+    _law(conn, "全民健康保險法")
+    src = insert_source_markdown(conn, "修正勞動基準法第30條。")
+    policy = _policy(conn, "工時", [src])
+    add_social_post(conn, policy, "這跟全民健康保險法第1條有關吧")
+    link.link(conn)
+    assert _rows(conn, "SELECT source_id, law_id FROM source_law") == {(src, labor)}  # the post: no link
+    assert _rows(conn, "SELECT policy_id, law_id FROM policy_law") == {(policy, labor)}  # nhi only in the post

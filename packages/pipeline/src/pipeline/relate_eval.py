@@ -93,7 +93,7 @@ _POLICY_SOURCES = """
     SELECT p.id, p.name, coalesce(p.agency, ''), r.source_name, s.id, r.url, r.content_hash, coalesce(s.summary, '')
     FROM policy p
     JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by NOT IN ('similarity', 'llm')
-    JOIN source s ON s.id = ps.source_id
+    JOIN source s ON s.id = ps.source_id AND s.is_official
     JOIN raw_document r ON r.id = s.raw_document_id
     WHERE EXISTS (SELECT 1 FROM chunk c WHERE c.owner_type = 'source' AND c.owner_id = s.id)
 """
@@ -259,6 +259,8 @@ def cohen_kappa(a: list[int], b: list[int], *, weights: str | None = None, level
 
 def evaluate_links(conn: psycopg.Connection, model: Model, *, run_judge: bool = False, seed: int = 0,
                    client: httpx.Client | None = None, progress: bool = True) -> dict:
+    relate.rebuild_bm25_index(conn)  # reproducible BM25 statistics (migration 0018)
+    conn.commit()
     corpus = relate.load_corpus(conn, model)
     testset = load_testset(conn, corpus, model, seed=seed)
     policies = testset["policies"]

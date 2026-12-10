@@ -10,6 +10,7 @@
 		"db:migrate": "node --env-file-if-exists=.env db/migrate.js up",
 		"db:migrate:down": "node --env-file-if-exists=.env db/migrate.js down",
 		"dev": "pnpm run build:packages && pnpm -r --parallel run dev",
+		"evidence": "pnpm --filter @everyday-policy/api run evidence",
 		"format": "prettier --write .",
 		"format:check": "prettier --check .",
 		"preinstall": "npx only-allow pnpm",

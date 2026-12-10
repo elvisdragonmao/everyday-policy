@@ -66,3 +66,18 @@ def test_is_idempotent(conn):
     with conn.cursor() as cur:
         cur.execute("SELECT count(*) FROM policy_event")
         assert cur.fetchone()[0] == 2
+
+
+def test_recrawl_keeps_events_the_pipeline_linked(conn):
+    """pipeline link-events fills policy_id on the event (or adds one row per policy); a re-crawl
+    must find those rows, not add an unlinked copy."""
+
+    _load_all(conn)
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO policy (name, region) VALUES ('p', '全國') RETURNING id")
+        policy_id = cur.fetchone()[0]
+        cur.execute("UPDATE policy_event SET policy_id = %s", (policy_id,))
+    assert _load_all(conn) == {"sources": 0, "events": 0}
+    with conn.cursor() as cur:
+        cur.execute("SELECT count(*), count(policy_id) FROM policy_event")
+        assert cur.fetchone() == (2, 2)

@@ -111,7 +111,7 @@ def test_parse_judgment():
 # ---------------------------------------------------------------- pipeline relate (DB)
 
 from pipeline import chunk as chunk_stage  # noqa: E402
-from test_chunk import insert_source_markdown  # noqa: E402
+from test_chunk import add_social_post, insert_source_markdown  # noqa: E402
 
 
 def _policy_with(conn, name: str, markdowns: list[str]) -> tuple[int, list[int]]:
@@ -197,3 +197,103 @@ def test_policy_without_chunks_gets_no_links(conn):
         cur.execute("INSERT INTO policy (name, region) VALUES ('空', '全國') RETURNING id")
     report = relate.relate(conn, progress=False, commit=False)
     assert report["without_chunks"] == 1 and report["policy_source"]["added"] == 0
+
+
+def test_social_posts_are_neither_query_nor_candidate(conn):
+    (rent, rent_src), (youth, youth_src), (fire, fire_src) = _corpus(conn)
+    # A post on the 消防 policy that shares the 租金補貼 policy's terms. If it were the policy's own,
+    # 消防 would query with it and link 租金補貼; if it were a candidate, 租金補貼 would link the post.
+    post = add_social_post(conn, fire, "租金補貼 青年租屋 補貼租金")
+    chunk_stage.chunk(conn)
+    own, texts = relate.load_policies(conn)
+    assert own[fire] == set(fire_src) and post in texts  # chunked, but not one of the policy's own
+    relate.relate(conn, progress=False, commit=False)
+    sources = _links(conn, "policy_source", "source_id")
+    assert all(source != post for (_, source), found_by in sources.items() if found_by == "similarity")
+    assert (fire, rent_src[0]) not in sources
+    assert sources[(fire, post)] == "keyword"  # the crawler's link is untouched
+
+
+def test_rebuild_bm25_index_leaves_one_segment_and_stable_scores(conn):
+    _corpus(conn)
+    relate.rebuild_bm25_index(conn)
+    assert relate.bm25_segments(conn) == 1
+    own, texts = relate.load_policies(conn)
+    first = {p: relate.relate_policy(conn, p, own, texts).sources for p in own}
+    relate.rebuild_bm25_index(conn)
+    assert {p: relate.relate_policy(conn, p, own, texts).sources for p in own} == first
+
+
+# ---------------------------------------------------------------- pipeline relate --chapters (DB)
+
+
+def _national_plan(conn, name: str, chapters: list[str]) -> tuple[int, list[int]]:
+    """A 國家施政計畫 policy whose sources are its ministry chapters, as the crawler stores them."""
+
+    plan, sources = _policy_with(conn, name, chapters)
+    with conn.cursor() as cur:
+        cur.execute("UPDATE raw_document SET source_name = %s WHERE id IN "
+                    "(SELECT raw_document_id FROM source WHERE id = ANY(%s))", (relate.NATIONAL_PLANS, sources))
+    return plan, sources
+
+
+def _source_links(conn) -> dict[tuple[int, int], str]:
+    with conn.cursor() as cur:
+        cur.execute("SELECT source_id, related_source_id, found_by::text FROM source_source")
+        return {(s, r): f for s, r, f in cur.fetchall()}
+
+
+def _chapters_corpus(conn):
+    # Each plan's 內政部 chapter shares terms with its sibling 教育部 chapter, so skipping the plan matters.
+    plan_112, (edu_112, home_112) = _national_plan(conn, "112年度施政計畫", [
+        "# 教育部112年度施政計畫\n\n充實學校師資 推動雙語教育 補助學生住宿",
+        "# 內政部112年度施政計畫\n\n推動社會住宅 擴大租金補貼 補助學生住宿"])
+    plan_113, (edu_113, home_113) = _national_plan(conn, "113年度施政計畫", [
+        "# 教育部113年度施政計畫\n\n充實學校師資 推動雙語教育",
+        "# 內政部113年度施政計畫\n\n推動社會住宅 擴大租金補貼"])
+    rent, rent_src = _policy_with(conn, "租金補貼", ["擴大租金補貼 協助青年租屋"])
+    chunk_stage.chunk(conn)
+    return {"plan_112": plan_112, "plan_113": plan_113, "edu_112": edu_112, "home_112": home_112,
+            "edu_113": edu_113, "home_113": home_113, "rent": rent, "rent_src": rent_src[0]}
+
+
+def test_chapters_link_by_their_own_text_and_skip_their_plan(conn):
+    c = _chapters_corpus(conn)
+    report = relate.relate_chapters(conn, progress=False, commit=False)
+    links = _source_links(conn)
+    assert report["chapters"] == 4  # the 租金補貼 policy's source is not a chapter
+    assert links[(c["edu_112"], c["edu_113"])] == "similarity"
+    assert links[(c["home_112"], c["home_113"])] == "similarity"
+    assert links[(c["home_113"], c["rent_src"])] == "similarity"  # a concrete policy's document
+    assert (c["edu_112"], c["home_112"]) not in links  # a sibling chapter of the same plan: never linked
+    assert (c["home_112"], c["edu_112"]) not in links
+    assert all(source != c["rent_src"] for source, _ in links)
+    assert report["source_source"]["added"] == len(links)
+
+
+def test_chapter_links_leave_plan_links_alone_and_converge(conn):
+    c = _chapters_corpus(conn)
+    before = _links(conn, "policy_source", "source_id"), _links(conn, "policy_policy", "related_policy_id")
+    with conn.cursor() as cur:
+        cur.execute("INSERT INTO source_source (source_id, related_source_id, found_by, score) "
+                    "VALUES (%s, %s, 'similarity', 0.5)", (c["edu_113"], c["home_113"]))  # stale: same plan
+        cur.execute("INSERT INTO source_source (source_id, related_source_id, found_by) VALUES (%s, %s, 'manual')",
+                    (c["edu_112"], c["home_112"]))
+    first = relate.relate_chapters(conn, progress=False, commit=False)
+    assert first["source_source"]["removed"] == 1
+    links = _source_links(conn)
+    assert (c["edu_113"], c["home_113"]) not in links
+    assert links[(c["edu_112"], c["home_112"])] == "manual"  # kept
+    assert (_links(conn, "policy_source", "source_id"), _links(conn, "policy_policy", "related_policy_id")) == before
+    again = relate.relate_chapters(conn, progress=False, commit=False)
+    assert again["source_source"] == {"added": 0, "updated": 0, "removed": 0}
+
+
+def test_chapters_of_chosen_plans_only_and_never_social_posts(conn):
+    c = _chapters_corpus(conn)
+    post = add_social_post(conn, c["rent"], "推動社會住宅 擴大租金補貼 充實學校師資")
+    chunk_stage.chunk(conn)
+    report = relate.relate_chapters(conn, policy_ids=[c["plan_113"]], progress=False, commit=False)
+    links = _source_links(conn)
+    assert report["chapters"] == 2 and {source for source, _ in links} == {c["edu_113"], c["home_113"]}
+    assert all(related != post for _, related in links)

@@ -145,6 +145,25 @@ _BM25_QUERY = """
 """
 
 
+def bm25_segments(conn: psycopg.Connection) -> int:
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT count(*) FROM paradedb.index_info('chunk_search')")
+        return int(cursor.fetchone()[0])
+
+
+def rebuild_bm25_index(conn: psycopg.Connection) -> None:
+    """Rebuild the BM25 index from the table's live rows, into one segment (migration 0018).
+
+    pg_search's BM25 statistics are per segment, and rows inserted by a transaction that rolled
+    back stay in them until a rebuild; neither shows in the segment count, since merges fold
+    them into one. So relate and the evals always rebuild before scoring (well under a second
+    for 30k chunks). It runs in the caller's transaction: commit to keep it.
+    """
+
+    with conn.cursor() as cursor:
+        cursor.execute("REINDEX INDEX chunk_search")
+
+
 def bm25_documents(conn: psycopg.Connection, texts: list[str], exclude: set[int], *,
                    depth: int = BM25_DEPTH, keep: set[int] | None = None) -> dict[int, float]:
     """The `bm25` method: Σ over query chunks of BM25(best chunk of D) / BM25(best chunk overall).
@@ -228,7 +247,12 @@ class Links:
 
 
 def load_policies(conn: psycopg.Connection) -> tuple[dict[int, set[int]], dict[int, list[str]]]:
-    """Each policy's own sources, and each chunked source's chunk texts in reading order."""
+    """Each policy's own sources, and each chunked source's chunk texts in reading order.
+
+    A policy's own sources are its **official** sources linked by anything but this stage
+    (``DERIVED``): the query is the government's own text, never a social post the crawler
+    linked to the policy by keyword (``is_official = false``).
+    """
 
     with conn.cursor() as cursor:
         cursor.execute(
@@ -236,7 +260,8 @@ def load_policies(conn: psycopg.Connection) -> tuple[dict[int, set[int]], dict[i
             SELECT p.id, coalesce(array_agg(ps.source_id ORDER BY ps.source_id)
                                   FILTER (WHERE ps.source_id IS NOT NULL), '{}')
             FROM policy p
-            LEFT JOIN policy_source ps ON ps.policy_id = p.id AND ps.found_by <> ALL(%s::found_by[])
+            LEFT JOIN (policy_source ps JOIN source s ON s.id = ps.source_id AND s.is_official)
+                ON ps.policy_id = p.id AND ps.found_by <> ALL(%s::found_by[])
             GROUP BY p.id ORDER BY p.id
             """,
             (list(DERIVED),),
@@ -249,18 +274,28 @@ def load_policies(conn: psycopg.Connection) -> tuple[dict[int, set[int]], dict[i
     return own, texts
 
 
+def unofficial_sources(conn: psycopg.Connection) -> set[int]:
+    """Sources that are not official text (Threads posts and comments): never a related document."""
+
+    with conn.cursor() as cursor:
+        cursor.execute("SELECT id FROM source WHERE NOT is_official")
+        return {sid for (sid,) in cursor.fetchall()}
+
+
 def _top(scores: dict[int, float], n: int) -> list[tuple[int, float]]:
     return sorted(scores.items(), key=lambda item: (-item[1], item[0]))[:n]
 
 
 def relate_policy(conn: psycopg.Connection, policy_id: int, own: dict[int, set[int]],
                   texts: dict[int, list[str]], *, top_sources: int = TOP_SOURCES,
-                  top_policies: int = TOP_POLICIES, depth: int = BM25_DEPTH) -> Links:
+                  top_policies: int = TOP_POLICIES, depth: int = BM25_DEPTH,
+                  unofficial: frozenset[int] | set[int] = frozenset()) -> Links:
     """One policy's related documents and policies by the `bm25` method (link-data-plan.md, "Result").
 
-    The query is every chunk of the policy's own sources; those sources are never candidates. The
-    stored score is the method's sum divided by the number of query chunks, so it lies in [0, 1]
-    and is comparable across policies; the ranking is the method's. Another policy scores the best
+    The query is every chunk of the policy's own sources; those sources, and ``unofficial`` ones
+    (social posts), are never candidates. The stored score is the method's sum divided by the
+    number of query chunks, so it lies in [0, 1]; it ranks within a policy, and is not a calibrated
+    cross-policy threshold (link-data-plan.md, "Tuning measurements"); the ranking is the method's. Another policy scores the best
     score among its own sources (documents the two policies share are excluded, so never count).
     """
 
@@ -268,7 +303,8 @@ def relate_policy(conn: psycopg.Connection, policy_id: int, own: dict[int, set[i
     queries = [text for source in sorted(mine) for text in texts.get(source, [])]
     if not queries:
         return Links([], [], 0)
-    found = {doc: score / len(queries) for doc, score in bm25_documents(conn, queries, mine, depth=depth).items()}
+    found = {doc: score / len(queries)
+             for doc, score in bm25_documents(conn, queries, mine | unofficial, depth=depth).items()}
     related: dict[int, float] = {}
     for other, sources in own.items():
         if other == policy_id:
@@ -280,27 +316,31 @@ def relate_policy(conn: psycopg.Connection, policy_id: int, own: dict[int, set[i
 
 
 def _replace(cursor: psycopg.Cursor, table: str, column: str, policy_id: int,
-             wanted: list[tuple[int, float]]) -> dict[str, int]:
-    """Make this policy's similarity rows in ``table`` equal ``wanted``; other found_by untouched."""
+             wanted: list[tuple[int, float]], *, owner: str = "policy_id",
+             found_by: str = "similarity") -> dict[str, int]:
+    """Make this owner's ``found_by`` rows in ``table`` equal ``wanted``; other found_by untouched.
 
-    cursor.execute(f"SELECT {column}, score FROM {table} WHERE policy_id = %s AND found_by = 'similarity'",
-                   (policy_id,))
+    ``owner`` names the column holding ``policy_id``: ``policy_id``, or ``source_id`` for source_source.
+    """
+
+    cursor.execute(f"SELECT {column}, score FROM {table} WHERE {owner} = %s AND found_by = %s",
+                   (policy_id, found_by))
     current = dict(cursor.fetchall())
     target = dict(wanted)
     stale = sorted(set(current) - set(target))
     if stale:
-        cursor.execute(f"DELETE FROM {table} WHERE policy_id = %s AND found_by = 'similarity' AND {column} = ANY(%s)",
-                       (policy_id, stale))
+        cursor.execute(f"DELETE FROM {table} WHERE {owner} = %s AND found_by = %s AND {column} = ANY(%s)",
+                       (policy_id, found_by, stale))
     updated = 0
     for other in sorted(set(current) & set(target)):
         if not math.isclose(current[other], target[other], rel_tol=1e-6, abs_tol=1e-7):
-            cursor.execute(f"UPDATE {table} SET score = %s WHERE policy_id = %s AND {column} = %s "
-                           "AND found_by = 'similarity'", (target[other], policy_id, other))
+            cursor.execute(f"UPDATE {table} SET score = %s WHERE {owner} = %s AND {column} = %s "
+                           "AND found_by = %s", (target[other], policy_id, other, found_by))
             updated += 1
     added = 0
     for other in sorted(set(target) - set(current)):
-        cursor.execute(f"INSERT INTO {table} (policy_id, {column}, found_by, score) "
-                       "VALUES (%s, %s, 'similarity', %s) ON CONFLICT DO NOTHING", (policy_id, other, target[other]))
+        cursor.execute(f"INSERT INTO {table} ({owner}, {column}, found_by, score) "
+                       "VALUES (%s, %s, %s, %s) ON CONFLICT DO NOTHING", (policy_id, other, found_by, target[other]))
         added += cursor.rowcount
     return {"added": added, "updated": updated, "removed": len(stale)}
 
@@ -319,14 +359,18 @@ def relate(conn: psycopg.Connection, *, policy_ids: list[int] | None = None, top
     import sys
     import time
 
+    rebuild_bm25_index(conn)
+    if commit:
+        conn.commit()
     own, texts = load_policies(conn)
+    unofficial = unofficial_sources(conn)
     todo = sorted(own) if policy_ids is None else sorted(set(policy_ids) & set(own))
     totals = {table: {"added": 0, "updated": 0, "removed": 0} for table in ("policy_source", "policy_policy")}
     skipped = queries = 0
     started = time.monotonic()
     for done, policy_id in enumerate(todo, 1):
         links = relate_policy(conn, policy_id, own, texts, top_sources=top_sources,
-                              top_policies=top_policies, depth=depth)
+                              top_policies=top_policies, depth=depth, unofficial=unofficial)
         skipped += links.queries == 0
         queries += links.queries
         with conn.cursor() as cursor:
@@ -343,3 +387,112 @@ def relate(conn: psycopg.Connection, *, policy_ids: list[int] | None = None, top
     return {"method": "bm25", "policies": len(todo), "without_chunks": skipped, "query_chunks": queries,
             "top_sources": top_sources, "top_policies": top_policies, "depth": depth,
             "seconds": round(time.monotonic() - started, 1), **totals}
+
+
+# ---------------------------------------------------------------- per-chapter links (`pipeline relate --chapters`)
+
+NATIONAL_PLANS = "國家施政計畫"  # raw_document.source_name of the national plans' ministry chapters
+DEADLOCK_RETRIES = 5  # attempts per chapter when Postgres cancels it to break a deadlock
+
+
+def load_chapters(conn: psycopg.Connection, own: dict[int, set[int]]) -> dict[int, set[int]]:
+    """Each 國家施政計畫 chapter (a source id) and the documents its links skip.
+
+    A chapter is an official source that a national plan holds as its own (``own``, from
+    ``load_policies``). It skips every source of its plan, as ``pipeline eval chapters`` measured:
+    its sibling chapters are already on the plan's page. (No chapter belongs to two plans today; one
+    that did would skip both plans' sources.)
+    """
+
+    with conn.cursor() as cursor:
+        cursor.execute(
+            """
+            SELECT ps.policy_id, s.id FROM policy_source ps
+            JOIN source s ON s.id = ps.source_id AND s.is_official
+            JOIN raw_document r ON r.id = s.raw_document_id
+            WHERE r.source_name = %s AND ps.found_by <> ALL(%s::found_by[])
+            ORDER BY s.id, ps.policy_id
+            """,
+            (NATIONAL_PLANS, list(DERIVED)),
+        )
+        chapters: dict[int, set[int]] = {}
+        for policy_id, source_id in cursor.fetchall():
+            chapters.setdefault(source_id, {source_id}).update(own.get(policy_id, set()))
+    return chapters
+
+
+def relate_chapter(conn: psycopg.Connection, chapter_id: int, skip: set[int], texts: dict[int, list[str]], *,
+                   top_sources: int = TOP_SOURCES, depth: int = BM25_DEPTH,
+                   unofficial: frozenset[int] | set[int] = frozenset()) -> tuple[list[tuple[int, float]], int]:
+    """One chapter's related documents by the `bm25` method, queried by the chapter's own chunks.
+
+    The method and the score are ``relate_policy``'s (the sum over query chunks divided by their
+    number, in [0, 1]). ``skip`` (its plan's sources) and ``unofficial`` sources are never
+    candidates. Returns (top documents best first, query chunks used).
+    """
+
+    queries = texts.get(chapter_id, [])
+    if not queries:
+        return [], 0
+    found = bm25_documents(conn, queries, skip | unofficial, depth=depth)
+    return _top({doc: score / len(queries) for doc, score in found.items()}, top_sources), len(queries)
+
+
+def relate_chapters(conn: psycopg.Connection, *, policy_ids: list[int] | None = None,
+                    top_sources: int = TOP_SOURCES, depth: int = BM25_DEPTH, progress: bool = True,
+                    commit: bool = True) -> dict:
+    """Refresh the similarity links (source_source) of every 國家施政計畫 chapter, or of these plans' chapters.
+
+    A plan's single top 10 is decided by its longest chapters; each chapter's own top 10 judged far
+    better (link-data-plan.md, "Per-chapter linking"). The plan-level policy_source / policy_policy
+    links are not touched. As in ``relate``: commits after each chapter (unless ``commit`` is
+    false), a re-run converges, and rows found by anything but 'similarity' are never touched.
+    """
+
+    import sys
+    import time
+
+    rebuild_bm25_index(conn)
+    if commit:
+        conn.commit()
+    own, texts = load_policies(conn)
+    unofficial = unofficial_sources(conn)
+    chapters = load_chapters(conn, own)
+    if policy_ids is not None:
+        wanted = set().union(*(own.get(p, set()) for p in policy_ids))
+        chapters = {c: skip for c, skip in chapters.items() if c in wanted}
+    totals = {"added": 0, "updated": 0, "removed": 0}
+    skipped = queries = 0
+    started = time.monotonic()
+    for done, chapter_id in enumerate(sorted(chapters), 1):
+        for attempt in range(1, DEADLOCK_RETRIES + 1):
+            try:
+                links, used = relate_chapter(conn, chapter_id, chapters[chapter_id], texts,
+                                             top_sources=top_sources, depth=depth, unofficial=unofficial)
+                with conn.cursor() as cursor:
+                    counts = _replace(cursor, "source_source", "related_source_id", chapter_id, links,
+                                      owner="source_id")
+                if commit:
+                    conn.commit()
+                break
+            except psycopg.errors.DeadlockDetected:
+                # A concurrent TRUNCATE ... CASCADE (a test fixture on the shared dev database) locks
+                # source, then chunk; this chapter holds chunk and needs source for the FK check.
+                # Postgres cancels one side: redo the chapter (only when this run owns the transaction).
+                if not commit or attempt == DEADLOCK_RETRIES:
+                    raise
+                conn.rollback()
+                print(f"relate --chapters: deadlock on source {chapter_id}, retrying ({attempt})",
+                      file=sys.stderr, flush=True)
+                time.sleep(attempt)
+        skipped += used == 0
+        queries += used
+        for key, value in counts.items():
+            totals[key] += value
+        if progress:
+            elapsed = time.monotonic() - started
+            print(f"relate --chapters: {done}/{len(chapters)} source {chapter_id} ({used} query chunks) "
+                  f"{elapsed:.0f}s elapsed", file=sys.stderr, flush=True)
+    return {"method": "bm25", "chapters": len(chapters), "without_chunks": skipped, "query_chunks": queries,
+            "top_sources": top_sources, "depth": depth, "seconds": round(time.monotonic() - started, 1),
+            "source_source": totals}
