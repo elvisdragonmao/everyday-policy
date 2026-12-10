@@ -56,7 +56,7 @@ async function evidence(id: string) {
 	const started = performance.now();
 	const [collected, all] = await Promise.all([collectEvidence(db, id), links(id)]);
 	const asOf = new Date().toISOString().slice(0, 10);
-	const text = prompt(collected, asOf);
+	const { text } = await prompt(collected, asOf);
 	return {
 		policy: { id, name: collected.row.name, measureType: collected.row.measure_type, shortSummary: collected.row.short_summary },
 		limits,
@@ -101,7 +101,7 @@ const page = /* html */ `<!doctype html>
 <title>Evidence viewer · 日常政策所</title>
 <style>
 	:root { color-scheme: light dark; --bg: #f7f7f5; --panel: #fff; --line: #e2e2dd; --muted: #6b6b66; --text: #1d1d1b; --accent: #2b6cb0;
-		--own: #2f855a; --related: #2b6cb0; --law: #805ad5; --social: #c05621; --off: #a0a09a; }
+		--own: #2f855a; --related: #2b6cb0; --law: #805ad5; --off: #a0a09a; }
 	@media (prefers-color-scheme: dark) { :root { --bg: #161615; --panel: #1f1f1d; --line: #33332f; --muted: #9a9a93; --text: #ececea; --accent: #63b3ed; } }
 	* { box-sizing: border-box; }
 	body { margin: 0; font: 14px/1.55 system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background: var(--bg); color: var(--text);
@@ -158,8 +158,8 @@ const page = /* html */ `<!doctype html>
 </aside>
 <main id="main"><p class="empty">Choose a policy to see what page generation sends to the model.</p></main>
 <script>
-const colors = { own: "var(--own)", related: "var(--related)", law: "var(--law)", social: "var(--social)" };
-const labels = { own: "own · 官方本文", related: "related · 相關官方文件", law: "law · 法規", social: "social · 社群" };
+const colors = { own: "var(--own)", related: "var(--related)", law: "var(--law)" };
+const labels = { own: "own · 官方本文", related: "related · 相關官方文件", law: "law · 法規" };
 
 function h(tag, attrs, ...children) {
 	const el = document.createElement(tag);
@@ -218,12 +218,12 @@ function render(data) {
 	const { policy, evidence, documents, links, limits } = data;
 	const byType = type => evidence.sources.filter(s => s.type === type);
 	const sent = new Set(evidence.sources.map(s => s.id));
-	const types = ["own", "related", "law", "social"];
+	const types = ["own", "related", "law"];
 	const sizes = Object.fromEntries(types.map(t => [t, chars(byType(t).flatMap(s => s.passages))]));
 	const passageTotal = Object.values(sizes).reduce((a, b) => a + b, 0) || 1;
 	const docUrl = new Map(documents.map(d => [d.id, d]));
 
-	const caps = { own: limits.ownDocuments, related: limits.related, law: limits.laws, social: limits.social };
+	const caps = { own: limits.ownDocuments, related: limits.related, law: limits.laws };
 	const sections = types.map(type => {
 		const items = byType(type);
 		return h("section", null,
@@ -304,7 +304,7 @@ function linkTable(links, sent) {
 			h("td", null, r.id),
 			h("td", null, r.found_by),
 			h("td", { class: "num" }, score(r.score)),
-			h("td", null, r.official ? "official" : "social"),
+			h("td", null, r.official ? "official" : "non-official (never sent)"),
 			h("td", null, link(r.url, r.title ?? r.url)),
 			h("td", null, r.source_name ?? ""),
 			h("td", null, r.date ?? ""),

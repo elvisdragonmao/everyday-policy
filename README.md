@@ -103,11 +103,15 @@ packages/
 
 管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 
-Claude Code 由操作人員在自己的終端機執行 `claude auth login`，並在 Anthropic 的頁面完成登入。管理頁提供官方登入說明。 [Claude Code 認證說明](https://code.claude.com/docs/en/authentication)
+Claude 也可從後台登入。伺服器在容器中執行 `claude setup-token`，管理頁顯示 Anthropic 的授權連結。管理員授權後把頁面上的授權碼貼回管理頁。取得的長效權杖以 0600 權限存在 `claude_home` volume（`CLAUDE_CONFIG_DIR`）。 [Claude Code 認證說明](https://code.claude.com/docs/en/authentication)
 
-### 分析模型與離線發布
+管理頁的「AI 任務」可為「分析問題」及「生成分析頁」各選服務與模型。預設分析用 Claude haiku，生成用 Claude sonnet。所有 AI 任務都使用管理員登入的帳號。
 
-- 使用者登入後，分析服務會把文字、語音轉寫、圖片、最近對話及政策候選傳給 Docker 私網中的 Ollama，並限制模型只能回傳已發布的政策 ID。預設用 Qwen 3.5 2B。候選較多時至多送 34 筆，優先放入符合描述的項目。模型忙碌或不可用時，由資料庫的標題、關鍵詞和 BM25 接手。
+### 問題分析、即時生成與離線發布
+
+- 使用者登入後，分析服務把文字、語音轉寫及最近對話交給管理員設定的分析模型，連同資料庫找到的政策與既有分析頁候選。模型依 `page-generation.md` 的範圍估計，判斷要追問、顯示既有頁面，還是生成新頁。模型無法使用時，由資料庫的標題、關鍵詞和 BM25 接手。圖片目前不送給模型。
+- 需要生成時，生成模型透過唯讀的 MCP 工具（`dist/mcp-server.js`）查詢政策、官方文件、法條及統計，寫成一頁分析頁。伺服器檢查每筆引用都是官方來源或現行法條後，才存入 `question_page` 並開放在 `/pages/<id>`。生成時頁面以串流回報進度。社群來源不用於生成。
+- 可設定 `EMBED_URL` 指向 embed 服務，讓工具在 BM25 之外加入向量搜尋。
 - 使用 `pnpm policy seed`（Docker 為 `docker compose exec app node dist/policy-cli.js seed`）載入可重跑的示範政策。Compose 預設顯示已匯入的示範資料。要隱藏，可設 `DEMO_DATA=false`。
 - 操作人員可在自己的終端機執行 `pnpm policy smoke codex` 或 `pnpm policy smoke claude`，確認目前 CLI 登入可以取得模型回應。
 - `pnpm policy generate <政策 ID> codex` 和 `pnpm policy generate <政策 ID> claude` 會使用操作人員登入的原版 CLI，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。

@@ -1,0 +1,64 @@
+import { describe, expect, test } from "vitest";
+import type { ScopeEstimate } from "./schema.js";
+import { decide, readScopeRules } from "./scope.js";
+
+const rules = await readScopeRules();
+const context = { turns: 0, forced: false, duplicate: false };
+
+function estimate(change: Partial<ScopeEstimate> = {}): ScopeEstimate {
+	return {
+		relevant: true,
+		normalizedIssue: "租屋者想知道租金補貼的申請資格",
+		title: "租金補貼：申請資格",
+		aspect: "申請資格",
+		intent: "specific",
+		intentConfidence: 0.9,
+		dimensions: { breadth: 1, ambiguity: 0, jurisdiction: 1, audience: 1, mechanism: 1, time: 0 },
+		clusters: [{ name: "租金補貼", cost: 2, policyIds: [] }],
+		duplicateOf: "",
+		clarification: { question: "你屬於哪一類租屋者？", options: ["單身青年", "新婚", "育兒家庭"], expectedReduction: 0.5 },
+		category: "居住交通",
+		assumptions: [],
+		...change
+	};
+}
+
+describe("decide (prompts/scope-rules.json)", () => {
+	test("a clear question that fits one page is generated", () => {
+		expect(decide(estimate(), context, rules)).toMatchObject({ decision: "generate", intent: "analysis", report: { rule: "clear_and_fits" } });
+	});
+
+	test("confidence alone is not enough when the model rates the question ambiguous", () => {
+		const unclear = estimate({ dimensions: { breadth: 1, ambiguity: rules.maxAmbiguity + 1, jurisdiction: 1, audience: 1, mechanism: 1, time: 0 } });
+		expect(decide(unclear, context, rules).report.rule).toBe("useful_question");
+	});
+
+	test("a later question is judged the same way as the first", () => {
+		const vague = estimate({ intentConfidence: 0.5 });
+		for (const turns of [0, 1, 2]) expect(decide(vague, { ...context, turns }, rules).decision).toBe("clarify");
+		expect(decide(vague, { ...context, turns: rules.maxClarifyingTurns }, rules).report.rule).toBe("turn_limit");
+	});
+
+	test("a question that narrows too little is not asked", () => {
+		const vague = estimate({ intentConfidence: 0.5, clarification: { question: "你住哪裡？", options: ["北部", "南部"], expectedReduction: 0.2 } });
+		expect(decide(vague, context, rules).report.rule).toBe("no_useful_question");
+	});
+
+	test("a score at or above broadScore is not generated directly", () => {
+		const broad = estimate({ dimensions: { breadth: 4, ambiguity: rules.maxAmbiguity, jurisdiction: 4, audience: 4, mechanism: 4, time: 4 } });
+		expect(broad.dimensions.ambiguity).toBeLessThanOrEqual(rules.maxAmbiguity);
+		const { report } = decide(broad, context, rules);
+		expect(report.score).toBeGreaterThanOrEqual(rules.broadScore);
+		expect(report.rule).toBe("useful_question");
+	});
+
+	test("too many clusters for one page become an overview", () => {
+		const wide = estimate({ clusters: [1, 2, 3, 4].map(n => ({ name: `群集${n}`, cost: 3, policyIds: [] })) });
+		expect(decide(wide, { ...context, forced: true }, rules)).toMatchObject({ decision: "generate", intent: "overview", report: { rule: "user_skipped" } });
+	});
+
+	test("unrelated questions and duplicates come first", () => {
+		expect(decide(estimate({ relevant: false }), context, rules).decision).toBe("no_match");
+		expect(decide(estimate(), { ...context, duplicate: true, forced: true }, rules).decision).toBe("duplicate");
+	});
+});

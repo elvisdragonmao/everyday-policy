@@ -1,5 +1,4 @@
 import type { ApiModels } from "../../validation.js";
-import type { PolicyMatcher } from "../ai/matcher.js";
 import type { Card, Catalog, Published } from "./catalog.js";
 import { focusQuestion } from "./demo.js";
 
@@ -31,7 +30,8 @@ function choices(cards: Card[]): Question {
 	return { prompt: "你想了解哪一件事？", choices: cards.slice(0, 4).map(card => ({ id: card.id, label: card.title })) };
 }
 
-export async function analyze(catalog: Catalog, input: Input, model?: { match: PolicyMatcher; signal: AbortSignal; onUsed: () => void; onError: () => void }): Promise<Result> {
+/** Keyword analysis over published pages: used when no AI account is signed in or the model fails. */
+export async function analyze(catalog: Catalog, input: Input): Promise<Result> {
 	const records: Published[] = [];
 	for await (const entry of catalog.scan()) records.push(entry);
 	const published = new Map(records.map(({ page }) => [page.policy.id, page.policy]));
@@ -39,40 +39,6 @@ export async function analyze(catalog: Catalog, input: Input, model?: { match: P
 	const chosen = answers.map(answer => published.get(answer)).filter(card => card !== undefined);
 	const query = [input.description, ...answers, ...(input.context ?? []).filter(turn => turn.role === "user").map(turn => turn.text)].join(" ").trim();
 	const direct = ranked(records, query).map(entry => entry.card);
-	if (model && records.length) {
-		const candidates = records.map(({ page }) => ({
-			id: page.policy.id,
-			title: page.policy.title,
-			summary: (page.policy.summary ?? page.summary[0]?.text ?? "").slice(0, 140),
-			tags: page.policy.tags.slice(0, 4)
-		}));
-		const preferred = new Set([...chosen, ...direct].map(card => card.id));
-		const bounded = candidates.sort((a, b) => Number(preferred.has(b.id)) - Number(preferred.has(a.id))).slice(0, 34);
-		const byId = new Map(bounded.map(({ id }) => [id, published.get(id)!]));
-		function cards(ids: string[]) {
-			return [...new Set(ids)].flatMap(id => {
-				const card = byId.get(id);
-				return card ? [card] : [];
-			});
-		}
-		try {
-			const selected = await model.match(input, bounded, model.signal);
-			if (selected) {
-				model.onUsed();
-				const matches = cards(selected.ids);
-				const options = cards(selected.options);
-				if (chosen.length) return { state: "results", policies: [...new Set(chosen)] };
-				if (matches.length > 1 && !input.context?.length && !/哪些|列出|所有|各種/.test(input.description)) {
-					return { state: "clarify", question: choices(matches), policies: [] };
-				}
-				if (matches.length) return { state: "results", policies: matches };
-				if (options.length >= 2) return { state: "clarify", question: { ...choices(options), prompt: selected.question.trim() || choices(options).prompt }, policies: [] };
-				if (!direct.length && !selected.ids.length && !selected.options.length) return noMatch;
-			}
-		} catch {
-			if (!model.signal.aborted) model.onError();
-		}
-	}
 	if (chosen.length) return { state: "results", policies: [...new Set(chosen)] };
 	const demoMatches = records.filter(entry => entry.demoKey);
 	const healthExample = query.includes("健保") && demoMatches.some(entry => entry.demoKey === "senior-health");

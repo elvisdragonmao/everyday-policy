@@ -86,6 +86,15 @@ export class CodexLogin {
 		return true;
 	}
 
+	/** Remove the saved ChatGPT login. */
+	signOut() {
+		this.stop();
+		if (!this.home) return Promise.resolve();
+		return new Promise<void>(resolve => {
+			execFile(command, [...args, "logout"], { env: this.environment, cwd: this.home, timeout: 5000 }, () => resolve());
+		});
+	}
+
 	stop(owner?: string) {
 		const active = this.active;
 		if (active && (!owner || active.owner === owner)) active.child.kill("SIGTERM");

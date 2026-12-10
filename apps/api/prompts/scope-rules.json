@@ -1,0 +1,12 @@
+{
+	"weights": { "breadth": 25, "ambiguity": 25, "jurisdiction": 15, "audience": 10, "mechanism": 15, "time": 10 },
+	"pageBudget": 8,
+	"broadScore": 60,
+	"minIntentConfidence": 0.8,
+	"maxAmbiguity": 2,
+	"maxLoadRatio": 1,
+	"minCoverage": 0.8,
+	"maxClarifyingTurns": 3,
+	"minQuestionUtility": 0.2,
+	"questionFriction": 0.1
+}
