@@ -1,48 +1,133 @@
-import { execFile } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { spawn } from "node:child_process";
+import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { promisify } from "node:util";
+import { createInterface } from "node:readline";
+import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { claudeToken } from "./claude-login.js";
+import { writeTrace } from "./prompts.js";
 
 export const providerSchema = z.enum(["codex", "claude"]);
 export type NativeProvider = z.infer<typeof providerSchema>;
 /** A model name or alias for the native CLI, e.g. "sonnet" for claude or "gpt-5.5" for codex. */
 export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
 
-const execute = promisify(execFile);
-const claudeLogin = z.object({ loggedIn: z.literal(true), authMethod: z.literal("claude.ai"), apiProvider: z.literal("firstParty") });
-const claudeOutput = z.object({
-	is_error: z.literal(false),
-	result: z.string(),
-	total_cost_usd: z.number().optional(),
-	duration_ms: z.number().optional(),
-	usage: z.record(z.string(), z.unknown()).optional()
-});
+/** What the model is doing, for progress reports: a policy-tool call, or writing its final answer. */
+export type NativeEvent = { kind: "tool"; name: string } | { kind: "writing" };
 
-export async function runNative(provider: NativeProvider, prompt: string, model?: string): Promise<unknown> {
+export type RunOptions = {
+	model?: string;
+	/** JSON Schema of the answer; the CLI enforces it. */
+	schema?: object;
+	/** Give the model the read-only policy database tools (see mcp-server.ts). */
+	tools?: boolean;
+	timeoutMs?: number;
+	signal?: AbortSignal;
+	onEvent?: (event: NativeEvent) => void;
+	/** Name of the step for AI_TRACE_DIR (see prompts.ts): the prompt and answer are written there. */
+	trace?: string;
+};
+
+/** Settings the policy-tools MCP server needs, written to an owner-only file instead of the command line. */
+function toolEnvironment() {
+	const lines = ["PGHOST", "PGPORT", "POSTGRES_PASSWORD", "EMBED_URL"].flatMap(name => (process.env[name] ? [`${name}=${JSON.stringify(process.env[name])}`] : []));
+	return lines.join("\n") + "\n";
+}
+
+/** How to start the policy-tools MCP server: the compiled file, or the TypeScript source under tsx in development. */
+function toolServer(envFile: string) {
+	const source = import.meta.url.endsWith(".ts");
+	const server = fileURLToPath(new URL(source ? "../../mcp-server.ts" : "../../mcp-server.js", import.meta.url));
+	const args = [`--env-file=${envFile}`, ...(source ? ["--import", import.meta.resolve("tsx")] : []), server];
+	return { command: process.execPath, args };
+}
+
+async function signedIn(provider: NativeProvider, cwd: string, env: NodeJS.ProcessEnv) {
+	if (provider === "claude" && env.CLAUDE_CODE_OAUTH_TOKEN) return true;
+	const [command, args] = provider === "codex" ? ["codex", ["login", "status"]] : ["claude", ["auth", "status", "--json"]];
+	const { code, stdout, stderr } = await collect(command, args, { cwd, env, timeoutMs: 8000 });
+	if (provider === "codex") return /Logged in using ChatGPT/i.test(stdout + stderr);
+	if (code !== 0) return false;
+	try {
+		const status = JSON.parse(stdout) as { loggedIn?: boolean; authMethod?: string; apiProvider?: string };
+		return status.loggedIn === true && status.authMethod === "claude.ai" && status.apiProvider === "firstParty";
+	} catch {
+		return false;
+	}
+}
+
+function collect(command: string, args: string[], options: { cwd: string; env: NodeJS.ProcessEnv; timeoutMs: number }) {
+	return new Promise<{ code: number | null; stdout: string; stderr: string }>(resolve => {
+		const child = spawn(command, args, { cwd: options.cwd, env: options.env, stdio: ["ignore", "pipe", "pipe"] });
+		let stdout = "";
+		let stderr = "";
+		const timer = setTimeout(() => child.kill("SIGKILL"), options.timeoutMs);
+		child.stdout.on("data", chunk => (stdout += chunk));
+		child.stderr.on("data", chunk => (stderr += chunk));
+		child.once("error", () => resolve({ code: -1, stdout, stderr }));
+		child.once("close", code => {
+			clearTimeout(timer);
+			resolve({ code, stdout, stderr });
+		});
+	});
+}
+
+/**
+ * Run one prompt through the signed-in native CLI (Claude Code or Codex) and return its JSON answer.
+ * Built-in tools, web access, user settings and other MCP servers are off; with `tools` the model gets
+ * only the read-only policy database tools.
+ */
+export async function runNative(provider: NativeProvider, prompt: string, options: RunOptions = {}): Promise<unknown> {
+	const { trace, onEvent, ...rest } = options;
+	if (!trace || !process.env.AI_TRACE_DIR) return runOnce(provider, prompt, options);
+	const started = Date.now();
+	const toolCalls: string[] = [];
+	const record = { provider, model: options.model ?? "default", tools: toolCalls, prompt };
+	try {
+		const answer = await runOnce(provider, prompt, {
+			...rest,
+			onEvent: event => {
+				if (event.kind === "tool") toolCalls.push(event.name);
+				onEvent?.(event);
+			}
+		});
+		await writeTrace(trace, { ...record, ms: Date.now() - started, answer });
+		return answer;
+	} catch (error) {
+		await writeTrace(trace, { ...record, ms: Date.now() - started, error: String(error) });
+		throw error;
+	}
+}
+
+async function runOnce(provider: NativeProvider, prompt: string, options: RunOptions): Promise<unknown> {
+	const { model, schema, tools = false, timeoutMs = 120_000, signal, onEvent } = options;
 	if (model !== undefined) modelSchema.parse(model);
 	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
-	const env = {
+	const token = provider === "claude" ? await claudeToken() : undefined;
+	const env: NodeJS.ProcessEnv = {
 		PATH: process.env.PATH,
 		HOME: process.env.HOME,
 		USER: process.env.USER,
 		USERPROFILE: process.env.USERPROFILE,
 		CODEX_HOME: process.env.CODEX_HOME,
 		CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+		...(token ? { CLAUDE_CODE_OAUTH_TOKEN: token } : {}),
 		LANG: "C.UTF-8"
 	};
-	const executable = provider === "codex" ? "codex" : "claude";
-	const statusArgs = provider === "codex" ? ["login", "status"] : ["auth", "status", "--json"];
 	try {
-		let signedIn = false;
-		try {
-			const status = await execute(executable, statusArgs, { cwd, env, timeout: 8000 });
-			signedIn = provider === "codex" ? /Logged in using ChatGPT/i.test(status.stdout + status.stderr) : claudeLogin.safeParse(JSON.parse(status.stdout)).success;
-		} catch {
-			// The CLI also exits nonzero when it has no active login.
+		if (!(await signedIn(provider, cwd, env))) {
+			throw new Error(provider === "codex" ? "Codex is not signed in: sign in from the admin page" : "Claude is not signed in: sign in from the admin page");
 		}
-		if (!signedIn) throw new Error(provider === "codex" ? "Sign in with ChatGPT using codex login" : "Sign in to Claude using claude auth login");
+		const schemaFile = join(cwd, "schema.json");
+		const lastMessage = join(cwd, "last-message.txt");
+		const envFile = join(cwd, "tools.env");
+		if (schema) await writeFile(schemaFile, JSON.stringify(schema));
+		if (tools) {
+			await writeFile(envFile, toolEnvironment(), { mode: 0o600 });
+			await chmod(envFile, 0o600);
+		}
+		const server = tools ? toolServer(envFile) : undefined;
 
 		const args =
 			provider === "codex"
@@ -52,6 +137,7 @@ export async function runNative(provider: NativeProvider, prompt: string, model?
 						"never",
 						"-c",
 						'web_search="disabled"',
+						...(server ? ["-c", `mcp_servers.policy.command=${JSON.stringify(server.command)}`, "-c", `mcp_servers.policy.args=${JSON.stringify(server.args)}`] : []),
 						"--disable",
 						"shell_tool",
 						"--disable",
@@ -61,6 +147,10 @@ export async function runNative(provider: NativeProvider, prompt: string, model?
 						"--disable",
 						"plugins",
 						"exec",
+						"--json",
+						"-o",
+						lastMessage,
+						...(schema ? ["--output-schema", schemaFile] : []),
 						"--ignore-user-config",
 						"--ephemeral",
 						"--skip-git-repo-check",
@@ -72,33 +162,101 @@ export async function runNative(provider: NativeProvider, prompt: string, model?
 						...(model ? ["--model", model] : []),
 						"--print",
 						"--output-format",
-						"json",
+						"stream-json",
+						"--verbose",
+						...(schema ? ["--json-schema", JSON.stringify(schema)] : []),
 						"--tools",
 						"",
 						"--strict-mcp-config",
 						"--mcp-config",
-						'{"mcpServers":{}}',
+						JSON.stringify({ mcpServers: server ? { policy: server } : {} }),
+						...(server ? ["--allowedTools", "mcp__policy"] : []),
 						"--setting-sources",
 						"",
 						"--disable-slash-commands",
 						"--no-session-persistence"
 					];
-		try {
-			const run = execute(executable, args, { cwd, env, timeout: 120_000, maxBuffer: 4 * 1024 * 1024 });
-			run.child.stdin?.on("error", () => {}).end(prompt);
-			const { stdout } = await run;
-			let output = stdout;
-			if (provider === "claude") {
-				const reply = claudeOutput.parse(JSON.parse(stdout));
-				const { input_tokens, cache_creation_input_tokens, cache_read_input_tokens, output_tokens } = (reply.usage ?? {}) as Record<string, number | undefined>;
-				const input = (input_tokens ?? 0) + (cache_creation_input_tokens ?? 0) + (cache_read_input_tokens ?? 0);
-				console.error(JSON.stringify({ native: "claude", model: model ?? "default", inputTokens: input, outputTokens: output_tokens, costUsd: reply.total_cost_usd, ms: reply.duration_ms }));
-				output = reply.result;
+
+		const child = spawn(provider, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
+		const stop = () => child.kill("SIGTERM");
+		const timer = setTimeout(stop, timeoutMs);
+		signal?.addEventListener("abort", stop, { once: true });
+		child.stdin.on("error", () => {}).end(prompt);
+		let stderr = "";
+		child.stderr.on("data", chunk => (stderr = (stderr + chunk).slice(-4000)));
+
+		let answer: unknown;
+		let text: string | undefined;
+		const lines = createInterface({ input: child.stdout });
+		lines.on("line", line => {
+			let event: Record<string, unknown>;
+			try {
+				event = JSON.parse(line) as Record<string, unknown>;
+			} catch {
+				return;
 			}
-			return JSON.parse(output.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1"));
-		} catch {
-			throw new Error(`${executable} did not return valid JSON with the current login`);
+			if (provider === "claude") readClaudeEvent(event);
+			else readCodexEvent(event);
+		});
+
+		function readClaudeEvent(event: Record<string, unknown>) {
+			if (event.type === "assistant") {
+				const content = (event.message as { content?: { type: string; name?: string }[] } | undefined)?.content ?? [];
+				for (const part of content) {
+					if (part.type !== "tool_use" || !part.name) continue;
+					if (part.name === "StructuredOutput") onEvent?.({ kind: "writing" });
+					else onEvent?.({ kind: "tool", name: part.name.replace(/^mcp__policy__/, "") });
+				}
+			} else if (event.type === "result") {
+				const usage = (event.usage ?? {}) as Record<string, number | undefined>;
+				const input = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
+				console.error(
+					JSON.stringify({
+						native: "claude",
+						model: model ?? "default",
+						inputTokens: input,
+						outputTokens: usage.output_tokens,
+						costUsd: event.total_cost_usd,
+						ms: event.duration_ms,
+						turns: event.num_turns
+					})
+				);
+				if (event.is_error === false) {
+					answer = event.structured_output;
+					text = typeof event.result === "string" ? event.result : undefined;
+				}
+			}
 		}
+
+		function readCodexEvent(event: Record<string, unknown>) {
+			const item = event.item as { type?: string; tool?: string; text?: string } | undefined;
+			if (event.type === "item.started" && item?.type === "mcp_tool_call" && item.tool) onEvent?.({ kind: "tool", name: item.tool });
+			if (event.type === "item.completed" && item?.type === "agent_message") {
+				onEvent?.({ kind: "writing" });
+				text = item.text;
+			}
+		}
+
+		const exit = await new Promise<number | null>(resolve => {
+			child.once("error", () => resolve(-1));
+			child.once("close", resolve);
+		});
+		clearTimeout(timer);
+		signal?.removeEventListener("abort", stop);
+		if (signal?.aborted) throw new Error("Cancelled");
+		if (provider === "codex") text = (await readFile(lastMessage, "utf8").catch(() => undefined)) ?? text;
+		if (answer === undefined && text) {
+			try {
+				answer = JSON.parse(text.trim().replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1"));
+			} catch {
+				// Reported below.
+			}
+		}
+		if (answer === undefined) {
+			console.error(JSON.stringify({ native: provider, exit, stderr: stderr.slice(-1000) }));
+			throw new Error(`${provider} did not return valid JSON${exit === null ? " in time" : ""}`);
+		}
+		return answer;
 	} finally {
 		await rm(cwd, { recursive: true, force: true });
 	}

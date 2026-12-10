@@ -1,3 +1,4 @@
+import { policyCategories } from "@everyday-policy/contracts";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -5,7 +6,7 @@ import { useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { EditorialPolicyCard, Header } from "./parts";
 
-const categories = ["全部", "醫療福利", "財政", "社福"];
+const categories = ["全部", ...policyCategories];
 export function Explore() {
 	const [params, setParams] = useSearchParams();
 	const query = params.get("q") ?? "";

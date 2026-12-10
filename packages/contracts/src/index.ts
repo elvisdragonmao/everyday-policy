@@ -12,5 +12,6 @@ export const crawlerDryRunSchema = z.object({
 export type Health = z.infer<typeof healthSchema>;
 export type CrawlerDryRun = z.infer<typeof crawlerDryRunSchema>;
 
+export { isPolicyCategory, policyCategories, type PolicyCategory } from "./categories.js";
 export type { components, paths } from "./generated/api.js";
 export { default as apiSpecification } from "./generated/openapi.json" with { type: "json" };

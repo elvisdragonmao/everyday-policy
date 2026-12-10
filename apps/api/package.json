@@ -3,7 +3,8 @@
 	"private": true,
 	"type": "module",
 	"files": [
-		"dist"
+		"dist",
+		"prompts"
 	],
 	"scripts": {
 		"build": "tsc",

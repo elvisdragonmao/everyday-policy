@@ -9,8 +9,8 @@ const environmentSchema = z.object({
 	WEB_ROOT: z.string().min(1).optional(),
 	ADMIN_MASTER_PASSWORD: z.preprocess(value => (value === "" ? undefined : value), z.string().min(16).max(256).optional()),
 	CODEX_HOME: z.string().min(1).optional(),
-	POLICY_MODEL_URL: z.url().optional(),
-	POLICY_MODEL_NAME: z.string().min(1).default("qwen3.5:2b"),
+	/** The embed service (packages/embed-service), for vector search in the page-generation tools. */
+	EMBED_URL: z.preprocess(value => (value === "" ? undefined : value), z.url().optional()),
 	TRUST_PROXY_HOST: z.string().optional(),
 	DEMO_DATA: z
 		.enum(["true", "false"])

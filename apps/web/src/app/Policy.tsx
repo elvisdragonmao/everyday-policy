@@ -1,7 +1,7 @@
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { EditorialPolicyCard, Icon } from "./parts";
 
@@ -15,7 +15,6 @@ const reactions = [
 const chapters = [
 	["background", "議題背景"],
 	["schemes", "法規現狀"],
-	["viewpoints", "大家看法"],
 	["documents", "相關文件"],
 	["related", "相關公共政策"]
 ] as const;
@@ -24,13 +23,7 @@ type References = Map<string, { number: number; doc: Page["documents"][number] }
 
 /** Number each cited document once, in the order the page first cites it, so a document cited in several places keeps one number. */
 function numberReferences(page: Page): References {
-	const cited = [
-		...page.background.flatMap(item => item.sourceIds),
-		...page.backgroundCharts.flatMap(chart => chart.sourceIds),
-		...page.schemes.flatMap(scheme => scheme.sourceIds),
-		...page.viewpoints.flatMap(view => view.sourceIds),
-		...page.viewpointCharts.flatMap(chart => chart.sourceIds)
-	];
+	const cited = [...page.background.flatMap(item => item.sourceIds), ...page.backgroundCharts.flatMap(chart => chart.sourceIds), ...page.schemes.flatMap(scheme => scheme.sourceIds)];
 	const references: References = new Map();
 	for (const id of cited) {
 		const doc = page.documents.find(item => item.id === id);
@@ -121,8 +114,12 @@ function Timeline({ scheme, popup = false }: { scheme: Models["Scheme"]; popup?:
 	);
 }
 
-export function Policy() {
+/** A policy page, or with `questionPage` a page generated from a user's question (same layout). */
+export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	const { id = "" } = useParams();
+	const { pathname } = useLocation();
+	// Following and the card ID use "page-<id>" for question pages.
+	const key = questionPage ? "page-" + id : id;
 	const navigate = useNavigate();
 	const cache = useQueryClient();
 	const account = useAccount();
@@ -130,29 +127,30 @@ export function Policy() {
 	const [activeScheme, setActiveScheme] = useState<Models["Scheme"]>();
 	const policyPath = { params: { path: { id } } };
 	const pageQuery = useQuery({
-		queryKey: ["policy", id],
+		queryKey: ["policy", key],
 		queryFn: async () => {
-			const response = await api.GET("/api/policies/{id}", { params: { path: { id } } });
-			if (!response.data) throw new Error(response.error?.message ?? "找不到這項政策");
+			const response = questionPage ? await api.GET("/api/pages/{id}", { params: { path: { id } } }) : await api.GET("/api/policies/{id}", { params: { path: { id } } });
+			if (!response.data) throw new Error(response.error?.message ?? (questionPage ? "找不到這個分析頁" : "找不到這項政策"));
 			return response.data;
 		}
 	});
 	const following = useQuery({
-		queryKey: ["following", id],
+		queryKey: ["following", key],
 		enabled: Boolean(account.data),
-		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id } }, signal })).data?.followed ?? false
+		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id: key } }, signal })).data?.followed ?? false
 	});
 	const isFollowed = following.data ?? false;
 	const reactionKey = ["policy-reaction", id];
 	const reaction = useQuery({
 		queryKey: reactionKey,
+		enabled: !questionPage,
 		queryFn: async ({ signal }) => (await api.GET("/api/policies/{id}/reaction", { ...policyPath, signal })).data?.reaction ?? null
 	});
 	const updateReaction = useMutation({
 		mutationFn: async (value: Models["PolicyReaction"]) => {
 			const { response } = await api.PUT("/api/policies/{id}/reaction", { ...policyPath, body: { reaction: reaction.data === value ? "clear" : value } });
 			if (response.status === 401) {
-				navigate("/login", { state: { returnTo: "/policies/" + id } });
+				navigate("/login", { state: { returnTo: pathname } });
 				return;
 			}
 			if (!response.ok) throw new Error("無法更新回應");
@@ -161,10 +159,10 @@ export function Policy() {
 	});
 	const toggle = useMutation({
 		mutationFn: async () => {
-			const options = { params: { path: { id } } };
+			const options = { params: { path: { id: key } } };
 			const { response } = isFollowed ? await api.DELETE("/api/following/{id}", options) : await api.PUT("/api/following/{id}", options);
 			if (response.status === 401) {
-				navigate("/login", { state: { returnTo: "/policies/" + id } });
+				navigate("/login", { state: { returnTo: pathname } });
 				return;
 			}
 			if (!response.ok) throw new Error("無法更新追蹤");
@@ -207,6 +205,7 @@ export function Policy() {
 				</div>
 				<p className="metadata">
 					{policy.example && "示範資料 · "}
+					{questionPage && "AI 依官方資料整理 · "}
 					{page.followerCount === undefined ? "" : `更新：${page.followerCount.toLocaleString("zh-TW")} 人追蹤 · `}
 					{page.asOf.replaceAll("-", ".")} 更新
 				</p>
@@ -221,31 +220,35 @@ export function Policy() {
 						</ul>
 					</section>
 				)}
-				<div className="reactions">
-					{reactions.map(({ value, label, Arrow }) => (
-						<button
-							type="button"
-							className="chip"
-							key={value}
-							aria-pressed={reaction.data === value}
-							disabled={reaction.isPending || updateReaction.isPending}
-							onClick={() => updateReaction.mutate(value)}
-						>
-							<Arrow size={17} weight="bold" aria-hidden="true" />
-							{label}
-						</button>
-					))}
-				</div>
+				{!questionPage && (
+					<div className="reactions">
+						{reactions.map(({ value, label, Arrow }) => (
+							<button
+								type="button"
+								className="chip"
+								key={value}
+								aria-pressed={reaction.data === value}
+								disabled={reaction.isPending || updateReaction.isPending}
+								onClick={() => updateReaction.mutate(value)}
+							>
+								<Arrow size={17} weight="bold" aria-hidden="true" />
+								{label}
+							</button>
+						))}
+					</div>
+				)}
 				{updateReaction.isError && <p role="alert">{updateReaction.error.message}</p>}
 				{page.cover && <img className="cover" src={page.cover.src} alt={page.cover.alt} />}
 				<section className="contents" id="contents" aria-label="目錄">
 					<h3>目錄</h3>
 					<div>
-						{chapters.map(([anchor, title]) => (
-							<a key={anchor} href={"#" + anchor}>
-								{title}
-							</a>
-						))}
+						{chapters
+							.filter(([anchor]) => anchor !== "related" || page.relatedPolicies.length)
+							.map(([anchor, title]) => (
+								<a key={anchor} href={"#" + anchor}>
+									{title}
+								</a>
+							))}
 					</div>
 				</section>
 
@@ -298,21 +301,6 @@ export function Policy() {
 					))}
 				</section>
 
-				<section className="policy-chapter" id="viewpoints">
-					<h3>大家看法</h3>
-					{page.viewpoints.map(view => (
-						<div className="surface paragraph" key={view.title}>
-							<h4>{view.title}</h4>
-							<p className="metadata">{view.attribution}</p>
-							<p>{view.text}</p>
-							<SourceLinks ids={view.sourceIds} references={references} />
-						</div>
-					))}
-					{page.viewpointCharts.map(data => (
-						<Chart key={data.title} data={data} references={references} />
-					))}
-				</section>
-
 				<section className="policy-chapter" id="documents">
 					<h3>相關文件</h3>
 					{listed.map(({ number, doc }) => (
@@ -334,14 +322,16 @@ export function Policy() {
 						))}
 				</section>
 
-				<section className="policy-chapter" id="related">
-					<h3>相關公共政策</h3>
-					<div className="related-rail">
-						{page.relatedPolicies.map(item => (
-							<EditorialPolicyCard key={item.id} policy={item} />
-						))}
-					</div>
-				</section>
+				{page.relatedPolicies.length > 0 && (
+					<section className="policy-chapter" id="related">
+						<h3>相關公共政策</h3>
+						<div className="related-rail">
+							{page.relatedPolicies.map(item => (
+								<EditorialPolicyCard key={item.id} policy={item} />
+							))}
+						</div>
+					</section>
+				)}
 				<a className="secondary wide centered" href="#contents">
 					回到目錄
 				</a>

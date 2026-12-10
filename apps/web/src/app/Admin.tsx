@@ -1,15 +1,165 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { api, type Models } from "./api";
 import { Header } from "./parts";
 
+type Provider = Models["ProviderStatus"]["provider"];
+type Setting = Models["AiTaskSetting"];
+
 const states: Record<Models["ProviderStatus"]["state"], string> = {
-	unavailable: "未設定",
+	unavailable: "伺服器尚未設定",
 	ready: "可登入",
 	authorizing: "等待授權",
 	connected: "已登入",
 	failed: "授權失敗",
-	external: "請在終端機執行 claude auth login"
+	external: "請在終端機登入"
 };
+const names: Record<Provider, string> = { codex: "Codex（ChatGPT）", claude: "Claude" };
+const tasks: Record<Setting["task"], { label: string; hint: string }> = {
+	analysis: { label: "分析問題", hint: "判斷問題範圍、追問，需要快，例如 claude 的 haiku" },
+	generation: { label: "生成分析頁", hint: "查資料並寫成一頁，例如 claude 的 sonnet" }
+};
+
+function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus"]; onChange: () => void }) {
+	const [code, setCode] = useState("");
+	const path = { params: { path: { provider: provider.provider } } };
+	const connect = useMutation({
+		mutationFn: async () => {
+			const { response, error } = await api.POST("/api/admin/providers/{provider}/authorize", path);
+			if (!response.ok) throw new Error(error?.message ?? "無法啟動登入");
+		},
+		onSettled: onChange
+	});
+	const submit = useMutation({
+		mutationFn: async () => {
+			const { response, error } = await api.POST("/api/admin/providers/{provider}/code", { ...path, body: { code: code.trim() } });
+			if (!response.ok) throw new Error(error?.message ?? "授權碼無法使用");
+			setCode("");
+		},
+		onSettled: onChange
+	});
+	const signOut = useMutation({
+		mutationFn: async () => {
+			const { response } = await api.DELETE("/api/admin/providers/{provider}/authorize", path);
+			if (!response.ok) throw new Error("無法登出");
+		},
+		onSettled: onChange
+	});
+	const error = connect.error || submit.error || signOut.error;
+	return (
+		<section className="surface account-stats">
+			<h2>{names[provider.provider]}</h2>
+			<p>{states[provider.state]}</p>
+			{["ready", "failed"].includes(provider.state) && (
+				<button className="primary wide" type="button" disabled={connect.isPending} onClick={() => connect.mutate()}>
+					登入 {names[provider.provider]}
+				</button>
+			)}
+			{provider.provider === "codex" && provider.verificationUrl && provider.userCode && (
+				<>
+					<code className="device-code">{provider.userCode}</code>
+					<a className="secondary wide centered" href={provider.verificationUrl} target="_blank" rel="noreferrer">
+						前往 OpenAI 授權
+					</a>
+				</>
+			)}
+			{provider.provider === "claude" && provider.verificationUrl && (
+				<>
+					<a className="secondary wide centered" href={provider.verificationUrl} target="_blank" rel="noreferrer">
+						前往 Claude 授權
+					</a>
+					{provider.needsCode ? (
+						<form
+							className="admin-code"
+							onSubmit={event => {
+								event.preventDefault();
+								if (code.trim()) submit.mutate();
+							}}
+						>
+							<span className="field">
+								<input value={code} onChange={event => setCode(event.target.value)} aria-label="授權碼" placeholder="貼上授權頁顯示的授權碼" maxLength={512} autoComplete="off" />
+							</span>
+							<button className="primary" disabled={submit.isPending || !code.trim()}>
+								送出
+							</button>
+						</form>
+					) : (
+						<p role="status">正在完成登入⋯</p>
+					)}
+				</>
+			)}
+			{provider.state === "connected" && (
+				<button className="secondary wide" type="button" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
+					登出 {names[provider.provider]}
+				</button>
+			)}
+			{error && (
+				<p className="form-error" role="alert">
+					{error.message}
+				</p>
+			)}
+		</section>
+	);
+}
+
+function ModelSettings() {
+	const cache = useQueryClient();
+	const models = useQuery({
+		queryKey: ["admin", "models"],
+		queryFn: async ({ signal }) => {
+			const { data, error } = await api.GET("/api/admin/models", { signal });
+			if (!data) throw new Error(error?.message ?? "暫時無法使用");
+			return data;
+		}
+	});
+	const [draft, setDraft] = useState<Setting[]>([]);
+	useEffect(() => {
+		if (models.data) setDraft(models.data);
+	}, [models.data]);
+	const save = useMutation({
+		mutationFn: async () => {
+			const body = draft.map(({ task, provider, model }) => ({ task, provider, ...(model?.trim() ? { model: model.trim() } : {}) }));
+			const { data, error } = await api.PUT("/api/admin/models", { body });
+			if (!data) throw new Error(error?.message ?? "無法儲存");
+			cache.setQueryData(["admin", "models"], data);
+		}
+	});
+	const update = (task: Setting["task"], change: Partial<Setting>) => setDraft(previous => previous.map(item => (item.task === task ? { ...item, ...change } : item)));
+	if (!draft.length) return null;
+	return (
+		<section className="surface admin-models">
+			<h2>AI 任務</h2>
+			<p className="metadata">所有 AI 任務都使用上方登入的帳號。模型留空則用該服務的預設模型。</p>
+			{draft.map(setting => (
+				<label key={setting.task}>
+					<strong>{tasks[setting.task].label}</strong>
+					<span className="metadata">{tasks[setting.task].hint}</span>
+					<span className="row">
+						<select value={setting.provider} onChange={event => update(setting.task, { provider: event.target.value as Provider })} aria-label={tasks[setting.task].label + "：服務"}>
+							<option value="claude">Claude</option>
+							<option value="codex">Codex</option>
+						</select>
+						<input
+							value={setting.model ?? ""}
+							onChange={event => update(setting.task, { model: event.target.value })}
+							aria-label={tasks[setting.task].label + "：模型"}
+							placeholder="模型，例如 sonnet"
+							pattern="[A-Za-z0-9_.:\-]{1,64}"
+						/>
+					</span>
+				</label>
+			))}
+			<button className="primary wide" type="button" disabled={save.isPending} onClick={() => save.mutate()}>
+				{save.isSuccess && !save.isPending ? "已儲存" : "儲存"}
+			</button>
+			{save.error && (
+				<p className="form-error" role="alert">
+					{save.error.message}
+				</p>
+			)}
+		</section>
+	);
+}
 
 export function Admin() {
 	const cache = useQueryClient();
@@ -31,22 +181,13 @@ export function Admin() {
 		},
 		onSuccess: refresh
 	});
-	const connect = useMutation({
-		mutationFn: async () => {
-			const { response, error } = await api.POST("/api/admin/providers/{provider}/authorize", {
-				params: { path: { provider: "codex" } }
-			});
-			if (!response.ok) throw new Error(error?.message ?? "無法啟動登入");
-		},
-		onSettled: refresh
-	});
 	const lock = useMutation({
 		mutationFn: async () => {
 			const { response } = await api.DELETE("/api/admin/session");
 			if (!response.ok) throw new Error("無法登出");
 		},
 		onSuccess: async () => {
-			await cache.cancelQueries({ queryKey: ["admin", "providers"] });
+			await cache.cancelQueries({ queryKey: ["admin"] });
 			cache.setQueryData(["admin", "providers"], null);
 		}
 	});
@@ -76,37 +217,17 @@ export function Admin() {
 			) : (
 				<>
 					{providers.data.map(provider => (
-						<section className="surface account-stats" key={provider.provider}>
-							<h2>{provider.provider === "codex" ? "Codex" : "Claude Code"}</h2>
-							<p>{states[provider.state]}</p>
-							{provider.state === "external" && (
-								<a className="secondary wide centered" href="https://code.claude.com/docs/en/authentication" target="_blank" rel="noreferrer">
-									Claude Code 登入說明
-								</a>
-							)}
-							{provider.provider === "codex" && ["ready", "failed"].includes(provider.state) && (
-								<button className="primary wide" type="button" disabled={connect.isPending} onClick={() => connect.mutate()}>
-									登入 Codex
-								</button>
-							)}
-							{provider.verificationUrl && provider.userCode && (
-								<>
-									<code className="device-code">{provider.userCode}</code>
-									<a className="secondary wide centered" href={provider.verificationUrl} target="_blank" rel="noreferrer">
-										前往 OpenAI 授權
-									</a>
-								</>
-							)}
-						</section>
+						<ProviderCard key={provider.provider} provider={provider} onChange={refresh} />
 					))}
+					<ModelSettings />
 					<button className="secondary wide" type="button" disabled={lock.isPending} onClick={() => lock.mutate()}>
-						登出
+						登出管理頁
 					</button>
 				</>
 			)}
-			{(unlock.error || connect.error || lock.error || providers.error) && (
+			{(unlock.error || lock.error || providers.error) && (
 				<p className="form-error" role="alert">
-					{(unlock.error || connect.error || lock.error || providers.error)?.message}
+					{(unlock.error || lock.error || providers.error)?.message}
 				</p>
 			)}
 		</>

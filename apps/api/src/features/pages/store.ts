@@ -1,0 +1,91 @@
+import type { Pool } from "pg";
+import { readModel, type ApiModels } from "../../validation.js";
+
+type Card = ApiModels["PolicyCard"];
+type Page = ApiModels["PolicyPage"];
+
+/** Question pages share the PolicyCard shape with policy pages; their card IDs are "page-<id>". */
+export const pagePrefix = "page-";
+
+export function pageKey(id: string) {
+	return pagePrefix + id;
+}
+
+/** "page-12" or "12" → "12". */
+export function pageId(value: string) {
+	const id = value.startsWith(pagePrefix) ? value.slice(pagePrefix.length) : value;
+	return /^[1-9]\d{0,18}$/.test(id) ? id : undefined;
+}
+
+type Row = { id: string; content_json: unknown; question: string; aspect: string | null; intent: string; category: string };
+
+function readPage(row: Row): Page | undefined {
+	const page = readModel("PolicyPage", row.content_json);
+	return page && page.policy.id === pageKey(row.id) ? page : undefined;
+}
+
+export async function questionPage(db: Pool, value: string): Promise<Page | undefined> {
+	const id = pageId(value);
+	if (!id) return;
+	const { rows } = await db.query<Row>("SELECT id::text, content_json, question, aspect, intent, category FROM question_page WHERE id=$1", [id]);
+	return rows[0] && readPage(rows[0]);
+}
+
+export type PageMatch = { card: Card; question: string; aspect: string | null };
+
+/** Question pages matching the text (BM25 over title, question, aspect and summary). */
+export async function searchQuestionPages(db: Pool, query: string, limit = 6): Promise<PageMatch[]> {
+	if (!query.trim()) return [];
+	const { rows } = await db.query<Row>(
+		`SELECT id::text, content_json, question, aspect, intent, category FROM question_page
+		WHERE search_text ||| $1 ORDER BY pdb.score(id) DESC, id DESC LIMIT $2`,
+		[query, limit]
+	);
+	return rows.flatMap(row => {
+		const page = readPage(row);
+		return page ? [{ card: page.policy, question: row.question, aspect: row.aspect }] : [];
+	});
+}
+
+/**
+ * Question-page cards for Explore, newest first. A search keeps the pages whose text contains the whole
+ * query, as Explore's policy search does (Catalog.list); the looser any-word BM25 match is for analysis.
+ */
+export async function listQuestionPages(db: Pool, query = "", category = "", limit = 60): Promise<Card[]> {
+	const search = query.trim().normalize("NFKC").toLowerCase();
+	const { rows } = await db.query<Row>(
+		`SELECT id::text, content_json, question, aspect, intent, category FROM question_page
+		WHERE ($1 = '' OR strpos(lower(normalize(search_text, NFKC)), $1) > 0) AND ($2 = '' OR category = $2)
+		ORDER BY created_at DESC, id DESC LIMIT $3`,
+		[search, category, limit]
+	);
+	return rows.flatMap(row => readPage(row)?.policy ?? []);
+}
+
+export type NewPage = {
+	title: string;
+	question: string;
+	aspect?: string;
+	intent: "analysis" | "overview";
+	category: string;
+	policyIds: string[];
+	model: string;
+	promptVersion: string;
+	createdBy: string | null;
+	/** Builds the page once its ID is reserved. */
+	build: (id: string) => Promise<Page>;
+};
+
+/** Reserve the ID first, so the page can carry its own card ID, then store it. */
+export async function saveQuestionPage(db: Pool, page: NewPage) {
+	const { rows } = await db.query<{ id: string }>("SELECT nextval(pg_get_serial_sequence('question_page', 'id'))::text AS id");
+	const id = rows[0]!.id;
+	const content = await page.build(id);
+	const searchText = [content.policy.title, page.question, page.aspect, page.category, ...content.summary.map(item => item.text)].filter(Boolean).join("\n");
+	await db.query(
+		`INSERT INTO question_page (id, title, question, aspect, intent, category, policy_ids, content_json, search_text, model, prompt_version, created_by)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7::bigint[], $8, $9, $10, $11, $12)`,
+		[id, content.policy.title, page.question, page.aspect ?? null, page.intent, page.category, page.policyIds, content, searchText, page.model, page.promptVersion, page.createdBy]
+	);
+	return id;
+}

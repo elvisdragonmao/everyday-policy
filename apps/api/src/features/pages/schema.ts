@@ -1,0 +1,80 @@
+import { policyCategories } from "@everyday-policy/contracts";
+import { z } from "zod";
+
+/** A cited ID: a source's numeric ID or "law-<id>", exactly as the tools return it. */
+const citation = z.string().regex(/^(?:\d{1,19}|law-\d{1,19})$/);
+const sourceIds = z.array(citation).min(1).max(6);
+const paragraph = z.object({ text: z.string().min(1).max(400), sourceIds });
+
+const chart = z.object({
+	kind: z.enum(["line", "bar", "pie", "distribution", "metric"]),
+	title: z.string().min(1).max(60),
+	headline: z.string().max(40).optional(),
+	subtitle: z.string().max(120).optional(),
+	unit: z.string().max(30).optional(),
+	scope: z.string().max(40).optional(),
+	period: z.string().max(40).optional(),
+	points: z
+		.array(z.object({ label: z.string().min(1).max(30), value: z.number(), displayValue: z.string().max(20).optional() }))
+		.min(1)
+		.max(24),
+	sourceIds
+});
+
+/**
+ * What the generation model returns. The server turns it into a PolicyPage: it builds `documents` from the
+ * cited IDs (titles and URLs come from the database, never from the model) and checks every citation,
+ * chart value and related policy.
+ */
+export const generatedPageSchema = z.object({
+	title: z.string().min(1).max(60),
+	category: z.enum(policyCategories),
+	summary: z.array(paragraph).min(1).max(4),
+	background: z.array(paragraph).max(6),
+	backgroundCharts: z.array(chart).max(3),
+	schemes: z
+		.array(
+			z.object({
+				title: z.string().min(1).max(60),
+				state: z.string().min(1).max(20),
+				description: z.string().min(1).max(500),
+				steps: z.array(z.object({ title: z.string().min(1).max(30), detail: z.string().max(200).optional(), date: z.string().max(30).optional(), current: z.boolean().optional() })).max(8),
+				sourceIds
+			})
+		)
+		.max(6),
+	relatedPolicyIds: z.array(z.string().regex(/^\d{1,19}$/)).max(6)
+});
+
+export type GeneratedPage = z.infer<typeof generatedPageSchema>;
+
+/** The scope estimate analysis asks the model for (page-generation.md, sections 2-7). */
+export const scopeSchema = z.object({
+	relevant: z.boolean(),
+	normalizedIssue: z.string().max(120),
+	title: z.string().max(60),
+	aspect: z.string().max(80),
+	intent: z.enum(["specific", "overview", "unspecified"]),
+	intentConfidence: z.number().min(0).max(1),
+	dimensions: z.object({
+		breadth: z.number().int().min(0).max(4),
+		ambiguity: z.number().int().min(0).max(4),
+		jurisdiction: z.number().int().min(0).max(4),
+		audience: z.number().int().min(0).max(4),
+		mechanism: z.number().int().min(0).max(4),
+		time: z.number().int().min(0).max(4)
+	}),
+	clusters: z.array(z.object({ name: z.string().max(40), cost: z.number().int().min(1).max(3), policyIds: z.array(z.string().max(20)).max(8) })).max(10),
+	duplicateOf: z.string().max(30),
+	clarification: z.object({ question: z.string().max(80), options: z.array(z.string().max(30)).max(5), expectedReduction: z.number().min(0).max(1) }),
+	category: z.enum(policyCategories),
+	assumptions: z.array(z.string().max(80)).max(3)
+});
+
+export type ScopeEstimate = z.infer<typeof scopeSchema>;
+
+/** JSON Schema for the CLIs' structured output: a plain object, without zod's $schema marker. */
+export function jsonSchema(schema: z.ZodType) {
+	const { $schema: _, ...rest } = z.toJSONSchema(schema, { target: "draft-7" }) as Record<string, unknown>;
+	return rest;
+}

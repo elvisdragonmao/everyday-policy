@@ -25,11 +25,14 @@ FROM node:24.15.0-bookworm-slim AS runtime
 
 ENV NODE_ENV=production \
     WEB_ROOT=/app/public \
-    CODEX_HOME=/app/.codex
+    CODEX_HOME=/app/.codex \
+    CLAUDE_CONFIG_DIR=/app/.claude
 
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
-RUN npm install -g @openai/codex@0.174.0 && install -d -m 700 -o node -g node /app/.codex
+# `script` (bsdutils) gives `claude setup-token` the terminal it needs for the admin-panel login.
+RUN npm install -g @openai/codex@0.174.0 @anthropic-ai/claude-code@2.1.341 \
+    && install -d -m 700 -o node -g node /app/.codex /app/.claude
 COPY --chown=node:node --from=build /out/ ./
 COPY --chown=node:node --from=build /workspace/apps/web/dist/ ./public/
 

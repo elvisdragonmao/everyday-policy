@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
-import { Header, Icon, PolicyLink } from "./parts";
+import { cardPath, Header, Icon, PolicyLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
@@ -67,7 +67,7 @@ export function Home() {
 					<h2>過去對話</h2>
 					<div className="cards">
 						{history.data.map(item => (
-							<Link key={item.policyId ?? item.title} className="surface policy-link" to={item.policyId ? "/policies/" + item.policyId : "/analysis"}>
+							<Link key={item.policyId ?? item.title} className="surface policy-link" to={item.policyId ? cardPath(item.policyId) : "/analysis"}>
 								<div>
 									<strong>{item.title}</strong>
 									<p>{item.tags.map(tag => "#" + tag).join(" ")}</p>
@@ -123,6 +123,69 @@ type Turn = {
 };
 
 const resultsHeading = "以下是你可能感興趣的公共政策";
+const generationSteps = [
+	{ stage: "policies", label: "找到相關政策" },
+	{ stage: "evidence", label: "追溯相關法規與統計數據" },
+	{ stage: "writing", label: "生成分析頁" }
+] as const;
+type Generation = { percent: number; stage: Models["GenerationEvent"]["stage"]; error?: string };
+
+/** POST the plan and read the NDJSON progress stream until the page is done. */
+async function streamPage(plan: Models["PagePlan"], signal: AbortSignal, onEvent: (event: Models["GenerationEvent"]) => void) {
+	const response = await fetch("/api/pages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan), signal, credentials: "same-origin" });
+	if (!response.ok || !response.body) {
+		const problem = (await response.json().catch(() => undefined)) as { message?: string } | undefined;
+		throw new Error(problem?.message ?? "暫時無法生成分析頁");
+	}
+	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+	let buffer = "";
+	for (;;) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		buffer += value;
+		let end;
+		while ((end = buffer.indexOf("\n")) >= 0) {
+			const line = buffer.slice(0, end).trim();
+			buffer = buffer.slice(end + 1);
+			if (line) onEvent(JSON.parse(line) as Models["GenerationEvent"]);
+		}
+	}
+}
+
+function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: () => void }) {
+	const reached = generationSteps.findIndex(step => step.stage === state.stage);
+	const current = state.stage === "checking" ? generationSteps.length : Math.max(0, reached);
+	return (
+		<section className="surface generation" aria-live="polite">
+			<h2>正在為你整理這個問題</h2>
+			<p>這個問題還沒有現成的分析頁。我們正沿著政策之間的關聯蒐集資料，並為你生成分析。</p>
+			<div className="generation-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent} aria-label="生成進度">
+				<span style={{ width: state.percent + "%" }} />
+			</div>
+			<p className="generation-status">
+				<span>{state.error ? "沒有完成" : "生成中⋯"}</span>
+				<span>{state.percent}%</span>
+			</p>
+			<ol className="generation-steps">
+				{generationSteps.map((step, index) => (
+					<li key={step.stage} data-state={index < current ? "done" : index === current && !state.error ? "current" : "pending"}>
+						{step.label}
+					</li>
+				))}
+			</ol>
+			{state.error && (
+				<>
+					<p className="form-error" role="alert">
+						{state.error}
+					</p>
+					<button className="secondary wide" type="button" onClick={onRetry}>
+						再試一次
+					</button>
+				</>
+			)}
+		</section>
+	);
+}
 const noMatchText = "找不到相關政策，請補充說明。";
 
 export function Analysis() {
@@ -171,6 +234,7 @@ function AnalysisConversation() {
 	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(location.state?.image);
 	const [readingImage, setReadingImage] = useState(false);
 	const [finishing, setFinishing] = useState(false);
+	const [generation, setGeneration] = useState<Generation>();
 	const finalTranscript = useRef("");
 	const keepOnEnd = useRef(false);
 	const recorder = useRef<Recognition | null>(null);
@@ -288,6 +352,28 @@ function AnalysisConversation() {
 		recorder.current?.stop();
 	}
 
+	async function generate(plan: Models["PagePlan"]) {
+		const request = new AbortController();
+		currentRequest.current = request;
+		setGeneration({ percent: 0, stage: "policies" });
+		let pageId: string | undefined;
+		let failure: string | undefined;
+		try {
+			await streamPage(plan, request.signal, event => {
+				if (event.type === "progress") setGeneration({ percent: event.percent ?? 0, stage: event.stage });
+				else if (event.type === "done") pageId = event.pageId;
+				else failure = event.message;
+			});
+			if (!pageId) throw new Error(failure ?? "這次沒有生成成功，請再試一次");
+			void cache.invalidateQueries({ queryKey: ["account", "history"] });
+			navigate(cardPath(pageId));
+		} catch (error) {
+			if (!request.signal.aborted) setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: error instanceof Error ? error.message : "暫時無法生成分析頁" }));
+		} finally {
+			currentRequest.current = null;
+		}
+	}
+
 	async function submit(choice?: Models["Choice"]) {
 		if (currentRequest.current || readingImage) return;
 		const text = choice?.label ?? description.trim();
@@ -297,11 +383,12 @@ function AnalysisConversation() {
 			return;
 		}
 		const turn = { text, image: attached };
+		setGeneration(undefined);
 		const context: Models["AnalysisTurn"][] = turns.slice(-4).flatMap(({ text, image, result }) => [
 			{ role: "user", text: (text || (image ? "已附上圖片" : "")).slice(0, 600) },
 			{
 				role: "assistant",
-				text: (result?.question?.prompt ?? (result?.policies.length ? result.policies.map(policy => policy.title).join("、") : noMatchText)).slice(0, 600)
+				text: (result?.question?.prompt ?? result?.plan?.title ?? (result?.policies.length ? result.policies.map(policy => policy.title).join("、") : noMatchText)).slice(0, 600)
 			}
 		]);
 		const previousImage = turns.findLast(previous => previous.image)?.image;
@@ -334,6 +421,11 @@ function AnalysisConversation() {
 				setInput("text");
 			}
 			void cache.invalidateQueries({ queryKey: ["account"] });
+			if (result.state === "generate" && result.plan) {
+				currentRequest.current = null;
+				setPending(undefined);
+				await generate(result.plan);
+			}
 		} catch {
 			if (!request.signal.aborted) setError("暫時無法使用");
 		} finally {
@@ -374,11 +466,11 @@ function AnalysisConversation() {
 		);
 
 	const messages = pending ? [...turns, pending] : turns;
-	const busy = Boolean(pending);
+	const busy = Boolean(pending) || Boolean(generation && !generation.error);
 	const label = started ? "補充說明" : inputLabel;
 	return (
 		<>
-			<Header back>{pending ? "分析中" : "新的分析"}</Header>
+			<Header back>{pending || (generation && !generation.error) ? "分析中" : "新的分析"}</Header>
 			<div className={started ? "conversation" : "conversation conversation-empty"} role="log" aria-live="polite">
 				{messages.map(({ text, image, result }, index) => (
 					<div className="conversation-turn" key={index}>
@@ -410,6 +502,11 @@ function AnalysisConversation() {
 							</section>
 						)}
 						{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
+						{result?.state === "generate" && result.plan && index === turns.length - 1 && generation && (
+							<div className="conversation-answer">
+								<GenerationProgress state={generation} onRetry={() => void generate(result.plan!)} />
+							</div>
+						)}
 					</div>
 				))}
 				<div ref={tail} />

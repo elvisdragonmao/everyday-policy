@@ -187,10 +187,64 @@ model AnalysisRequest {
   @maxItems(8) context?: AnalysisTurn[];
 }
 
+/** What a generated page will cover: decided by analysis, sent back unchanged to start generation. */
+model PagePlan {
+  @minLength(1) @maxLength(120) title: string;
+  @minLength(1) @maxLength(300) question: string;
+  @maxLength(120) aspect?: string;
+  intent: "analysis" | "overview";
+  @maxItems(20) policyIds: string[];
+  @maxLength(20) category: string;
+  @maxItems(5) assumptions?: string[];
+}
+
+model ScopeCluster {
+  name: string;
+  @minValue(1) @maxValue(3) cost: int32;
+}
+
+/** The scope estimate behind an analysis decision (see page-generation.md). */
+model ScopeReport {
+  /** 0-100: how broad the question is, from six weighted dimensions. */
+  score: float64;
+  /** Information cost of the needed policy clusters over one page's budget; above 1 does not fit one page. */
+  loadRatio: float64;
+  /** The model's intent confidence (0-1). */
+  intentConfidence: float64;
+  coverage: float64;
+  /** Expected scope reduction of the proposed question, minus the friction of asking it. */
+  questionUtility: float64;
+  /** The six 0-4 ratings behind the score. */
+  dimensions: ScopeDimensions;
+  /** Which decision rule applied first (apps/api/src/features/pages/scope.ts). */
+  rule: "not_relevant" | "duplicate" | "user_skipped" | "overview" | "clear_and_fits" | "turn_limit" | "useful_question" | "no_useful_question";
+  clusters: ScopeCluster[];
+}
+
+model ScopeDimensions {
+  breadth: int32;
+  ambiguity: int32;
+  jurisdiction: int32;
+  audience: int32;
+  mechanism: int32;
+  time: int32;
+}
+
 model AnalysisResult {
-  state: "clarify" | "results" | "no_match";
+  state: "clarify" | "results" | "no_match" | "generate";
   question?: FocusQuestion;
   policies: PolicyCard[];
+  plan?: PagePlan;
+  scope?: ScopeReport;
+}
+
+/** One line of the generation stream (application/x-ndjson). */
+model GenerationEvent {
+  type: "progress" | "done" | "error";
+  stage?: "policies" | "evidence" | "writing" | "checking";
+  @minValue(0) @maxValue(100) percent?: int32;
+  message?: string;
+  pageId?: string;
 }
 
 enum PolicyReaction { care, indifferent }
@@ -219,6 +273,15 @@ op policyCover(@path id: string, @header ifNoneMatch?: string):
 @post @route("/analysis") @useAuth(Session)
 op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
 
+@tag("分析頁")
+@route("/pages")
+namespace Pages {
+  @useAuth(Session) @post
+  op generate(@body plan: PagePlan): { @header contentType: "application/x-ndjson"; @body events: GenerationEvent; }
+    | BadRequest | Unauthorized | Conflict | TooManyRequests | Unavailable;
+  @get @route("/{id}") op get(@path id: string): PolicyPage | NotFound | Unavailable;
+}
+
 @tag("追蹤")
 @route("/following")
 @useAuth(Session)
@@ -236,6 +299,16 @@ model ProviderStatus {
   state: "unavailable" | "ready" | "authorizing" | "connected" | "failed" | "external";
   verificationUrl?: url;
   userCode?: string;
+  /** Claude: the sign-in page shows a code that the admin pastes back. */
+  needsCode?: boolean;
+}
+
+model AuthorizationCode { @minLength(1) @maxLength(512) code: string; }
+
+model AiTaskSetting {
+  task: "analysis" | "generation";
+  provider: Provider;
+  @pattern("^[A-Za-z0-9_.:-]{1,64}$") `model`?: string;
 }
 
 @tag("管理")
@@ -246,4 +319,11 @@ namespace Admin {
   @useAuth(AdminSession) @get @route("/providers") op providers(): ProviderStatus[] | Unauthorized;
   @useAuth(AdminSession) @post @route("/providers/{provider}/authorize")
   op authorize(@path provider: Provider): ProviderStatus | Unauthorized | Conflict | Unavailable;
+  @useAuth(AdminSession) @post @route("/providers/{provider}/code")
+  op submitCode(@path provider: Provider, @body code: AuthorizationCode): ProviderStatus | BadRequest | Unauthorized | Conflict;
+  @useAuth(AdminSession) @delete @route("/providers/{provider}/authorize")
+  op signOut(@path provider: Provider): NoContentResponse | Unauthorized;
+  @useAuth(AdminSession) @get @route("/models") op models(): AiTaskSetting[] | Unauthorized;
+  @useAuth(AdminSession) @put @route("/models")
+  op setModels(@body settings: AiTaskSetting[]): AiTaskSetting[] | BadRequest | Unauthorized;
 }

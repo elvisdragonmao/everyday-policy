@@ -1,0 +1,9 @@
+{"name":"地區交通抱怨","conversation":["新竹交通很爛"],"expect":["clarify"]}
+{"name":"明確想看整體交通","conversation":["我想了解新竹整體交通政策"],"expect":["generate"],"intent":"overview"}
+{"name":"公廁抱怨","conversation":["公廁都很難用"],"expect":["clarify"]}
+{"name":"公廁無障礙","conversation":["公廁無障礙設施不足"],"expect":["generate"]}
+{"name":"教育政策架構","conversation":["我想知道全台灣的教育政策架構"],"expect":["generate"],"intent":"overview"}
+{"name":"房價為何高","conversation":["為什麼台灣房價這麼高"],"expect":["generate","clarify"]}
+{"name":"回答後仍廣","conversation":["台灣交通很爛","你主要遇到什麼交通問題？","大眾運輸不便"],"expect":["clarify"]}
+{"name":"回答後已明確","conversation":["房租好貴","你想了解哪方面？","租金補貼的申請資格"],"expect":["generate"]}
+{"name":"與政策無關","conversation":["今天晚餐吃什麼"],"expect":["no_match"]}

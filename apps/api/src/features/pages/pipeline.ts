@@ -1,0 +1,96 @@
+/**
+ * The question-to-page pipeline for programs: the same analysis and generation the web chat uses
+ * (scope.ts, generate-page.ts), without a browser or a signed-in user. `pnpm policy analyze | page | pages
+ * | eval-analysis` (policy-cli.ts) are thin wrappers around these functions.
+ */
+import type { Pool } from "pg";
+import type { ApiModels } from "../../validation.js";
+import { Catalog } from "../policies/catalog.js";
+import { generateQuestionPage } from "./generate-page.js";
+import { analyzeScope, generateChoice } from "./scope.js";
+import { pageKey } from "./store.js";
+
+type Result = ApiModels["AnalysisResult"];
+type Event = ApiModels["GenerationEvent"];
+
+/** One analysis turn: what the user said and what analysis answered. */
+export type Turn = { said: string; result: Result };
+
+export type Options = {
+	/** Answers to give, in order, when analysis asks a clarifying question (matched to a choice label when one fits). */
+	answers?: string[];
+	/** When questions remain unanswered, skip them and generate with stated assumptions, as「直接幫我整理」does. */
+	force?: boolean;
+	signal?: AbortSignal;
+	report?: (event: Event) => void;
+};
+
+function sameText(a: string, b: string) {
+	return a.replace(/\s/g, "") === b.replace(/\s/g, "");
+}
+
+/**
+ * Run analysis as the web chat does: send the question, and while analysis asks a clarifying question,
+ * reply with the next given answer. Stops at a decision, or at a question no answer is left for (then
+ * `force` replies「直接幫我整理」).
+ */
+export async function analyzeConversation(db: Pool, question: string, options: Options = {}) {
+	const catalog = new Catalog(db, false);
+	const answers = [...(options.answers ?? [])];
+	const context: ApiModels["AnalysisTurn"][] = [];
+	const turns: Turn[] = [];
+	let said = question;
+	let chosen: string | undefined;
+	for (;;) {
+		const result = await analyzeScope(
+			db,
+			catalog,
+			{ description: said, input: "text", ...(chosen ? { answers: [chosen] } : {}), context: context.slice(-8) },
+			options.signal ?? new AbortController().signal
+		);
+		turns.push({ said, result });
+		if (result.state !== "clarify" || !result.question) return turns;
+		const answer = answers.shift();
+		if (answer === undefined && !options.force) return turns;
+		const choice = answer === undefined ? result.question.choices.find(item => item.id === generateChoice) : result.question.choices.find(item => sameText(item.label, answer));
+		context.push({ role: "user", text: said.slice(0, 600) }, { role: "assistant", text: result.question.prompt.slice(0, 600) });
+		said = choice?.label ?? answer!;
+		chosen = choice?.id;
+	}
+}
+
+export type PageOutcome =
+	| { state: "created"; pageId: string; url: string; turns: Turn[] }
+	| { state: "existing"; pageId: string; url: string; turns: Turn[] }
+	| { state: "clarify"; question: string; choices: string[]; turns: Turn[] }
+	| { state: "no_match"; turns: Turn[] };
+
+/** From a question to a page: reuse an existing page that answers it, or generate and save a new one. */
+export async function pageFromQuestion(db: Pool, question: string, options: Options = {}): Promise<PageOutcome> {
+	const turns = await analyzeConversation(db, question, options);
+	const last = turns.at(-1)!.result;
+	if (last.state === "clarify" && last.question) {
+		return { state: "clarify", question: last.question.prompt, choices: last.question.choices.filter(choice => choice.id !== generateChoice).map(choice => choice.label), turns };
+	}
+	if (last.state === "results" && last.policies[0]) {
+		const id = last.policies[0].id;
+		return { state: "existing", pageId: id, url: pagePath(id), turns };
+	}
+	if (last.state !== "generate" || !last.plan) return { state: "no_match", turns };
+	const id = pageKey(await generateQuestionPage(db, last.plan, null, { signal: options.signal, report: options.report }));
+	return { state: "created", pageId: id, url: pagePath(id), turns };
+}
+
+function pagePath(id: string) {
+	return id.startsWith("page-") ? `/pages/${id.slice(5)}` : `/policies/${id}`;
+}
+
+/** One case of prompts/eval/analysis.jsonl: the conversation alternates user and assistant, starting and ending with the user. */
+export type EvalCase = { name: string; conversation: string[]; expect: Result["state"][]; intent?: "analysis" | "overview" };
+
+/** Analysis only, for a fixed conversation (no answers are invented): the decision on its last user message. */
+export async function analyzeFixed(db: Pool, conversation: string[], signal?: AbortSignal) {
+	const context: ApiModels["AnalysisTurn"][] = conversation.slice(0, -1).map((text, index) => ({ role: index % 2 ? "assistant" : "user", text: text.slice(0, 600) }));
+	const said = conversation.at(-1)!;
+	return analyzeScope(db, new Catalog(db, false), { description: said, input: "text", context: context.slice(-8) }, signal ?? new AbortController().signal);
+}
