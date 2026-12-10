@@ -13,7 +13,7 @@ function Screens() {
 		window.scrollTo(0, 0);
 	}, [pathname]);
 	const showNavigation = ["/", "/explore", "/following", "/me", "/login", "/register"].includes(pathname);
-	const showDesktopNavigation = showNavigation || pathname === "/analysis" || pathname.startsWith("/policies/");
+	const showDesktopNavigation = showNavigation || pathname === "/analysis" || pathname.startsWith("/policies/") || pathname.startsWith("/pages/");
 	const screenClass = ["screen", showNavigation && "with-navigation", showDesktopNavigation && "with-desktop-navigation", pathname === "/analysis" && "analysis-screen"].filter(Boolean).join(" ");
 	return (
 		<>
@@ -24,6 +24,7 @@ function Screens() {
 					<Route path="/analysis" element={<Analysis />} />
 					<Route path="/explore" element={<Explore />} />
 					<Route path="/policies/:id" element={<Policy key={pathname} />} />
+					<Route path="/pages/:id" element={<Policy key={pathname} questionPage />} />
 					<Route path="/following" element={<Following />} />
 					<Route path="/me" element={<Profile />} />
 					<Route path="/admin" element={<Admin />} />

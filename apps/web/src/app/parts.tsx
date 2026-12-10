@@ -40,7 +40,7 @@ const navigation = [
 
 export function Navigation({ desktopOnly }: { desktopOnly: boolean }) {
 	const { pathname } = useLocation();
-	const section = pathname === "/analysis" ? "/" : pathname.startsWith("/policies/") ? "/explore" : ["/login", "/register"].includes(pathname) ? "/me" : pathname;
+	const section = pathname === "/analysis" ? "/" : pathname.startsWith("/policies/") || pathname.startsWith("/pages/") ? "/explore" : ["/login", "/register"].includes(pathname) ? "/me" : pathname;
 	return (
 		<header className={desktopOnly ? "site-navigation desktop-only" : "site-navigation"}>
 			<div className="navigation-inner">
@@ -60,9 +60,14 @@ export function Navigation({ desktopOnly }: { desktopOnly: boolean }) {
 	);
 }
 
+/** Where a card leads: question pages ("page-<id>") live under /pages, policy pages under /policies. */
+export function cardPath(id: string) {
+	return id.startsWith("page-") ? `/pages/${encodeURIComponent(id.slice(5))}` : `/policies/${encodeURIComponent(id)}`;
+}
+
 export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
 	return (
-		<Link className="surface policy-link" to={`/policies/${encodeURIComponent(policy.id)}`}>
+		<Link className="surface policy-link" to={cardPath(policy.id)}>
 			<div>
 				<strong>{policy.title}</strong>
 				{(policy.state || policy.example) && <p className="policy-state">{[policy.example ? "示範資料" : "", policy.state].filter(Boolean).join(" · ")}</p>}
@@ -75,7 +80,7 @@ export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
 
 export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["PolicyCard"]; lead?: boolean }) {
 	return (
-		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={`/policies/${encodeURIComponent(policy.id)}`}>
+		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={cardPath(policy.id)}>
 			<div className="editorial-cover">
 				{policy.cover ? <img src={policy.cover.src} alt={policy.cover.alt} loading={lead ? "eager" : "lazy"} decoding="async" /> : <FileTextIcon size={29} aria-hidden="true" />}
 			</div>
