@@ -242,11 +242,13 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 				<section className="contents" id="contents" aria-label="目錄">
 					<h3>目錄</h3>
 					<div>
-						{chapters.map(([anchor, title]) => (
-							<a key={anchor} href={"#" + anchor}>
-								{title}
-							</a>
-						))}
+						{chapters
+							.filter(([anchor]) => anchor !== "related" || page.relatedPolicies.length)
+							.map(([anchor, title]) => (
+								<a key={anchor} href={"#" + anchor}>
+									{title}
+								</a>
+							))}
 					</div>
 				</section>
 
@@ -320,14 +322,16 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						))}
 				</section>
 
-				<section className="policy-chapter" id="related">
-					<h3>相關公共政策</h3>
-					<div className="related-rail">
-						{page.relatedPolicies.map(item => (
-							<EditorialPolicyCard key={item.id} policy={item} />
-						))}
-					</div>
-				</section>
+				{page.relatedPolicies.length > 0 && (
+					<section className="policy-chapter" id="related">
+						<h3>相關公共政策</h3>
+						<div className="related-rail">
+							{page.relatedPolicies.map(item => (
+								<EditorialPolicyCard key={item.id} policy={item} />
+							))}
+						</div>
+					</section>
+				)}
 				<a className="secondary wide centered" href="#contents">
 					回到目錄
 				</a>
