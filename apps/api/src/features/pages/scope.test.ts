@@ -44,6 +44,12 @@ describe("decide (prompts/scope-rules.json)", () => {
 		const guided = guideBereavement(estimate({ relevant: false }), "我媽死了");
 		expect(decide(guided, { ...context, duplicate: true }, rules).decision).toBe("clarify");
 		expect(guided.clarification.options).toContain("喪葬給付或補助");
+		const second = guideBereavement(estimate(), "身後手續與文件", [
+			{ role: "user", text: "我媽死了" },
+			{ role: "assistant", text: guided.clarification.question, state: "clarify" }
+		]);
+		expect(decide(second, { ...context, turns: 1 }, rules).decision).toBe("clarify");
+		expect(second.clarification.options).toContain("死亡登記");
 		expect(guideBereavement(estimate(), "我媽過世了，勞保喪葬津貼怎麼申請？").intent).toBe("specific");
 	});
 

@@ -103,17 +103,25 @@ export function activeInquiry(history: NonNullable<Input["context"]>) {
 	return history.slice(completed + 1);
 }
 
-export function guideBereavement(estimate: ScopeEstimate, description: string): ScopeEstimate {
+const bereavementTopics = new Map([
+	["身後手續與文件", { question: "你想先了解哪一道身後手續？", options: ["死亡登記", "繼承與遺產文件", "其他行政手續"] }],
+	["喪葬給付或補助", { question: "你想先查哪一類給付或補助？", options: ["勞保或國保給付", "地方喪葬補助", "不確定可以查哪一種"] }],
+	["喪假與工作安排", { question: "你最想先弄清楚哪件事？", options: ["喪假天數", "請假方式與文件", "請假期間的薪資"] }]
+]);
+
+export function guideBereavement(estimate: ScopeEstimate, description: string, history: NonNullable<Input["context"]> = []): ScopeEstimate {
 	const disclosure = /^(?:我(?:的)?(?:媽媽?|母親|爸爸?|父親|家人|親人|阿嬤|阿公)|(?:家人|親人))(?:剛剛?|昨天|今天|前幾天)?(?:死了|去世了?|過世了?|走了)[。！.!\s]*$/;
-	if (!disclosure.test(description.trim())) return estimate;
+	const first = !history.length && disclosure.test(description.trim());
+	const topic = history.length === 2 && history[0]?.role === "user" && disclosure.test(history[0].text.trim()) ? bereavementTopics.get(description.trim()) : undefined;
+	if (!first && !topic) return estimate;
 	return {
 		...estimate,
 		relevant: true,
-		reply: "聽到這個消息，我很遺憾。你可以先從眼前最需要處理的一件事開始。",
+		reply: first ? "聽到這個消息，我很遺憾。你可以先從眼前最需要處理的一件事開始。" : "我們可以先從最急著確認的一項開始。",
 		intent: "unspecified",
 		intentConfidence: 0.3,
 		dimensions: { ...estimate.dimensions, ambiguity: 4 },
-		clarification: { question: "你現在比較想先了解哪一件事？", options: ["身後手續與文件", "喪葬給付或補助", "喪假與工作安排"], expectedReduction: 0.7 }
+		clarification: { ...(topic ?? { question: "你現在比較想先了解哪一件事？", options: [...bereavementTopics.keys()] }), expectedReduction: 0.7 }
 	};
 }
 
@@ -145,7 +153,7 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 		{ model: choice.model, effort: choice.effort, schema: jsonSchema(scopeSchema), timeoutMs: 60_000, signal, trace: "analysis", image: input.image }
 	);
 	const originalEstimate = scopeSchema.parse(raw);
-	const estimate = history.length || forced ? originalEstimate : guideBereavement(originalEstimate, input.description);
+	const estimate = forced ? originalEstimate : guideBereavement(originalEstimate, input.description, history);
 	const reply = estimate.reply.trim() || "我會依照你提到的情況，整理相關政策。";
 
 	const candidateIds = new Set(policies.map(policy => policy.id));

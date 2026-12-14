@@ -655,7 +655,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 								{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
 							</span>
 						)}
-						<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage || recording || finishing}>
+						<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage || recording || finishing || account.isPending}>
 							<Icon name="send" />
 						</button>
 					</div>

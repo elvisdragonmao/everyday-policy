@@ -97,7 +97,11 @@
 			"fieldConfig": {
 				"defaults": {
 					"unit": "short",
-					"decimals": 0
+					"decimals": 0,
+					"color": {
+						"mode": "fixed",
+						"fixedColor": "text"
+					}
 				},
 				"overrides": []
 			},
@@ -139,7 +143,11 @@
 			"fieldConfig": {
 				"defaults": {
 					"unit": "percentunit",
-					"decimals": 1
+					"decimals": 1,
+					"color": {
+						"mode": "fixed",
+						"fixedColor": "text"
+					}
 				},
 				"overrides": []
 			},
@@ -213,12 +221,27 @@
 					"instant": false,
 					"range": true,
 					"legendFormat": "{{method}} {{route}}"
+				},
+				{
+					"refId": "B",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "(60 * sum(rate(ep_http_requests_total{outcome=\"error\"}[$__rate_interval]))) or vector(0)",
+					"instant": false,
+					"range": true,
+					"legendFormat": "全部"
 				}
 			],
 			"fieldConfig": {
 				"defaults": {
 					"unit": "reqpm",
-					"decimals": 1
+					"decimals": 1,
+					"custom": {
+						"showPoints": "always",
+						"pointSize": 3
+					}
 				},
 				"overrides": []
 			}
