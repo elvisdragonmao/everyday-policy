@@ -292,6 +292,175 @@ namespace Following {
   @delete @route("/{id}") op remove(@path id: string): NoContentResponse | Unauthorized;
 }
 
+/** A card picture from the illustration library (prompts/crisis-card.json): the key the web app draws, and a prompt for generating it. */
+model CrisisIllustration {
+  key: string;
+  label: string;
+  prompt: string;
+}
+
+/** The news story a card is based on. Only the headline, date and link are shown; the facts are what the card may use. */
+model CrisisNews {
+  newsId: string;
+  title: string;
+  publisher: string;
+  publishedDate: plainDate;
+  url: url;
+  verifiedFacts: string[];
+  unverifiedClaims: string[];
+}
+
+model CrisisFront {
+  title: string;
+  scenario: string;
+  coreProblem: string;
+  consequences: string[];
+  /** Always shown: the scenario is a second-person rewrite of the story. */
+  adaptationNotice: string;
+  /** Details in the scenario that the story does not state. */
+  adaptedDetails: string[];
+  illustration: CrisisIllustration;
+  cta: string;
+}
+
+model CrisisPolicy {
+  id: string;
+  name: string;
+  agency?: string;
+  /** How to use it, for remedies from the curated catalog. */
+  channel?: string;
+  /** The official page for it, when one was checked. */
+  url?: url;
+  /** Whether /policies/{id} has a page to open. */
+  hasPage: boolean;
+}
+
+model CrisisSolution {
+  problem: string;
+  policy: CrisisPolicy;
+  solutionType: "預防型" | "止損型" | "補救型" | "支持型" | "改善型";
+  action: string;
+  eligibility: string;
+  limitations: string;
+  authority: string;
+  /** The official sources (law articles, government documents) the solution rests on. */
+  @minItems(1) sources: Citation[];
+}
+
+model CrisisBack {
+  itemName: string;
+  title: string;
+  illustration: CrisisIllustration;
+  @minItems(1) @maxItems(3) solutions: CrisisSolution[];
+  relatedPolicies: CrisisPolicy[];
+  cta: string;
+}
+
+model CrisisCategory {
+  lifeDomain: string;
+  crisisType: "A" | "B" | "C" | "D" | "E" | "F" | "G" | "H";
+  crisisTypeLabel: string;
+  secondaryTags: string[];
+  solutionTypes: string[];
+}
+
+/** 人生慘局卡: a reviewed card, with the trouble on the front and the remedies on the back. */
+model CrisisCard {
+  schemaVersion: 1;
+  id: string;
+  asOf: plainDate;
+  category: CrisisCategory;
+  news: CrisisNews;
+  front: CrisisFront;
+  back: CrisisBack;
+}
+
+@tag("人生慘局卡")
+@route("/cards")
+namespace Cards {
+  /** 本日抽卡: today's card, one of the approved cards in turn (the day changes at midnight Taiwan time). */
+  @get @route("/today") op today(): CrisisCard | NotFound | Unavailable;
+  /** An approved card by ID (card-<n>). */
+  @get @route("/{id}") op get(@path id: string): CrisisCard | NotFound | Unavailable;
+}
+
+/** A picture from the 每日一政策 illustration library (prompts/quiz.json): the key the web app draws, and a prompt for generating it. */
+model QuizIllustration {
+  key: string;
+  label: string;
+  prompt: string;
+}
+
+model QuizPolicy {
+  id: string;
+  name: string;
+  agency?: string;
+  /** The official page for it, when the database has one. */
+  url?: url;
+  /** Whether /policies/{id} has a page to open. */
+  hasPage: boolean;
+}
+
+/** Where the policy stood on `asOf`, and the official sources that say so. Only 現行 and 已通過未施行 are rules people can rely on. */
+model QuizPolicyStatus {
+  status: "現行" | "已通過未施行" | "草案" | "提案" | "討論中" | "已廢止";
+  note: string;
+  asOf: plainDate;
+  sources: Citation[];
+}
+
+/** The back of the card for one option: a policy fact the reader may not know, tied to what they chose. */
+model QuizFeedback {
+  title: string;
+  policyExplanation: string;
+  everydayRelevance: string;
+  /** For 日常困境型 and 權益認知型 something to do; for 價值取捨型 and 角色代入型 the trade-off the choice brings. */
+  suggestedActionOrTradeoff: string;
+  illustration: QuizIllustration;
+  relatedPolicies: QuizPolicy[];
+  /** The official sources (law articles, government documents) the feedback rests on. */
+  @minItems(1) sources: Citation[];
+}
+
+model QuizOption {
+  /** A, B, C or D, in the order shown. */
+  optionId: string;
+  text: string;
+  feedback: QuizFeedback;
+}
+
+model QuizCategory {
+  lifeDomain: string;
+  secondaryDomains: string[];
+  questionType: "A" | "B" | "C" | "D";
+  questionTypeLabel: string;
+}
+
+/** 每日一政策: a reviewed scenario question about one policy, with its own feedback card for each option. */
+model QuizQuestion {
+  schemaVersion: 1;
+  id: string;
+  asOf: plainDate;
+  policy: QuizPolicy;
+  category: QuizCategory;
+  policyStatus: QuizPolicyStatus;
+  scenario: string;
+  question: string;
+  @minItems(2) @maxItems(4) options: QuizOption[];
+  /** Only 權益認知型 questions may have one, when the official sources settle the answer. */
+  hasCorrectAnswer: boolean;
+  correctOptionId?: string;
+}
+
+@tag("每日一政策")
+@route("/quiz")
+namespace Quiz {
+  /** Today's question, one of the approved questions in turn (the day changes at midnight Taiwan time). */
+  @get @route("/today") op today(): QuizQuestion | NotFound | Unavailable;
+  /** An approved question by ID (quiz-<n>). */
+  @get @route("/{id}") op get(@path id: string): QuizQuestion | NotFound | Unavailable;
+}
+
 enum Provider { codex, claude }
 model AdminCredentials { @minLength(1) @maxLength(256) password: string; }
 model ProviderStatus {

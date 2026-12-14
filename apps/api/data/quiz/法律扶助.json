@@ -1,0 +1,134 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "法律扶助",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "法律扶助",
+		"remedy": true,
+		"domains": ["公共服務", "職場勞動", "居住租屋", "人身與平等權益"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-54",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "877",
+			"url": "https://www.laf.org.tw/",
+			"name": "法律扶助",
+			"agency": "財團法人法律扶助基金會",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "不行，法律扶助只給低收入戶。",
+				"feedback": {
+					"title": "法扶不只給窮人：還有「其他原因」",
+					"sources": [
+						{
+							"id": "law-936",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0030157",
+							"date": "2015-07-01",
+							"kind": "official",
+							"title": "法律扶助法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "shield",
+						"label": "盾牌",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a simple shield."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "即使不是低收入戶，遇到嚴重刑案又沒有律師，也可能有法扶可以求助。",
+					"policyExplanation": "法律扶助法規定，無資力或因其他原因無法受到法律適當保護者，都可申請。其他原因包括：涉犯最輕本刑三年以上有期徒刑，於偵查中初次詢(訊)問、審判中未經選任辯護人。",
+					"suggestedActionOrTradeoff": "盡早聯絡法律扶助基金會各地分會詢問；實際是否符合，由法律扶助基金會審查確認。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "可以，這類情形不必審查資力。",
+				"feedback": {
+					"title": "答對了：重罪初次偵訊沒律師，免審資力",
+					"sources": [
+						{
+							"id": "law-936",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0030157",
+							"date": "2015-07-01",
+							"kind": "official",
+							"title": "法律扶助法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "scales",
+						"label": "天秤",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a balance scale."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "不用先證明收入或財產，就可以向法扶申請；是否符合仍由基金會確認，已選任辯護人的情形則不適用。",
+					"policyExplanation": "第13條規定，第5條第4項第1至5款的情形申請時無須審查資力，其中包括涉犯最輕本刑三年以上有期徒刑、於偵查中初次詢（訊）問未經選任辯護人。是否屬最輕本刑三年以上，依涉嫌的罪名判斷。",
+					"suggestedActionOrTradeoff": "向法律扶助基金會各地分會申請，並說明案由與尚未選任辯護人；是否符合個案條件由基金會確認。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "要先證明收入很低，才有機會申請。",
+				"feedback": {
+					"title": "資力審查並非一律：不同類型規則不同",
+					"sources": [
+						{
+							"id": "law-936",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0030157",
+							"date": "2015-07-01",
+							"kind": "official",
+							"title": "法律扶助法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "coins",
+						"label": "硬幣",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a small stack of coins."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "是否要準備財力證明，要看你屬於哪一類申請，不是每種情形都要先證明窮。",
+					"policyExplanation": "第13條列出無須審查資力的情形，包括低收入戶、中低收入戶、特殊境遇家庭、言詞法律諮詢，以及前述未選任辯護人的重罪情形。其他無資力者，才依基金會訂定的資產與收入標準認定。",
+					"suggestedActionOrTradeoff": "申請時先向分會說明身分與案件類型，詢問是否需要檢附資力文件。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "公共服務",
+			"questionType": "B",
+			"secondaryDomains": ["人身與平等權益"],
+			"questionTypeLabel": "權益認知型"
+		},
+		"question": "他還能申請法律扶助嗎？",
+		"scenario": "朋友涉嫌一項最輕本刑三年以上的罪，第一次被警方通知到案接受詢問。他沒請律師，也不是低收入戶，擔心請不起。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依全國法規資料庫，法律扶助法現行有效，最近修正日 2015-07-01。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-936",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0030157",
+					"date": "2015-07-01",
+					"kind": "official",
+					"title": "法律扶助法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"correctOptionId": "B",
+		"hasCorrectAnswer": true
+	},
+	"issues": ["人工修正：情境對應「偵查中初次詢問」；去除保證語氣，補上已選任辯護人不適用"],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

@@ -1,0 +1,190 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "數位網路",
+	"crisisType": "B",
+	"screening": {
+		"cause": "中華電信系統遭外部駭客以AI自動化工具攻擊，據其調查結果所示。",
+		"event": "中華電信發現約4萬6000筆非本年度的活動抽獎及贈獎資料遭未授權存取，受影響欄位包含姓名、身分證字號及聯絡電話。",
+		"losses": ["姓名、身分證字號及聯絡電話疑似遭未授權存取", "個人資料失去控制，當事人無從得知被誰取得"],
+		"affected": "參加過中華電信臉書粉絲團抽獎或贈獎活動的民眾",
+		"suitable": true,
+		"crisisType": "B",
+		"lifeDomain": "數位網路",
+		"coreProblem": "參加抽獎留下的個資外洩，可能被用來詐騙或冒用",
+		"remedyNeeds": ["個資外洩後的通知與查詢", "個資刪除或停止利用請求", "詐騙與冒用防範"],
+		"consequences": ["個資可能被用於詐騙電話、簡訊或冒名行為", "身分證字號外流後難以像密碼一樣更換"],
+		"droppedFacts": [],
+		"rightsIssues": ["個人資料遭未經授權存取，當事人的資料控制權受影響", "企業資安防護與外洩通報是否落實，需由主管機關確認"],
+		"secondaryTags": ["F", "消費購物"],
+		"verifiedFacts": [
+			{
+				"fact": "中華電信發布重訊，表示部分個資疑似遭未授權存取",
+				"quote": "11月30日晚間，中華電信發布重訊，表示部分個資疑似遭到未授權存取"
+			},
+			{
+				"fact": "約4萬6000筆非本年度活動的抽獎及贈獎資料遭駭",
+				"quote": "「非本年度」活動抽獎及贈獎資料約4萬6000筆遭駭"
+			},
+			{
+				"fact": "受影響欄位包含姓名、身分證字號及聯絡電話",
+				"quote": "受影響欄位包含姓名、身分證字號及聯絡電話"
+			},
+			{
+				"fact": "未涉及帳號密碼、信用卡號或其他付款資訊",
+				"quote": "也未涉及帳號密碼、信用卡號或其他付款資訊"
+			},
+			{
+				"fact": "中華電信已通報主管機關",
+				"quote": "目前中華電信已經通報主管機關"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": [
+			"某方指稱：調查結果顯示中華電信遭外部駭客利用AI攻擊，新聞未提供獨立查證",
+			"資料外洩是否已造成個別民眾遭詐騙或冒用，新聞未提及",
+			"外洩人數與欄位範圍是否為最終確認結果，新聞以「疑似」描述"
+		]
+	},
+	"card": {
+		"id": "card-188",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看個資外洩通知與賠償規定",
+			"title": "資料被洩漏，企業有通知與賠償責任",
+			"itemName": "個資外洩查詢放大鏡",
+			"solutions": [
+				{
+					"action": "向保有資料的企業查詢外洩範圍並要求處理；也可向個人資料保護委員會或該行業主管機關反映。",
+					"policy": {
+						"id": "882",
+						"url": "https://www.pdpc.gov.tw/",
+						"name": "個人資料外洩通知與損害賠償",
+						"agency": "個人資料保護委員會",
+						"channel": "向保有資料的機關或企業查詢外洩範圍並要求處理；可向個人資料保護委員會或該行業的主管機關反映。",
+						"hasPage": false
+					},
+					"problem": "我的個資有沒有外洩？怎麼查？",
+					"sources": [
+						{
+							"id": "law-533",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050021",
+							"date": "2025-11-11",
+							"kind": "official",
+							"title": "個人資料保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "保有資料的企業、個人資料保護委員會及該行業主管機關",
+					"eligibility": "企業知悉保有的個資被竊取或洩漏時，依個資法應通知當事人；你可確認自己是否屬受影響對象。",
+					"limitations": "外洩範圍與是否影響你，以企業與主管機關查證結果為準；通報範圍與時限依主管機關辦法，需向主管機關確認。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "若因企業違法致個資遭不法蒐集、處理或利用而權利受侵害，可確認是否符合請求損害賠償的條件。",
+					"policy": {
+						"id": "882",
+						"url": "https://www.pdpc.gov.tw/",
+						"name": "個人資料外洩通知與損害賠償",
+						"agency": "個人資料保護委員會",
+						"channel": "向保有資料的機關或企業查詢外洩範圍並要求處理；可向個人資料保護委員會或該行業的主管機關反映。",
+						"hasPage": false
+					},
+					"problem": "個資被不法利用，可以求償嗎？",
+					"sources": [
+						{
+							"id": "law-533",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050021",
+							"date": "2025-11-11",
+							"kind": "official",
+							"title": "個人資料保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "個人資料保護委員會、法院",
+					"eligibility": "須有個資遭不法處理、利用或權利受侵害的情形；企業能證明無故意或過失者不負賠償責任。",
+					"limitations": "是否構成賠償須視個案事實與法院認定，不保證可獲賠償；可先向法律扶助基金會詢問是否符合申請條件。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "magnifier",
+				"label": "放大鏡",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a magnifying glass."
+			},
+			"relatedPolicies": [
+				{
+					"id": "864",
+					"url": "https://appeal.cpc.ey.gov.tw/",
+					"name": "消費爭議申訴與調解",
+					"agency": "行政院消費者保護處",
+					"channel": "先向業者申訴（業者應於 15 日內處理）；未獲妥適處理，可向直轄市或縣（市）政府消保官申訴，或向消費爭議調解委員會申請調解。可使用行政院消費者服務專線 1950 或線上申訴系統。",
+					"hasPage": false
+				},
+				{
+					"id": "877",
+					"url": "https://www.laf.org.tw/",
+					"name": "法律扶助",
+					"agency": "財團法人法律扶助基金會",
+					"channel": "向財團法人法律扶助基金會各地分會申請。",
+					"hasPage": false
+				}
+			]
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838091",
+			"title": "約4.6萬筆抽獎個資遭駭 中華電信：駭客用AI工具攻擊",
+			"newsId": "838091",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-01",
+			"verifiedFacts": [
+				"中華電信發布重訊，表示部分個資疑似遭未授權存取",
+				"約4萬6000筆非本年度活動的抽獎及贈獎資料遭駭",
+				"受影響欄位包含姓名、身分證字號及聯絡電話",
+				"未涉及帳號密碼、信用卡號或其他付款資訊",
+				"中華電信已通報主管機關"
+			],
+			"unverifiedClaims": [
+				"某方指稱：調查結果顯示中華電信遭外部駭客利用AI攻擊，新聞未提供獨立查證",
+				"資料外洩是否已造成個別民眾遭詐騙或冒用，新聞未提及",
+				"外洩人數與欄位範圍是否為最終確認結果，新聞以「疑似」描述"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "參加粉絲團抽獎，身分證字號疑遭外洩",
+			"scenario": "你曾在電信業者的臉書粉絲團參加抽獎，早就忘了這件事。某天新聞說，約4萬6000筆非本年度的抽獎及贈獎資料疑似遭未授權存取，欄位含姓名、身分證字號與聯絡電話。你不知道自己有沒有在內，也不知道資料被誰拿走。",
+			"coreProblem": "參加抽獎留下的個資外洩，可能被用來詐騙或冒用",
+			"consequences": ["外流欄位含身分證字號，可能被用於詐騙或冒用", "資料被誰取得，當事人無從得知"],
+			"illustration": {
+				"key": "open-eye",
+				"label": "窺視的眼睛",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a single wide open eye."
+			},
+			"adaptedDetails": ["你曾參加過抽獎並已淡忘", "你不確定自己是否在受影響名單內"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "B",
+			"lifeDomain": "數位網路",
+			"secondaryTags": ["F", "消費購物"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "明明沒做錯，倒楣的卻是我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": ["故事 101 字，原則是 50–100 字"],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838091",
+		"title": "約4.6萬筆抽獎個資遭駭 中華電信：駭客用AI工具攻擊",
+		"newsId": "838091",
+		"section": "社會",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-01"
+	}
+}

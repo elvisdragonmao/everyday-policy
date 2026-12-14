@@ -1,0 +1,150 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "數位網路",
+	"crisisType": "F",
+	"screening": {
+		"cause": "透過社群平台與通訊軟體誘導下載不明App，並依指示開放手機存取權限，使歹徒能取得通訊錄與相簿等個資。",
+		"event": "歹徒以免費影音、粉絲福利為誘因，誘騙民眾下載不明App並開放手機權限，取得家庭照片與親友聯絡資料後勒索。中部一名40歲男子因此被勒索逾120萬元，另一名大四學生未付款並報警。",
+		"losses": ["被勒索新台幣120萬餘元（經由購買抖音鑽石支付）"],
+		"affected": "因免費影音或粉絲福利而下載不明App的一般民眾，例如中部一名40歲男子",
+		"suitable": true,
+		"crisisType": "F",
+		"lifeDomain": "數位網路",
+		"coreProblem": "下載免費App被開權限，手機與親友資料遭挾持勒索",
+		"remedyNeeds": ["詐騙匯款報案與止付", "個資外洩與勒索求助", "手機遭入侵的資安處理"],
+		"consequences": ["即使付款，歹徒仍持續騷擾親友", "家庭合照與親友聯絡資料已外流，可能再被用來勒索"],
+		"droppedFacts": [],
+		"rightsIssues": ["個人資料與隱私遭未經同意取得", "恐嚇取財與詐騙勒索", "App 權限的最小權限原則與個資保護"],
+		"secondaryTags": ["A", "G"],
+		"verifiedFacts": [
+			{
+				"fact": "歹徒利用免費影音、成人影片及粉絲專屬福利等誘因誘騙民眾下載不明App",
+				"quote": "歹徒利用免費影音、成人影片及粉絲專屬福利等誘因"
+			},
+			{
+				"fact": "中部一名40歲男子下載「AI影院」App後，遭歹徒掌握家庭照片及親友聯絡資料",
+				"quote": "中部一名40歲男子就因下載「AI影院」App，遭歹徒掌握家庭照片及親友聯絡資料"
+			},
+			{
+				"fact": "該男子按歹徒指示透過淘寶購買抖音鑽石，短短幾天損失新台幣120萬餘元",
+				"quote": "男子因擔心親友遭到牽連，按照歹徒指示透過淘寶陸續購買抖音鑽石"
+			},
+			{
+				"fact": "付款後歹徒仍持續騷擾親友",
+				"quote": "然而即使付錢，仍無法阻止歹徒持續騷擾親友。"
+			},
+			{
+				"fact": "另一名大四學生未依指示付款，立即向警方求助，未造成財物損失",
+				"quote": "所幸學生沒有依指示付款，立即向警方求助，才未造成財物損失。"
+			},
+			{
+				"fact": "刑事局提醒日常生活照與親友聯絡資料都可能成為勒索工具，不一定需要私密照片",
+				"quote": "這類犯罪不一定需要取得裸露影像或私密照片"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": ["歹徒聲稱已在該男子手機植入木馬病毒，並揚言讓他身敗名裂（單方說法）", "歹徒聲稱付款即可阻止親友遭牽連（單方說法）"]
+	},
+	"card": {
+		"id": "card-47",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看打詐綱領的被害人保護措施",
+			"title": "被勒索付了錢，仍可求助警方與165",
+			"itemName": "打詐防線與被害求助",
+			"solutions": [
+				{
+					"action": "停止再付款，保留對話與付款紀錄，向警察機關報案或撥打165反詐騙專線，詢問是否能協助攔阻、圈存款項，並請教後續保護做法。",
+					"policy": {
+						"id": "487",
+						"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/c93637bd-ddc2-4447-8829-246a5ca0befc",
+						"name": "新世代打擊詐欺策略行動綱領2.0版",
+						"agency": "行政院",
+						"hasPage": false
+					},
+					"problem": "已被勒索、付了錢，現在怎麼辦？",
+					"sources": [
+						{
+							"id": "689",
+							"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/c93637bd-ddc2-4447-8829-246a5ca0befc",
+							"kind": "official",
+							"title": "新世代打擊詐欺策略行動綱領2.0版",
+							"publisher": "行政院"
+						},
+						{
+							"id": "law-1333",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0080226",
+							"date": "2026-01-21",
+							"kind": "official",
+							"title": "詐欺犯罪危害防制條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "警察機關、刑事警察局165反詐騙專線",
+					"eligibility": "遭詐騙或勒索而有財物損失或疑慮者，可以向警察機關或165專線求助。",
+					"limitations": "本案付款管道是透過淘寶購買抖音鑽石，能否攔阻、圈存須向165或承辦警察確認；不保證能追回款項。綱領適用期間為114-115年，細節需向主管機關確認。",
+					"solutionType": "止損型"
+				}
+			],
+			"illustration": {
+				"key": "safety-net",
+				"label": "安全網",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a safety net stretched between two posts."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://www.setn.com/news/1955076",
+			"title": "別亂裝免費影音APP！男慘遭竊取手機通訊錄、相簿　被勒索狂噴120萬",
+			"newsId": "1955076",
+			"publisher": "三立新聞網",
+			"publishedDate": "2026-12-13",
+			"verifiedFacts": [
+				"歹徒利用免費影音、成人影片及粉絲專屬福利等誘因誘騙民眾下載不明App",
+				"中部一名40歲男子下載「AI影院」App後，遭歹徒掌握家庭照片及親友聯絡資料",
+				"該男子按歹徒指示透過淘寶購買抖音鑽石，短短幾天損失新台幣120萬餘元",
+				"付款後歹徒仍持續騷擾親友",
+				"另一名大四學生未依指示付款，立即向警方求助，未造成財物損失",
+				"刑事局提醒日常生活照與親友聯絡資料都可能成為勒索工具，不一定需要私密照片"
+			],
+			"unverifiedClaims": ["歹徒聲稱已在該男子手機植入木馬病毒，並揚言讓他身敗名裂（單方說法）", "歹徒聲稱付款即可阻止親友遭牽連（單方說法）"]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "免費影音App一裝，通訊錄被拿去勒索",
+			"scenario": "你為了看免費影音，下載了不明App並照指示開放手機權限。不久後，歹徒拿出家庭照片和親友聯絡資料威脅你。你擔心親友被牽連，照指示買抖音鑽石，幾天內付出120萬餘元，對方仍持續騷擾親友。",
+			"coreProblem": "下載免費App被開權限，手機與親友資料遭挾持勒索",
+			"consequences": ["付款後歹徒仍持續騷擾親友", "家庭照片與親友聯絡資料已外流，可能再被用來勒索"],
+			"illustration": {
+				"key": "cracked-phone",
+				"label": "裂開的手機",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a smartphone with a cracked screen."
+			},
+			"adaptedDetails": ["你是為了看免費影音而下載App"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "F",
+			"lifeDomain": "數位網路",
+			"secondaryTags": ["A", "G"],
+			"solutionTypes": ["止損型"],
+			"crisisTypeLabel": "我的生活被別人入侵了"
+		},
+		"schemaVersion": 1
+	},
+	"issues": ["正反面插圖組合和近期的卡片重複"],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@5327204a7a",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://www.setn.com/news/1955076",
+		"title": "別亂裝免費影音APP！男慘遭竊取手機通訊錄、相簿　被勒索狂噴120萬",
+		"newsId": "1955076",
+		"section": "社會",
+		"publisher": "三立新聞網",
+		"sourceName": "setn",
+		"publishedDate": "2026-12-13"
+	}
+}

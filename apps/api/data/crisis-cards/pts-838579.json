@@ -1,0 +1,146 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "環境生活",
+	"crisisType": "B",
+	"screening": {
+		"cause": "老舊牌樓結構鬆脫剝落；社區無管委會，且住戶含租客，索賠與拆修都需全體住戶協商同意。",
+		"event": "高雄大寮一處無尾巷社區的老牌樓，於昨（3）日晚間無預警剝落大量水泥塊與磚頭，砸壞附近停放的轎車與機車，所幸無人受傷。",
+		"losses": ["轎車車頂凹陷、車門受損", "附近轎車與機車遭砸損", "轎車修理費初估3到5萬元"],
+		"affected": "停放在社區牌樓附近的轎車與機車車主",
+		"suitable": true,
+		"crisisType": "B",
+		"lifeDomain": "環境生活",
+		"coreProblem": "社區老牌樓剝落砸壞車輛，無管委會下車主難以索賠",
+		"remedyNeeds": ["車損求償與工作物損害賠償", "無管委會社區協商與調解", "車損險理賠"],
+		"consequences": ["車主不知向誰索賠，求償無門", "牌樓拆除或整修遲遲無法決定", "結構持續剝落，出入安全仍有風險"],
+		"droppedFacts": [],
+		"rightsIssues": ["土地工作物（牌樓）所有人的損害賠償責任", "無管委會社區的決議與責任分擔", "車損求償與理賠管道不明"],
+		"secondaryTags": ["居住租屋", "G"],
+		"verifiedFacts": [
+			{
+				"fact": "牌樓昨晚無預警掉落水泥塊與磚頭，砸壞附近停放的轎車與機車，無人受傷",
+				"quote": "高雄大寮一處社區牌樓昨（3）日晚間無預警掉落大量水泥塊及磚頭，砸壞附近停放的轎車跟機車"
+			},
+			{
+				"fact": "牌樓屬私人所有，社區無管委會，車主索賠與拆修都需全體住戶協商",
+				"quote": "社區無管委會，導致車主若要索賠及牌樓是否拆除或維修等問題"
+			},
+			{
+				"fact": "轎車車頂凹陷、車門受損，初估修理費3到5萬元",
+				"quote": "轎車車頂凹陷、車門受損，初估修理須3到5萬"
+			},
+			{
+				"fact": "社區有10多戶，部分住戶為租客，且沒有管委會",
+				"quote": "社區雖有10多戶卻沒有管委會，且部分住戶還是租客"
+			},
+			{
+				"fact": "里長表示會先協助設置告示牌提醒注意安全",
+				"quote": "里長表示會先協助放告示牌，提醒民眾注意安全"
+			}
+		],
+		"rejectionReason": "適合：生活中可能遇到的車輛毀損，有具體損失，且可透過損害賠償、調解或車險理賠等制度回應。與近期卡片的「停放機車被撞毀」事件不同，成因也不同。",
+		"unverifiedClaims": ["車主陳先生指稱，住戶態度是「只能自己理虧」，認為賠償對象不明而覺得冤枉", "住戶指稱牌樓磚壁很薄、鐵條脫落，若持續剝落恐影響出入安全，屬其個人觀察"]
+	},
+	"card": {
+		"id": "card-165",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看工作物損害賠償與調解流程",
+			"title": "建物砸壞財物，所有人可能要負責",
+			"itemName": "牌樓砸車的求償天秤",
+			"solutions": [
+				{
+					"action": "先確認牌樓所有人，備妥車損照片與估價單，請對方協商賠償；談不攏可向鄉鎮市區公所調解委員會以書面或言詞聲請調解。",
+					"policy": {
+						"id": "878",
+						"name": "鄉鎮市區調解委員會調解",
+						"agency": "內政部",
+						"channel": "向鄉、鎮、市、區公所調解委員會聲請調解。",
+						"hasPage": false
+					},
+					"problem": "牌樓砸壞我的車，可以向誰求償？",
+					"sources": [
+						{
+							"id": "law-93",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=B0000001",
+							"date": "2026-08-17",
+							"kind": "official",
+							"title": "民法",
+							"publisher": "全國法規資料庫"
+						},
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "鄉鎮市區公所調解委員會；民法第191條",
+					"eligibility": "民法規定土地上工作物致他人權利受損，原則由所有人負賠償責任；民事糾紛可聲請調解。",
+					"limitations": "所有人若證明設置保管無欠缺或已盡注意，可免責；案件若已在一審法院辯論終結則不能聲請調解。是否成立需向主管機關確認。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "scales",
+				"label": "天秤",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a balance scale."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838579",
+			"title": "高雄社區牌樓泥塊磚頭掉落 附近汽機車遭殃幸無人傷亡",
+			"newsId": "838579",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-04",
+			"verifiedFacts": [
+				"牌樓昨晚無預警掉落水泥塊與磚頭，砸壞附近停放的轎車與機車，無人受傷",
+				"牌樓屬私人所有，社區無管委會，車主索賠與拆修都需全體住戶協商",
+				"轎車車頂凹陷、車門受損，初估修理費3到5萬元",
+				"社區有10多戶，部分住戶為租客，且沒有管委會",
+				"里長表示會先協助設置告示牌提醒注意安全"
+			],
+			"unverifiedClaims": ["車主陳先生指稱，住戶態度是「只能自己理虧」，認為賠償對象不明而覺得冤枉", "住戶指稱牌樓磚壁很薄、鐵條脫落，若持續剝落恐影響出入安全，屬其個人觀察"]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "社區老牌樓剝落，砸凹車頂沒人賠",
+			"scenario": "你把車停在大寮一處無尾巷社區旁，晚上老牌樓突然剝落水泥塊與磚頭，車頂凹陷、車門受損，修理費初估3到5萬元。社區10多戶、沒有管委會，還有租客，你不知道該找誰賠，牌樓也沒人決定要不要拆修。",
+			"coreProblem": "社區老牌樓剝落砸壞車輛，無管委會下車主難以索賠",
+			"consequences": ["不知向誰索賠，求償無門", "牌樓拆修遲遲無法決定", "結構持續剝落，出入仍有風險"],
+			"illustration": {
+				"key": "leaking-ceiling",
+				"label": "漏水的天花板",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a ceiling corner with a water drop falling."
+			},
+			"adaptedDetails": ["你是停在牌樓附近的受損車主"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "B",
+			"lifeDomain": "環境生活",
+			"secondaryTags": ["居住租屋", "G"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "明明沒做錯，倒楣的卻是我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838579",
+		"title": "高雄社區牌樓泥塊磚頭掉落 附近汽機車遭殃幸無人傷亡",
+		"newsId": "838579",
+		"section": "生活",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-04"
+	}
+}

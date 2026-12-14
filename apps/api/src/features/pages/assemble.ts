@@ -17,7 +17,7 @@ export function punctuate(text: string) {
 }
 
 /** Apply `punctuate` to every string in the model's output. */
-function punctuateAll<T>(value: T): T {
+export function punctuateAll<T>(value: T): T {
 	if (typeof value === "string") return punctuate(value) as T;
 	if (Array.isArray(value)) return value.map(punctuateAll) as T;
 	if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, key === "sourceIds" ? item : punctuateAll(item)])) as T;
@@ -28,7 +28,7 @@ function punctuateAll<T>(value: T): T {
 export type Removed = { citations: string[]; entries: number; charts: string[]; relatedPolicies: string[] };
 
 /** Cited IDs that exist and may be cited: official web sources, and current laws with a 全國法規資料庫 code. */
-async function citable(db: Pool, ids: string[]) {
+export async function citable(db: Pool, ids: string[]) {
 	const sources = ids.filter(id => /^\d+$/.test(id));
 	const laws = ids.filter(id => id.startsWith("law-")).map(id => id.slice(4));
 	const found = new Map<string, Citation>();

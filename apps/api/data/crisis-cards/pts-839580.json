@@ -1,0 +1,178 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "交通運輸",
+	"crisisType": "B",
+	"screening": {
+		"cause": "公車在下坡轉彎時撞上店家。駕駛稱方向盤卡住，原因尚待第三方公正單位查明。",
+		"event": "2026年12月10日晚間，高雄市區公車行經楠梓區右昌路時撞上轉角飲料店，車上4名乘客擦挫傷，公車車頭與店家廚房設備受損。",
+		"losses": ["車上4名乘客擦挫傷，經送醫", "公車車頭毀損嚴重", "飲料店廚房設備損壞、暫時無法營業"],
+		"affected": "搭乘高雄市區公車的乘客（4人）；轉角處的飲料店",
+		"suitable": true,
+		"crisisType": "B",
+		"lifeDomain": "交通運輸",
+		"coreProblem": "搭乘公車受傷，事故原因未明，醫療與理賠責任如何落實",
+		"remedyNeeds": ["交通事故傷害理賠", "乘客醫療費用求償", "車輛故障責任追究"],
+		"consequences": ["事故原因尚未查明，責任歸屬與後續處理仍不確定", "店家停業期間的損失尚待理賠", "乘客後續醫療與求償須等待客運公司處理"],
+		"droppedFacts": [],
+		"rightsIssues": ["乘客人身傷害的醫療費用與賠償", "客運業者車輛維修保養與安全責任", "事故原因調查結果未定，影響責任認定"],
+		"secondaryTags": ["人身與平等權益", "公共服務"],
+		"verifiedFacts": [
+			{
+				"fact": "公車行經右昌路時撞上轉角店家，造成車上4名乘客擦挫傷",
+				"quote": "造成車上4名乘客擦挫傷"
+			},
+			{
+				"fact": "車上4名乘客皆擦挫傷，經送醫後均無大礙",
+				"quote": "車上4名乘客皆擦挫傷，經送醫後均無大礙"
+			},
+			{
+				"fact": "公車車頭毀損嚴重",
+				"quote": "公車車頭毀損嚴重"
+			},
+			{
+				"fact": "飲料店廚房設備損壞、暫時無法營業",
+				"quote": "飲料店廚房設備損壞、暫時無法營業"
+			},
+			{
+				"fact": "客運公司表示將請第3方公正單位協助查明原因",
+				"quote": "將請第3方公正單位協助查明原因"
+			},
+			{
+				"fact": "市府表示已介入調查，並要求客運公司妥善做好後續理賠事宜",
+				"quote": "並要求客運公司妥善做好後續理賠事宜"
+			}
+		],
+		"rejectionReason": "適合：乘客搭乘公車遇到意外受傷，傷勢屬輕傷，有明確的人身與理賠問題，且與近期卡片不重複。",
+		"unverifiedClaims": ["肇事駕駛指稱行駛途中方向盤卡住、無法轉動", "有人質疑煞車系統異常，尚未證實", "客運公司稱車輛維修保養正常、無方向盤異常紀錄，尚待第三方查證"]
+	},
+	"card": {
+		"id": "card-126",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看消費爭議申訴與調解流程",
+			"title": "事故原因未明，求償仍有管道可走",
+			"itemName": "乘客求償調解桌",
+			"solutions": [
+				{
+					"action": "先向客運公司書面申訴並留存紀錄；未獲妥適處理，可向縣市政府消保官申訴或申請消費爭議調解。",
+					"policy": {
+						"id": "864",
+						"url": "https://appeal.cpc.ey.gov.tw/",
+						"name": "消費爭議申訴與調解",
+						"agency": "行政院消費者保護處",
+						"channel": "先向業者申訴（業者應於 15 日內處理）；未獲妥適處理，可向直轄市或縣（市）政府消保官申訴，或向消費爭議調解委員會申請調解。可使用行政院消費者服務專線 1950 或線上申訴系統。",
+						"hasPage": false
+					},
+					"problem": "客運公司沒有妥善處理，怎麼辦？",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "客運業者、直轄市或縣(市)政府消保官、消費爭議調解委員會",
+					"eligibility": "消費者與企業經營者因商品或服務發生消費爭議時；搭乘付費客運服務是否適用，可向消保單位確認。",
+					"limitations": "業者應於申訴日起15日內妥適處理；調解不保證一定獲得賠償，事故責任仍待查明。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "可向公所調解委員會以書面或言詞聲請調解，表明調解事由與爭議情形，與客運公司協商醫療費用賠償。",
+					"policy": {
+						"id": "878",
+						"name": "鄉鎮市區調解委員會調解",
+						"agency": "內政部",
+						"channel": "向鄉、鎮、市、區公所調解委員會聲請調解。",
+						"hasPage": false
+					},
+					"problem": "不想直接打官司，能先協商嗎？",
+					"sources": [
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "鄉、鎮、市、區公所調解委員會",
+					"eligibility": "民事事件及告訴乃論的刑事事件可聲請調解。",
+					"limitations": "案件已在第一審法院辯論終結者不得聲請；對方是否到場及調解結果需向公所確認。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "handshake-table",
+				"label": "調解桌",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a round table with two chairs facing each other."
+			},
+			"relatedPolicies": [
+				{
+					"id": "877",
+					"url": "https://www.laf.org.tw/",
+					"name": "法律扶助",
+					"agency": "財團法人法律扶助基金會",
+					"channel": "向財團法人法律扶助基金會各地分會申請。",
+					"hasPage": false
+				}
+			]
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/839580",
+			"title": "高雄公車失控撞飲料店釀4傷 駕駛稱行駛途中方向盤突卡住",
+			"newsId": "839580",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-11",
+			"verifiedFacts": [
+				"公車行經右昌路時撞上轉角店家，造成車上4名乘客擦挫傷",
+				"車上4名乘客皆擦挫傷，經送醫後均無大礙",
+				"公車車頭毀損嚴重",
+				"飲料店廚房設備損壞、暫時無法營業",
+				"客運公司表示將請第3方公正單位協助查明原因",
+				"市府表示已介入調查，並要求客運公司妥善做好後續理賠事宜"
+			],
+			"unverifiedClaims": ["肇事駕駛指稱行駛途中方向盤卡住、無法轉動", "有人質疑煞車系統異常，尚未證實", "客運公司稱車輛維修保養正常、無方向盤異常紀錄，尚待第三方查證"]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "搭公車受傷，駕駛說方向盤卡住了",
+			"scenario": "你晚上搭公車回家，車子下坡轉彎時衝進轉角飲料店，車上4名乘客都擦挫傷、被送醫。駕駛說方向盤卡住，客運公司卻稱維修正常，原因要等第三方查證。醫藥費該找誰要，你還沒有答案。",
+			"coreProblem": "搭乘公車受傷，事故原因未明，醫療與理賠責任如何落實",
+			"consequences": ["事故原因未明，責任歸屬遲遲未定", "醫療費用與求償要等客運公司處理"],
+			"illustration": {
+				"key": "stopped-clock",
+				"label": "停止的時鐘",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a wall clock with its hands stopped."
+			},
+			"adaptedDetails": ["你是車上的乘客之一", "你需要自行負擔就醫相關費用"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "B",
+			"lifeDomain": "交通運輸",
+			"secondaryTags": ["人身與平等權益", "公共服務"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "明明沒做錯，倒楣的卻是我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/839580",
+		"title": "高雄公車失控撞飲料店釀4傷 駕駛稱行駛途中方向盤突卡住",
+		"newsId": "839580",
+		"section": "社會",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-11"
+	}
+}

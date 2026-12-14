@@ -1,0 +1,133 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "噪音陳情",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "噪音陳情",
+		"remedy": true,
+		"domains": ["環境生活", "居住租屋"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-59",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "888",
+			"url": "https://www.moenv.gov.tw/",
+			"name": "噪音陳情",
+			"agency": "環境部",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "向縣市環保局陳情",
+				"feedback": {
+					"title": "連續的噪音，管轄的是你所在縣市的政府",
+					"sources": [
+						{
+							"id": "law-784",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=O0030001",
+							"date": "2025-12-26",
+							"kind": "official",
+							"title": "噪音管制法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "town-hall",
+						"label": "公所",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a small public building with columns."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "像整晚不停的音響、機器運轉聲這類持續性聲音，窗口通常是你居住地的地方環保局，而不是中央部會。",
+					"policyExplanation": "噪音管制法規定主管機關在中央為環境部，在直轄市為直轄市政府，在縣（市）為縣（市）政府。持續性噪音的陳情管道，是向直轄市或縣（市）環保局陳情。",
+					"suggestedActionOrTradeoff": "向所在縣市環保局陳情，並說明聲音持續的時段與位置。實際受理與處理方式，請向該環保局確認。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "直接報警請員警處理",
+				"feedback": {
+					"title": "偶發、難測量的聲音，法律明定由警察處理",
+					"sources": [
+						{
+							"id": "law-784",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=O0030001",
+							"date": "2025-12-26",
+							"kind": "official",
+							"title": "噪音管制法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "shield",
+						"label": "盾牌",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a simple shield."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "偶爾一聲的重物撞擊、突發的吵鬧，很難用儀器量測，這類情況的窗口是警察機關。",
+					"policyExplanation": "噪音管制法第 6 條規定，製造不具持續性或不易量測而足以妨害他人生活安寧之聲音者，由警察機關依有關法規處理。",
+					"suggestedActionOrTradeoff": "遇到突發、不易量測的聲音，可向警察機關報案。處理依據與結果，請以警方依有關法規的認定為準。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "先記下聲音的時間與型態",
+				"feedback": {
+					"title": "聲音是否持續，決定你該找環保局還是警察",
+					"sources": [
+						{
+							"id": "law-784",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=O0030001",
+							"date": "2025-12-26",
+							"kind": "official",
+							"title": "噪音管制法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "calendar",
+						"label": "月曆",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a wall calendar page."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "同一棟樓裡可能同時有兩種聲音，要找的窗口也不同。先弄清楚聲音是連續還是偶發，比較不會跑錯地方。",
+					"policyExplanation": "依官方整理，持續性噪音由環保主管機關依噪音管制法處理。不具持續性或不易量測、足以妨害他人生活安寧的聲音，則由警察機關處理。兩種管道的分界在聲音的性質。",
+					"suggestedActionOrTradeoff": "記下聲音出現的時段、長短與是否連續，再決定向環保局或警察機關求助。需附什麼資料，請向受理機關確認。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "環境生活",
+			"questionType": "A",
+			"secondaryDomains": ["居住租屋"],
+			"questionTypeLabel": "日常困境型"
+		},
+		"question": "你會先向誰求助？",
+		"scenario": "深夜樓上常傳來聲音：有時是連續的低頻音響，有時是偶爾一聲的重物撞擊，你被吵得睡不好，想找人處理。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "噪音管制法現行有效，最近修正日為 2025-12-26，資料庫判斷為現行。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-784",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=O0030001",
+					"date": "2025-12-26",
+					"kind": "official",
+					"title": "噪音管制法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"hasCorrectAnswer": false
+	},
+	"issues": [],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

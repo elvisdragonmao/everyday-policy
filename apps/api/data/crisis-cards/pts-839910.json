@@ -1,0 +1,201 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "消費購物",
+	"crisisType": "A",
+	"screening": {
+		"cause": "廠商刊載不實安全資訊，宣傳的安全認證與國內市售版的安全評等有落差",
+		"event": "台灣森那美起亞KIA休旅車因安全認證等廣告不實，遭公平會裁罰200萬元，台灣消保協會啟動團體訴訟替車主求償",
+		"losses": ["花大錢買下車子，購車時依據的安全宣傳與實際落差"],
+		"affected": "購買KIA休旅車的車主，特別是家有幼童的家長",
+		"suitable": true,
+		"crisisType": "A",
+		"lifeDomain": "消費購物",
+		"coreProblem": "買車時依據的安全廣告不實，花錢買到的安全保障落空",
+		"remedyNeeds": ["汽車廣告不實求償", "團體訴訟加入與期限", "保固與回廠健檢爭取"],
+		"consequences": ["車主對車輛安全仍有疑慮，影響家人乘車安心感", "團體訴訟收件至2027年3月1日，車主須在期限前決定是否加入", "廠商已提出保固與回廠健檢方案，後續成效仍待觀察"],
+		"droppedFacts": [],
+		"rightsIssues": ["公平交易法對不實廣告的規範與裁罰", "消費者團體訴訟求償權", "處分後行政救濟期間", "延長保固與終身免費回廠健檢的履行"],
+		"secondaryTags": ["B"],
+		"verifiedFacts": [
+			{
+				"fact": "公平會認定台灣森那美起亞刊載不實安全資訊，違反公平交易法，合計裁罰200萬元",
+				"quote": "台灣森那美起亞刊載不實安全資訊，違反《公平交易法》"
+			},
+			{
+				"fact": "公平會裁罰金額分別為120萬與80萬元",
+				"quote": "分別開罰120萬與80萬元，合計裁罰200萬元"
+			},
+			{
+				"fact": "台灣消保協會將提起團體訴訟，收件時間至2027年3月1日止",
+				"quote": "台灣消保協會將替車主提起團體訴訟求償，收件時間到明（2027）年3月1日止"
+			},
+			{
+				"fact": "台灣市售版在國內新車安全評等只拿到2顆星",
+				"quote": "台灣市售版在國內新車安全評等只拿到2顆星"
+			},
+			{
+				"fact": "廠商今年7月起啟動車主安心守護方案，提供延長保固及終身免費回廠健檢",
+				"quote": "今年7月起更啟動車主安心守護方案，提供延長保固及終身免費回廠健檢"
+			}
+		],
+		"rejectionReason": "適合：涉及一般消費者購車，有具體的廣告不實與安全疑慮，且有團體訴訟、行政救濟與保固等制度可回應；與近期卡片的護照與預售屋事件不同。",
+		"unverifiedClaims": [
+			"車主指稱當初是因廣告宣傳的歐洲撞擊5星安全認證才購車",
+			"車主指稱台灣市售版的安全評等讓家長天天提心吊膽，屬單方感受",
+			"廠商聲明稱已主動修正規格配備表並下架相關貼文，成效尚待確認",
+			"公平會發言人表示尚未收到行政救濟通知，處分後2個月內可提起救濟"
+		]
+	},
+	"card": {
+		"id": "card-15",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看消保團體訴訟與不實廣告求償",
+			"title": "被廣告誤導買車，不一定只能認了",
+			"itemName": "不實廣告求償放大盾",
+			"solutions": [
+				{
+					"action": "向台灣消保協會確認收件方式，在2027年3月1日前備妥購車資料，並決定是否讓與損害賠償請求權；言詞辯論終結前仍可終止讓與。",
+					"policy": {
+						"id": "1399",
+						"url": "https://appeal.cpc.ey.gov.tw/",
+						"name": "消保團體訴訟與懲罰性賠償",
+						"agency": "行政院消費者保護處",
+						"channel": "留意消保團體公告的團體訴訟收件期限，依其說明讓與損害賠償請求權；消費者也可以在言詞辯論終結前終止讓與。",
+						"hasPage": false
+					},
+					"problem": "想加入團體訴訟求償，怎麼做？",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "台灣消保協會；法院",
+					"eligibility": "同一原因事件致眾多消費者受害時，消保團體得受讓20人以上消費者的請求權，以自己名義起訴(消保法第50條)。",
+					"limitations": "加入資格與需備文件需向台灣消保協會確認；團體提起訴訟另須符合消保法第49條資格；懲罰性賠償依個案認定，不保證獲賠。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "保存購車合約、當時的廣告與宣傳截圖、規格配備表等證據，可確認是否能依公平交易法第30、31條向法院請求損害賠償。",
+					"policy": {
+						"id": "1400",
+						"url": "https://www.ftc.gov.tw/",
+						"name": "不實廣告的檢舉與損害賠償",
+						"agency": "公平交易委員會",
+						"channel": "向公平交易委員會檢舉不實廣告；受有損害者可以依公平交易法向法院請求損害賠償。",
+						"hasPage": false
+					},
+					"problem": "廠商廣告不實，我能自己請求賠償嗎？",
+					"sources": [
+						{
+							"id": "law-609",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0150002",
+							"date": "2017-06-14",
+							"kind": "official",
+							"title": "公平交易法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "公平交易委員會；法院",
+					"eligibility": "事業違反公平交易法致侵害他人權益，應負損害賠償責任；故意行為法院得酌定賠償，最高為已證明損害額三倍。",
+					"limitations": "須證明有損害及因果關係；向公平會檢舉的程序與受理條件需洽公平會確認，公平會已就此事處分，再檢舉的實益亦需向其確認。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "先向業者申訴，業者應於15日內妥適處理；未獲處理可向縣市政府消保官申訴，或申請消費爭議調解。",
+					"policy": {
+						"id": "864",
+						"url": "https://appeal.cpc.ey.gov.tw/",
+						"name": "消費爭議申訴與調解",
+						"agency": "行政院消費者保護處",
+						"channel": "先向業者申訴（業者應於 15 日內處理）；未獲妥適處理，可向直轄市或縣（市）政府消保官申訴，或向消費爭議調解委員會申請調解。可使用行政院消費者服務專線 1950 或線上申訴系統。",
+						"hasPage": false
+					},
+					"problem": "保固或回廠健檢廠商不處理怎麼辦？",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "業者、縣市政府消保官、消費爭議調解委員會、1950專線",
+					"eligibility": "消費者與企業經營者因商品或服務發生消費爭議時，可申訴(消保法第43、44條)。",
+					"limitations": "廠商方案的具體內容與適用車款需向廠商確認；調解結果不保證獲得補償。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "shield",
+				"label": "盾牌",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a simple shield."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/839910",
+			"title": "KIA休旅車安全認證廣告不實 消保協會啟動團體訴訟",
+			"newsId": "839910",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-14",
+			"verifiedFacts": [
+				"公平會認定台灣森那美起亞刊載不實安全資訊，違反公平交易法，合計裁罰200萬元",
+				"公平會裁罰金額分別為120萬與80萬元",
+				"台灣消保協會將提起團體訴訟，收件時間至2027年3月1日止",
+				"台灣市售版在國內新車安全評等只拿到2顆星",
+				"廠商今年7月起啟動車主安心守護方案，提供延長保固及終身免費回廠健檢"
+			],
+			"unverifiedClaims": [
+				"車主指稱當初是因廣告宣傳的歐洲撞擊5星安全認證才購車",
+				"車主指稱台灣市售版的安全評等讓家長天天提心吊膽，屬單方感受",
+				"廠商聲明稱已主動修正規格配備表並下架相關貼文，成效尚待確認",
+				"公平會發言人表示尚未收到行政救濟通知，處分後2個月內可提起救濟"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "休旅車安全廣告不實，買了才知道",
+			"scenario": "你為了家人安全，買下一輛宣傳有安全認證的KIA休旅車。後來公平會認定廠商刊載不實安全資訊，台灣市售版在國內新車安全評等只拿到2顆星。車已經買了，當初依據的安全保障卻落空；消保協會團體訴訟收件到2027年3月1日止。",
+			"coreProblem": "買車時依據的安全廣告不實，花錢買到的安全保障落空",
+			"consequences": ["購車時依據的安全宣傳與實際有落差", "對家人乘車安全仍有疑慮", "團體訴訟收件有期限，須在期限前決定是否加入"],
+			"illustration": {
+				"key": "falling-coins",
+				"label": "掉落的硬幣",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: coins falling through a crack."
+			},
+			"adaptedDetails": ["為了家人安全而購車"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "A",
+			"lifeDomain": "消費購物",
+			"secondaryTags": ["B"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "花了錢，卻什麼都沒得到"
+		},
+		"schemaVersion": 1
+	},
+	"issues": ["故事 107 字，原則是 50–100 字"],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@c7a82c52d5",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/839910",
+		"title": "KIA休旅車安全認證廣告不實 消保協會啟動團體訴訟",
+		"newsId": "839910",
+		"section": "社福人權",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-14"
+	}
+}

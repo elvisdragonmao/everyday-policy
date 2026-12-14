@@ -1,0 +1,164 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "數位網路",
+	"crisisType": "A",
+	"screening": {
+		"cause": "詐騙集團利用選後免費紀念品貼文誘騙民眾，以假客服引導驗證，並要求開啟螢幕分享，遠端窺視帳號密碼與驗證碼",
+		"event": "選後社群出現免費索取當選紀念品的貼文，索取者被引導至假客服並開啟LINE派對畫面分享，台中市5件相關詐騙共財損143萬元",
+		"losses": ["一名34歲民眾為索取免費提袋，遭騙68萬元", "台中市5件案件財損合計143萬元"],
+		"affected": "在社群留言索取競選免費小物的民眾",
+		"suitable": true,
+		"crisisType": "A",
+		"lifeDomain": "數位網路",
+		"coreProblem": "索取免費小物遭引導開螢幕分享，轉帳被騙68萬",
+		"remedyNeeds": ["詐騙款項報案與止付", "遭詐後帳戶警示與解除", "個資外洩後的帳戶防護"],
+		"consequences": ["帳號密碼、驗證碼等個資外洩，帳戶可能再遭冒用", "選後競選總部撤離，民眾難以電話查證真偽，仍可能再受騙"],
+		"droppedFacts": [],
+		"rightsIssues": ["被騙款項的報案、止付與追回", "遭窺視後的個資與帳戶保護"],
+		"secondaryTags": ["消費購物"],
+		"verifiedFacts": [
+			{
+				"fact": "台中市警方選後受理5件詐欺案件，財損高達143萬元",
+				"quote": "台中市警方在選後已經受理5件詐欺相關案件，財損高達143萬元"
+			},
+			{
+				"fact": "一名34歲民眾僅為索取免費提袋，遭騙68萬元",
+				"quote": "其中一名34歲民眾僅為索取免費提袋，遭騙68萬元"
+			},
+			{
+				"fact": "文宣小物不會向民眾收費，警方與陣營提醒勿點不明連結",
+				"quote": "文宣小物絕不會向民眾收費"
+			},
+			{
+				"fact": "詐騙者會誘騙被害人開啟LINE派對的通話分享畫面",
+				"quote": "誘騙被害人開啟LINE派對的通話分享畫面"
+			},
+			{
+				"fact": "選後競選總部多已撤離，民眾不易電話查證真偽",
+				"quote": "選後各陣營競選總部多已撤離，民眾不易透過電話查證真偽"
+			},
+			{
+				"fact": "詐騙貼文出現準台中市長何欣純的競選小物",
+				"quote": "這些詐騙貼文中也出現準台中市長何欣純的競選小物"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": [
+			"犯罪專家分析，嫌犯會以各種理由將被害人轉由假線上客服進行驗證作業（屬專家分析，非個案認定）",
+			"反詐騙協會指出，LINE派對會把操作畫面傳給對方，對方可看到帳號密碼與OTP（協會說明）"
+		]
+	},
+	"card": {
+		"id": "card-175",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看打詐綱領與被害款項發還機制",
+			"title": "錢被騙走，先報案才有機會攔下",
+			"itemName": "被騙款項攔截救生圈",
+			"solutions": [
+				{
+					"action": "立即向警方報案(緊急可撥110，反詐騙諮詢可撥165)，詢問警方是否已通知金融機構發還警示帳戶內的剩餘款項，並保留報案紀錄，配合警方與銀行要求提供文件。",
+					"policy": {
+						"id": "487",
+						"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/c93637bd-ddc2-4447-8829-246a5ca0befc",
+						"name": "新世代打擊詐欺策略行動綱領2.0版",
+						"agency": "行政院",
+						"hasPage": false
+					},
+					"problem": "錢轉出去了，還有機會拿回來嗎？",
+					"sources": [
+						{
+							"id": "law-12950",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0380271",
+							"date": "2026-07-20",
+							"kind": "official",
+							"title": "金融機構及提供虛擬資產服務之事業或人員防制詐欺犯罪危害應遵循事項辦法",
+							"publisher": "全國法規資料庫"
+						},
+						{
+							"id": "law-1333",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0080226",
+							"date": "2026-01-21",
+							"kind": "official",
+							"title": "詐欺犯罪危害防制條例",
+							"publisher": "全國法規資料庫"
+						},
+						{
+							"id": "689",
+							"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/c93637bd-ddc2-4447-8829-246a5ca0befc",
+							"kind": "official",
+							"title": "新世代打擊詐欺策略行動綱領2.0版",
+							"publisher": "行政院"
+						}
+					],
+					"authority": "警察機關；款項所在的金融機構",
+					"eligibility": "款項匯入的帳戶已被通報為警示帳戶，且帳戶內仍有被害人匯入、尚未被提領的款項。",
+					"limitations": "依 law-12950 第52條：僅限帳戶內未被提領的款項，須由警察機關書面通知，金融機構「得」發還，不保證全額取回。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "lifebuoy",
+				"label": "救生圈",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a lifebuoy ring."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838596",
+			"title": "選後贈競選小物成詐騙誘餌 民眾為索取免費提袋遭騙68萬",
+			"newsId": "838596",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-04",
+			"verifiedFacts": [
+				"台中市警方選後受理5件詐欺案件，財損高達143萬元",
+				"一名34歲民眾僅為索取免費提袋，遭騙68萬元",
+				"文宣小物不會向民眾收費，警方與陣營提醒勿點不明連結",
+				"詐騙者會誘騙被害人開啟LINE派對的通話分享畫面",
+				"選後競選總部多已撤離，民眾不易電話查證真偽",
+				"詐騙貼文出現準台中市長何欣純的競選小物"
+			],
+			"unverifiedClaims": [
+				"犯罪專家分析，嫌犯會以各種理由將被害人轉由假線上客服進行驗證作業（屬專家分析，非個案認定）",
+				"反詐騙協會指出，LINE派對會把操作畫面傳給對方，對方可看到帳號密碼與OTP（協會說明）"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "留言領免費提袋，被騙走68萬",
+			"scenario": "選舉剛結束，你在社群看到免費索取競選提袋的貼文，留言後被引導到假客服，對方要你開啟LINE派對的畫面分享。事後你發現被騙68萬元，想打電話向競選總部查證，卻已人去樓空。",
+			"coreProblem": "索取免費小物遭引導開螢幕分享，轉帳被騙68萬",
+			"consequences": ["被騙的68萬元不知還追不追得回", "競選總部撤離，難以查證真偽，帳戶仍可能再被冒用"],
+			"illustration": {
+				"key": "open-eye",
+				"label": "窺視的眼睛",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a single wide open eye."
+			},
+			"adaptedDetails": ["留言後被引導至假客服(依新聞所述手法改編)", "事後才發現被騙並想打電話查證"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "A",
+			"lifeDomain": "數位網路",
+			"secondaryTags": ["消費購物"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "花了錢，卻什麼都沒得到"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838596",
+		"title": "選後贈競選小物成詐騙誘餌 民眾為索取免費提袋遭騙68萬",
+		"newsId": "838596",
+		"section": "社會",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-04"
+	}
+}

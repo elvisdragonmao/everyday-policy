@@ -1,0 +1,134 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "勞資爭議調解",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "勞資爭議調解",
+		"remedy": true,
+		"domains": ["職場勞動"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-44",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "868",
+			"url": "https://www.mol.gov.tw/",
+			"name": "勞資爭議調解",
+			"agency": "勞動部",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "送到公司總部所在地的臺北市政府勞動局",
+				"feedback": {
+					"title": "調解看的是你在哪工作，不是公司總部在哪",
+					"sources": [
+						{
+							"id": "law-769",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+							"date": "2021-04-28",
+							"kind": "official",
+							"title": "勞資爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "signpost",
+						"label": "路標",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a signpost with two arrows."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "分店、外派或異地工作的人，不必為了申請調解跑到總部所在縣市。",
+					"policyExplanation": "依勞資爭議處理法第 9 條，申請調解應向勞方當事人「勞務提供地」的直轄市或縣（市）主管機關提出，並非以雇主登記地或總部所在地為準。",
+					"suggestedActionOrTradeoff": "先確認自己實際提供勞務的縣市，再向該地勞工主管機關申請；不確定可撥 1955 專線詢問。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "送到我實際上班的高雄市政府勞工主管機關",
+				"feedback": {
+					"title": "答對了：向「勞務提供地」的主管機關申請",
+					"sources": [
+						{
+							"id": "law-769",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+							"date": "2021-04-28",
+							"kind": "official",
+							"title": "勞資爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "town-hall",
+						"label": "公所",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a small public building with columns."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "工資、加班費等權利事項爭議，可在自己工作的地方就近處理。若勞方有二人以上，各人勞務提供地的主管機關對該案都有管轄權。",
+					"policyExplanation": "勞資爭議處理法第 9 條規定，一方申請調解時，應向勞方當事人勞務提供地的直轄市或縣（市）主管機關提出調解申請書。本題你在高雄工作，就向高雄市主管機關申請。",
+					"suggestedActionOrTradeoff": "備妥申請書並整理薪資、出勤等資料，向高雄市勞工主管機關提出；細節請向主管機關確認。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "只能等政府通知，自己不能主動申請",
+				"feedback": {
+					"title": "你可以主動申請，政府也可能主動交付調解",
+					"sources": [
+						{
+							"id": "law-769",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+							"date": "2021-04-28",
+							"kind": "official",
+							"title": "勞資爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "helping-hand",
+						"label": "伸出的手",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: an open helping hand."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "遇到欠薪或加班費爭議，不必被動等待，自己就能啟動程序。",
+					"policyExplanation": "依勞資爭議處理法第 9 條，爭議當事人一方可自行提出調解申請書；主管機關認為必要時，也可依職權交付調解並通知雙方。兩者並存，不是只能等通知。",
+					"suggestedActionOrTradeoff": "若想進一步了解訴訟或仲裁，第 6 條規定勞方起訴等情形，中央主管機關得給予適當扶助；是否符合請向主管機關確認。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "職場勞動",
+			"questionType": "B",
+			"secondaryDomains": [],
+			"questionTypeLabel": "權益認知型"
+		},
+		"question": "調解申請書要送去哪裡？",
+		"scenario": "你在高雄的分店上班，公司總部在台北。老闆一直拖欠加班費，你想申請勞資爭議調解。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依資料庫判斷為現行；勞資爭議處理法最近修正日為 2021-04-28，法規未廢止。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-769",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+					"date": "2021-04-28",
+					"kind": "official",
+					"title": "勞資爭議處理法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"correctOptionId": "B",
+		"hasCorrectAnswer": true
+	},
+	"issues": ["人工修正：機關名稱改為臺北市政府勞動局"],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

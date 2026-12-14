@@ -183,6 +183,43 @@ Bold runs pulled from each cleaned document (抓粗體), stored per owner, feedi
 
 Indexes: btree on `(term)` for lookup and on `(owner_type, owner_id)`.
 
+## 人生慘局卡 (`0021_crisis_card.sql`)
+
+A card turns a news story (三立新聞網 `setn` or 公視新聞網 `pts` crawler sources: `source` rows with `is_official = false`) into a second-person trouble on the front and the remedies for it on the back. The pipeline is in `apps/api/src/features/cards/pipeline.ts`.
+
+- `policy_remedy(policy_id PK → policy, summary, channel, domains text[], checked_on)` — how to use a remedy from the curated catalog (`packages/crawler/src/crawler/data/remedies.json`, crawler source `remedies`). The remedy itself is a `policy` row with `measure_type = '救濟管道'`; its `policy_law` rows (`relation = 'reference'`, `found_by = 'manual'`) name the exact articles it rests on, which is what a card cites.
+- `crisis_card` — one row per screened story (`source_id` UNIQUE), from screening to review:
+
+| Column | Notes |
+| --- | --- |
+| `status` | `screened_out` (not a card), `candidate` (screened in, no card yet), `rejected` (by the card step, the checks or a reviewer), `pending_review`, `approved` (served) |
+| `life_domain`, `crisis_type` | the two axes; `crisis_type` is A–H (`packages/contracts/src/crisis.ts`) |
+| `screening` | the screening model's facts (each with the quote it came from), claims and categories; facts whose quote is not in the story are moved to `droppedFacts` |
+| `content_json` | the card as served (`CrisisCard` in the API spec); policy names, links and sources are filled from the database |
+| `cited_ids`, `policy_ids` | what the card cites and names, to find cards to rewrite when a law or policy changes |
+| `audit`, `audit_status` (`0023`) | the independent audit's findings and verdict (`approved`, `revision_required`, `pending_review`, `rejected`); cleared when the card is written again |
+| `issues`, `rejection_reason` | the checks' warnings (or errors, when rejected) and why a card was turned down |
+| `screen_model`/`_prompt`, `card_model`/`_prompt` | which model and prompt version produced each step |
+
+## 每日一政策 (`0022_quiz_question.sql`)
+
+A daily scenario question about one policy, with its own feedback card for each option. The pipeline is in `apps/api/src/features/quiz/pipeline.ts`.
+
+- `quiz_question` — one row per selected policy, from selection to review. A partial unique index keeps one question in play per policy (`status <> 'rejected'`).
+
+| Column                           | Notes                                                                                                                                |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `policy_id`                      | the policy the question is about (`ON DELETE CASCADE`)                                                                               |
+| `status`                         | `candidate` (selected, no question yet), `rejected` (by the model, the checks or a reviewer), `pending_review`, `approved` (served)  |
+| `life_domain`, `question_type`   | the main 生活領域 (`lifeDomains`) and the type A–D (`packages/contracts/src/quiz.ts`)                                                |
+| `policy_status`, `status_as_of`  | 現行, 已通過未施行, 草案, 提案, 討論中 or 已廢止, and the date it was judged                                                         |
+| `selection`                      | why the policy was picked: its official documents (count, characters), law links, whether it is a remedy, its domains, the type hint |
+| `content_json`                   | the question as served (`QuizQuestion` in the API spec); policy names, links and sources are filled from the database                |
+| `cited_ids`, `policy_ids`        | what the question cites and names, to find questions to rewrite when a law or policy changes                                         |
+| `issues`, `rejection_reason`     | the checks' warnings (or errors, when rejected) and why a question was turned down                                                   |
+| `model`, `prompt`                | which model and prompt version wrote it                                                                                              |
+| `audit`, `audit_status` (`0024`) | the independent audit's findings and verdict, as for `crisis_card` (`0023`); cleared when the question is written again              |
+
 ## How tables map to the workflow
 
 | Workflow stage ([workflow.md](workflow.md)) | Tables written / read |

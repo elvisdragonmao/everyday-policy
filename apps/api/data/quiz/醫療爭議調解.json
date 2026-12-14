@@ -1,0 +1,134 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "醫療爭議調解",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "醫療爭議調解",
+		"remedy": true,
+		"domains": ["醫療健康"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-58",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "886",
+			"url": "https://www.mohw.gov.tw/",
+			"name": "醫療爭議調解",
+			"agency": "衛生福利部",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "直接向法院起訴，不必先做別的。",
+				"feedback": {
+					"title": "直接起訴不會被擋，但法院會先移付調解",
+					"sources": [
+						{
+							"id": "law-1271",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020227",
+							"date": "2022-06-22",
+							"kind": "official",
+							"title": "醫療事故預防及爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "scales",
+						"label": "天秤",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a balance scale."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "直接起訴不會更快，反而可能讓案件先停下來等調解，白白耗時。",
+					"policyExplanation": "當事人未申請調解就逕行起訴，第一審法院應移付管轄的調解會先行調解，調解期間訴訟程序停止進行。法律的預設流程是先調解，再回到訴訟。",
+					"suggestedActionOrTradeoff": "想求償前，先向所在地直轄市或縣（市）衛生主管機關的醫療爭議調解會申請調解；細節請向該調解會確認。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "先向縣市衛生機關的醫療爭議調解會申請調解。",
+				"feedback": {
+					"title": "調解不成立後六個月內起訴，視同當初已起訴",
+					"sources": [
+						{
+							"id": "law-1271",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020227",
+							"date": "2022-06-22",
+							"kind": "official",
+							"title": "醫療事故預防及爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "calendar",
+						"label": "月曆",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a wall calendar page."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "先調解不會讓你吃虧，申請調解的時點可被當作起訴時點，但要留意六個月期限。",
+					"policyExplanation": "因醫療爭議提起民事訴訟前，應依本法申請調解。調解不成立者，在證明書送達翌日起六個月內起訴，視為自申請調解時已起訴。調解會收件後，須於翌日起七個工作日內通知雙方。",
+					"suggestedActionOrTradeoff": "向醫療爭議調解會遞件，收到調解不成立證明書後記下送達日，並在六個月內決定是否起訴。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "去鄉鎮市調解委員會調解就可以。",
+				"feedback": {
+					"title": "醫療爭議不適用鄉鎮市調解條例",
+					"sources": [
+						{
+							"id": "law-1271",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020227",
+							"date": "2022-06-22",
+							"kind": "official",
+							"title": "醫療事故預防及爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "town-hall",
+						"label": "公所",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a small public building with columns."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "找錯調解管道，可能白跑一趟，也耽誤你處理爭議的時間。",
+					"policyExplanation": "《醫療事故預防及爭議處理法》第15條明定，醫療爭議的調解不適用鄉鎮市調解條例及醫療法第九十九條第一項第三款，須依本法向醫療爭議調解會申請。",
+					"suggestedActionOrTradeoff": "醫療爭議請向所在地直轄市或縣（市）衛生主管機關的醫療爭議調解會申請；不確定時先電話詢問。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "醫療健康",
+			"questionType": "B",
+			"secondaryDomains": ["公共服務"],
+			"questionTypeLabel": "權益認知型"
+		},
+		"question": "提民事訴訟前，要先做什麼？",
+		"scenario": "家人手術後出現嚴重併發症，你懷疑醫院處置有問題，氣得想直接向法院提告求償。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依《醫療事故預防及爭議處理法》第15、17條，2022年6月22日最近修正，目前仍有效。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-1271",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=L0020227",
+					"date": "2022-06-22",
+					"kind": "official",
+					"title": "醫療事故預防及爭議處理法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"correctOptionId": "B",
+		"hasCorrectAnswer": true
+	},
+	"issues": [],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}
