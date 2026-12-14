@@ -58,7 +58,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", config.NODE_ENV !== "test", Boolean(storage));
 	registerPageRoutes(app, database, Boolean(storage));
 	registerCardRoutes(app, database);
-	registerQuizRoutes(app, database);
+	registerQuizRoutes(app, database, config.NODE_ENV === "production");
 	registerTimelineRoutes(app, database);
 	registerCrawlerRoutes(app);
 

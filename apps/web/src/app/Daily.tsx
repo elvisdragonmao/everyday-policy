@@ -1,11 +1,11 @@
 import { ArrowClockwiseIcon, ArrowRightIcon, CardsIcon, ClockCounterClockwiseIcon, QuestionIcon } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
-import { Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { Navigate, useParams } from "react-router-dom";
 import { api, type Models } from "./api";
 import { DailyArt } from "./DailyArt";
-import { Link, transitionContent } from "./motion";
-import { Button, cardPath, Header } from "./parts";
+import { Link, transitionContent, useNavigate } from "./motion";
+import { Button, cardPath, Header, SourceLink } from "./parts";
 
 const experiences = {
 	cards: { title: "人生慘局卡", action: "翻看今日慘局", icon: CardsIcon },
@@ -23,45 +23,37 @@ async function load(feature: Feature, id: string, signal: AbortSignal): Promise<
 		return { feature, data: result.data };
 	}
 	if (feature === "quiz") {
-		const result = id === "today" ? await api.GET("/api/quiz/today", { signal }) : await api.GET("/api/quiz/{id}", { signal, params: { path: { id } } });
+		const result =
+			id === "random"
+				? await api.GET("/api/quiz/random", { signal })
+				: id === "today"
+					? await api.GET("/api/quiz/today", { signal })
+					: await api.GET("/api/quiz/{id}", { signal, params: { path: { id } } });
 		if (result.response.status === 404) return null;
 		if (!result.data) throw Error("暫時無法載入題目");
 		return { feature, data: result.data };
 	}
-	const result = id === "today" ? await api.GET("/api/timeline/today", { signal }) : await api.GET("/api/timeline/{id}", { signal, params: { path: { id } } });
+	const result =
+		id === "random"
+			? await api.GET("/api/timeline/random", { signal })
+			: id === "today"
+				? await api.GET("/api/timeline/today", { signal })
+				: await api.GET("/api/timeline/{id}", { signal, params: { path: { id } } });
 	if (result.response.status === 404) return null;
 	if (!result.data) throw Error("暫時無法載入時光機");
 	return { feature, data: result.data };
 }
 
 function useDaily(feature: Feature, id = "today") {
-	return useQuery({ queryKey: ["daily", feature, id], queryFn: ({ signal }) => load(feature, id, signal) });
+	return useQuery({ queryKey: ["daily", feature, id], queryFn: ({ signal }) => load(feature, id, signal), refetchOnMount: id === "random" ? "always" : true });
 }
 
 function DailyEntry({ feature }: { feature: Feature }) {
-	const content = useDaily(feature).data;
+	const query = useDaily(feature, feature === "cards" ? "today" : "random");
+	const content = query.data;
 	const { action, icon: Icon, title } = experiences[feature];
 	const to = `/daily/${feature}${content ? "/" + content.data.id : ""}`;
-	if (content?.feature === "quiz") {
-		return (
-			<article className="surface daily-edition daily-edition-quiz">
-				<p className="metadata">
-					{title} · {content.data.category.lifeDomain}
-				</p>
-				<Link to={to} aria-label={`${title}：${content.data.question}`}>
-					<h2>{content.data.question}</h2>
-				</Link>
-				<p>{content.data.scenario}</p>
-				<div className="daily-options" aria-label="選擇回答">
-					{content.data.options.map(option => (
-						<Link className="secondary" key={option.optionId} to={`${to}?answer=${encodeURIComponent(option.optionId)}`}>
-							<span>{option.optionId}</span> {option.text}
-						</Link>
-					))}
-				</div>
-			</article>
-		);
-	}
+	if (content?.feature === "quiz") return <QuizEntry question={content.data} to={to} />;
 	if (content?.feature === "timeline") {
 		const date = content.data.event.dates.effective ?? content.data.event.dates.promulgated;
 		return (
@@ -94,6 +86,51 @@ function DailyEntry({ feature }: { feature: Feature }) {
 	);
 }
 
+function optionId(id: string) {
+	return id === "A" || id === "B" || id === "C" || id === "D" ? id : undefined;
+}
+
+function voteKey(id: string) {
+	return ["quiz-vote", id];
+}
+
+function useVote(id: string) {
+	const cache = useQueryClient();
+	return useMutation({
+		mutationFn: async (choice: string) => {
+			const selected = optionId(choice);
+			if (!selected) throw new Error("找不到這個選項");
+			await cache.cancelQueries({ queryKey: voteKey(id) });
+			const result = await api.PUT("/api/quiz/{id}/vote", { params: { path: { id } }, body: { optionId: selected } });
+			if (!result.data) throw new Error(result.error?.message ?? "暫時無法送出這一票");
+			return result.data;
+		},
+		onSuccess: data => cache.setQueryData(voteKey(id), data)
+	});
+}
+
+function QuizEntry({ question, to }: { question: Models["QuizQuestion"]; to: string }) {
+	const navigate = useNavigate();
+	const vote = useVote(question.id);
+	return (
+		<article className="surface daily-edition daily-edition-quiz">
+			<p className="metadata">每日一政策 · {question.category.lifeDomain}</p>
+			<Link to={to} aria-label={`每日一政策：${question.question}`}>
+				<h2>{question.question}</h2>
+			</Link>
+			<p>{question.scenario}</p>
+			<div className="daily-options" role="group" aria-label="投票選項">
+				{question.options.map(option => (
+					<Button variant="secondary" key={option.optionId} disabled={vote.isPending} onClick={() => vote.mutate(option.optionId, { onSuccess: () => void navigate(to) })}>
+						<span>{option.optionId}</span> {option.text}
+					</Button>
+				))}
+			</div>
+			{vote.error && <p role="alert">{vote.error.message}</p>}
+		</article>
+	);
+}
+
 export function WaitingInsight() {
 	const content = useDaily("timeline").data;
 	if (content?.feature !== "timeline") return null;
@@ -118,22 +155,17 @@ export function DailyEntries() {
 
 function References({ sources }: { sources: Models["Citation"][] }) {
 	return (
-		<ul className="daily-sources">
+		<div className="source-links">
 			{sources.map(source => (
-				<li key={source.id}>
-					<a href={source.url} target="_blank" rel="noreferrer">
-						{source.title} ↗
-					</a>
-				</li>
+				<SourceLink key={source.id} source={source} />
 			))}
-		</ul>
+		</div>
 	);
 }
 
 function ReadAnalysis({ id }: { id?: string }) {
-	const location = useLocation();
 	return id ? (
-		<Link className="primary daily-action" to={cardPath(id)} state={{ from: location.pathname + location.search }}>
+		<Link className="primary daily-action" to={cardPath(id)}>
 			閱讀完整分析 <ArrowRightIcon size={18} aria-hidden="true" />
 		</Link>
 	) : null;
@@ -153,6 +185,12 @@ function PackArt({ miniature = false }: { miniature?: boolean }) {
 function Crisis({ card }: { card: Models["CrisisCard"] }) {
 	const [stage, setStage] = useState<"sealed" | "opening" | "front" | "back">("sealed");
 	const flipped = stage === "back";
+	const frontHeading = useRef<HTMLHeadingElement>(null);
+	const backHeading = useRef<HTMLHeadingElement>(null);
+	const turn = (side: "front" | "back") => {
+		setStage(side);
+		requestAnimationFrame(() => (side === "back" ? backHeading : frontHeading).current?.focus({ preventScroll: true }));
+	};
 	const open = () => {
 		if (matchMedia("(prefers-reduced-motion: reduce)").matches) setStage("front");
 		else setStage("opening");
@@ -170,7 +208,7 @@ function Crisis({ card }: { card: Models["CrisisCard"] }) {
 					data-opening={stage === "opening"}
 					onClick={open}
 					onAnimationEnd={event => {
-						if (event.target === event.currentTarget) transitionContent(() => setStage("front"));
+						if (event.target === event.currentTarget) turn("front");
 					}}
 				>
 					<PackArt />
@@ -180,80 +218,117 @@ function Crisis({ card }: { card: Models["CrisisCard"] }) {
 		);
 
 	return (
-		<>
-			<article className="surface daily-story collectible-face" data-side={flipped ? "back" : "front"} aria-live="polite">
-				<p className="metadata">
-					{flipped ? "RESCUE" : "BAD ENDING"} / {card.category.crisisTypeLabel}
-				</p>
-				<h2>{flipped ? card.back.title : card.front.title}</h2>
-				<DailyArt picture={flipped ? card.back.illustration : card.front.illustration} kind={flipped ? "rescue" : "incident"} />
-				{flipped ? (
-					card.back.solutions.map(solution => (
-						<section className="daily-part" key={solution.policy.id + solution.problem}>
-							<h3>{solution.policy.name}</h3>
-							<p>{solution.action}</p>
-							<p>{solution.eligibility}</p>
-							<p>{solution.limitations}</p>
-							<References sources={solution.sources} />
-						</section>
-					))
-				) : (
-					<>
+		<div className="collectible" data-flipped={flipped}>
+			<div className="collectible-turn">
+				<article className="surface daily-story collectible-face" data-side="front" inert={flipped}>
+					<p className="metadata">BAD ENDING / {card.category.crisisTypeLabel}</p>
+					<div className="collectible-body">
+						<h2 ref={frontHeading} tabIndex={-1}>
+							{card.front.title}
+						</h2>
+						<DailyArt picture={card.front.illustration} kind="incident" />
 						<p>{card.front.scenario}</p>
 						<p>{card.front.coreProblem}</p>
-						<a className="metadata" href={card.news.url} target="_blank" rel="noreferrer">
-							{card.news.publisher} · {card.news.publishedDate} ↗
-						</a>
-					</>
-				)}
-				<Button variant={flipped ? "secondary" : "primary"} onClick={() => transitionContent(() => setStage(flipped ? "front" : "back"))}>
-					{flipped ? "回到故事" : card.front.cta}
-				</Button>
-			</article>
-			{flipped && <ReadAnalysis id={card.analysisPageId} />}
-		</>
+						<div className="source-links">
+							<SourceLink source={{ url: card.news.url, publisher: card.news.publisher, title: card.news.title }} />
+						</div>
+					</div>
+					<Button onClick={() => turn("back")}>{card.front.cta}</Button>
+				</article>
+				<article className="surface daily-story collectible-face" data-side="back" inert={!flipped}>
+					<p className="metadata">RESCUE / {card.category.crisisTypeLabel}</p>
+					<div className="collectible-body">
+						<h2 ref={backHeading} tabIndex={-1}>
+							{card.back.title}
+						</h2>
+						<DailyArt picture={card.back.illustration} kind="rescue" />
+						{card.back.solutions.map(solution => (
+							<section className="daily-part" key={solution.policy.id + solution.problem}>
+								<h3>{solution.policy.name}</h3>
+								<p>{solution.action}</p>
+								<p>{solution.eligibility}</p>
+								<p>{solution.limitations}</p>
+								<References sources={solution.sources} />
+							</section>
+						))}
+					</div>
+					<div className="daily-action-row">
+						<ReadAnalysis id={card.analysisPageId} />
+						<Button variant="secondary" onClick={() => turn("front")}>
+							回到故事
+						</Button>
+					</div>
+				</article>
+			</div>
+		</div>
 	);
 }
 
+const percentage = new Intl.NumberFormat("zh-TW", { style: "percent", maximumFractionDigits: 1 });
+
 function Quiz({ question }: { question: Models["QuizQuestion"] }) {
-	const [params, setParams] = useSearchParams();
-	const choice = params.get("answer");
-	const option = question.options.find(item => item.optionId === choice);
-	if (option)
-		return (
-			<article className="daily-story daily-feedback daily-feedback-result" aria-live="polite">
-				<p className="metadata">每日一政策 · {question.category.lifeDomain}</p>
-				<p className="surface daily-picked">
-					{option.optionId} ｜ {option.text}
-				</p>
-				{question.hasCorrectAnswer && <p className="metadata">{choice === question.correctOptionId ? "答對了" : "看完說明，再試一次"}</p>}
-				<h2>{option.feedback.title}</h2>
-				<DailyArt picture={option.feedback.illustration} kind="quiz" />
-				<p>{option.feedback.policyExplanation}</p>
-				<p>{option.feedback.everydayRelevance}</p>
-				<h3>你可以怎麼做？</h3>
-				<p>{option.feedback.suggestedActionOrTradeoff}</p>
-				<References sources={option.feedback.sources} />
-				<ReadAnalysis id={question.analysisPageId} />
-				<Button variant="secondary" onClick={() => transitionContent(() => setParams({}, { replace: true }))}>
-					回到選項
-				</Button>
-			</article>
-		);
+	const [editing, setEditing] = useState(false);
+	const vote = useVote(question.id);
+	const result = useQuery({
+		queryKey: voteKey(question.id),
+		queryFn: async ({ signal }) => {
+			const response = await api.GET("/api/quiz/{id}/vote", { params: { path: { id: question.id } }, signal });
+			if (!response.data) throw new Error(response.error?.message ?? "暫時無法取得投票結果");
+			return response.data;
+		}
+	});
+	const hasResult = result.data?.selected && !editing;
+	const explanation = (question.options.find(option => option.optionId === question.correctOptionId) ?? question.options[0])!.feedback;
+	const firstSentence = explanation.policyExplanation.match(/^[^。！？]+[。！？]/u)?.[0];
+	const note = explanation.policyExplanation.length > 140 && firstSentence && firstSentence.length >= 30 ? firstSentence : explanation.policyExplanation;
 	return (
-		<article className="surface daily-story daily-feedback">
-			<p className="metadata">
-				{question.category.lifeDomain} · {question.category.questionTypeLabel}
-			</p>
+		<article className={hasResult ? "daily-story daily-feedback daily-feedback-result" : "surface daily-story daily-feedback"}>
+			<p className="metadata">每日一政策 · {question.category.lifeDomain}</p>
 			<h2>{question.question}</h2>
-			<p>{question.scenario}</p>
-			<div className="daily-options" role="group" aria-label="選擇回答">
-				{question.options.map(item => (
-					<Button key={item.optionId} variant="secondary" onClick={() => transitionContent(() => setParams({ answer: item.optionId }, { replace: true }))}>
-						<span>{item.optionId}</span> {item.text}
-					</Button>
-				))}
-			</div>
+			{hasResult && result.data ? (
+				<>
+					<ul className="poll-results" aria-label="投票結果">
+						{question.options.map(option => {
+							const count = result.data!.options.find(item => item.optionId === option.optionId)?.count ?? 0;
+							const share = result.data!.total ? count / result.data!.total : 0;
+							return (
+								<li key={option.optionId} data-selected={result.data!.selected === option.optionId}>
+									<span>
+										<strong>{option.optionId}</strong> {option.text}
+									</span>
+									<span className="poll-count">
+										{percentage.format(share)}（{count.toLocaleString("zh-TW")}）
+									</span>
+									<progress aria-label={`${option.optionId} 得票比例`} max={1} value={share} />
+								</li>
+							);
+						})}
+					</ul>
+					<div className="poll-note">
+						<h3>簡短說明</h3>
+						<p>{note}</p>
+						<References sources={explanation.sources} />
+					</div>
+					<div className="daily-action-row">
+						<ReadAnalysis id={question.analysisPageId} />
+						<Button variant="secondary" onClick={() => transitionContent(() => setEditing(true))}>
+							回到選項
+						</Button>
+					</div>
+				</>
+			) : (
+				<>
+					<p>{question.scenario}</p>
+					<div className="daily-options" role="group" aria-label="投票選項">
+						{question.options.map(option => (
+							<Button key={option.optionId} variant="secondary" disabled={vote.isPending || result.isPending} onClick={() => vote.mutate(option.optionId, { onSuccess: () => setEditing(false) })}>
+								<span>{option.optionId}</span> {option.text}
+							</Button>
+						))}
+					</div>
+				</>
+			)}
+			{(vote.error || result.error) && <p role="alert">{(vote.error ?? result.error)?.message}</p>}
 		</article>
 	);
 }

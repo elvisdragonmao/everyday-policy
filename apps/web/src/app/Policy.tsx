@@ -1,10 +1,10 @@
-import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BookmarkSimpleIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
-import { Link, useNavigate } from "./motion";
-import { EditorialPolicyCard, Icon } from "./parts";
+import { useNavigate } from "./motion";
+import { BackButton, EditorialPolicyCard, Icon, SourceLabel, SourceLink } from "./parts";
 
 type Page = Models["PolicyPage"];
 const PolicyDiagram = lazy(() => import("./PolicyDiagram"));
@@ -38,18 +38,35 @@ function numberReferences(page: Page): References {
 	return references;
 }
 
-function SourceLinks({ ids, references }: { ids: string[]; references: References }) {
+function SourceLinks({ ids, references, inline = false }: { ids: string[]; references: References; inline?: boolean }) {
 	const cited = [...new Set(ids)].flatMap(id => references.get(id) ?? []).sort((a, b) => a.number - b.number);
 	if (!cited.length) return null;
 	return (
-		<p className="source-links">
-			<span>來源</span>
-			{cited.map(({ number, doc }) => (
-				<a key={doc.id} className="reference" target="_blank" rel="noreferrer" href={doc.url} title={doc.title} aria-label={`來源 ${number}：${doc.title}`}>
-					{number}
-				</a>
+		<span className={inline ? "source-links source-links-inline" : "source-links"}>
+			{cited.map(({ doc }) => (
+				<SourceLink key={doc.id} source={doc} />
 			))}
-		</p>
+		</span>
+	);
+}
+
+function ChapterLink({ id, children, className }: { id: string; children: string; className?: string }) {
+	const hash = "#" + id;
+	return (
+		<a
+			href={hash}
+			className={className}
+			onClick={event => {
+				if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+				const target = document.getElementById(id);
+				if (!target) return;
+				event.preventDefault();
+				window.history.replaceState(window.history.state, "", hash);
+				target.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+			}}
+		>
+			{children}
+		</a>
 	);
 }
 
@@ -123,7 +140,7 @@ function Timeline({ scheme, popup = false }: { scheme: Models["Scheme"]; popup?:
 /** A policy page, or with `questionPage` a page generated from a user's question (same layout). */
 export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	const { id = "" } = useParams();
-	const { pathname, state } = useLocation();
+	const { pathname } = useLocation();
 	// Following and the card ID use "page-<id>" for question pages.
 	const key = questionPage ? "page-" + id : id;
 	const navigate = useNavigate();
@@ -177,13 +194,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	});
 
 	const page = pageQuery.data;
-	const from = typeof state?.from === "string" && /^\/(?![/\\])/.test(state.from) ? state.from : "/explore";
-	const back = (
-		<Link className="policy-back" to={from}>
-			<ArrowLeftIcon size={19} aria-hidden="true" />
-			{from === "/explore" ? "返回探索" : from === "/" ? "返回首頁" : "返回上頁"}
-		</Link>
-	);
+	const back = <BackButton fallback="/explore" />;
 	if (!page)
 		return (
 			<div className="policy-page">
@@ -208,7 +219,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						))}
 					</h1>
 					<button className="icon-button flag" type="button" aria-pressed={isFollowed} aria-label="追蹤" disabled={toggle.isPending} onClick={() => toggle.mutate()}>
-						<Icon name="bookmark" />
+						<BookmarkSimpleIcon size={22} weight={isFollowed ? "fill" : "regular"} aria-hidden="true" />
 					</button>
 				</div>
 				<p className="metadata">
@@ -242,7 +253,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 							{page.summary.map(item => (
 								<li key={item.text}>
 									{item.text}
-									<SourceLinks ids={item.sourceIds} references={references} />
+									<SourceLinks ids={item.sourceIds} references={references} inline />
 								</li>
 							))}
 						</ul>
@@ -273,9 +284,9 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						{chapters
 							.filter(([anchor]) => anchor !== "related" || page.relatedPolicies.length)
 							.map(([anchor, title]) => (
-								<a key={anchor} href={"#" + anchor}>
+								<ChapterLink key={anchor} id={anchor}>
 									{title}
-								</a>
+								</ChapterLink>
 							))}
 					</div>
 				</section>
@@ -335,9 +346,11 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						<a className="surface document" key={doc.id} id={number ? "ref-" + number : undefined} href={doc.url} target="_blank" rel="noreferrer">
 							<strong>
 								{number && <span className="reference">{number}</span>}
-								{doc.title} ↗
+								{doc.title}
 							</strong>
-							{doc.publisher && <span className="metadata">{doc.publisher}</span>}
+							<span className="source-badge">
+								<SourceLabel source={doc} />
+							</span>
 						</a>
 					))}
 				</section>
@@ -352,9 +365,9 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						</div>
 					</section>
 				)}
-				<a className="secondary wide centered" href="#contents">
+				<ChapterLink className="secondary wide centered" id="contents">
 					回到目錄
-				</a>
+				</ChapterLink>
 			</article>
 
 			<dialog ref={procedure} className="popup" aria-labelledby="procedure-title">

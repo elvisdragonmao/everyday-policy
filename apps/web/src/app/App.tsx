@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useLayoutEffect } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from "react-router-dom";
 import { Following, Login, Profile } from "./Account";
 import { Admin } from "./Admin";
@@ -10,8 +10,8 @@ import { Navigation } from "./parts";
 
 function Screens() {
 	const { pathname } = useLocation();
-	useEffect(() => {
-		window.scrollTo(0, 0);
+	useLayoutEffect(() => {
+		if (!window.location.hash) window.scrollTo({ top: 0, behavior: "instant" });
 	}, [pathname]);
 	const showNavigation = ["/", "/explore", "/following", "/me", "/login", "/register"].includes(pathname);
 	const showDesktopNavigation = showNavigation || pathname === "/analysis" || pathname.startsWith("/policies/") || pathname.startsWith("/pages/") || pathname.startsWith("/daily/");

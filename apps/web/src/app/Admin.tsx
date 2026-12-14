@@ -50,6 +50,11 @@ function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus
 		<section className="surface account-stats">
 			<h2>{names[provider.provider]}</h2>
 			<p>{states[provider.state]}</p>
+			{provider.message && (
+				<p className="form-error" role="alert">
+					{provider.message}
+				</p>
+			)}
 			{["ready", "failed"].includes(provider.state) && (
 				<button className="primary wide" type="button" disabled={connect.isPending} onClick={() => connect.mutate()}>
 					登入 {names[provider.provider]}
@@ -77,14 +82,23 @@ function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus
 							}}
 						>
 							<span className="field">
-								<input value={code} onChange={event => setCode(event.target.value)} aria-label="授權碼" placeholder="貼上授權頁顯示的授權碼" maxLength={512} autoComplete="off" />
+								<input
+									value={code}
+									onChange={event => setCode(event.target.value)}
+									aria-label="授權碼"
+									placeholder="貼上包含 # 的完整授權碼"
+									maxLength={512}
+									autoComplete="off"
+									spellCheck={false}
+									autoCapitalize="none"
+								/>
 							</span>
 							<button className="primary" disabled={submit.isPending || !code.trim()}>
 								送出
 							</button>
 						</form>
 					) : (
-						<p role="status">正在完成登入⋯</p>
+						<p role="status">已送出授權碼，正在等待 Claude 確認⋯</p>
 					)}
 				</>
 			)}

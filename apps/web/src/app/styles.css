@@ -20,7 +20,11 @@
 	--radius-card: var(--radius-control);
 	--radius-pill: 999px;
 	--radius-panel: var(--radius-control);
-	--hover-layer: rgb(70 61 61 / 0.06);
+	--control-hover: rgb(225 222 222);
+	--poll-hover: rgb(208 204 204);
+	--bookmark-green: rgb(38 111 68);
+	--bookmark-bg: rgb(226 239 230);
+	view-transition-name: none;
 	--illustration-sage: rgb(219 226 220);
 	--illustration-ink: rgb(49 72 56);
 	color-scheme: light;
@@ -91,6 +95,7 @@ h4 {
 	font-size: 1rem;
 }
 .screen {
+	view-transition-name: screen-content;
 	width: min(100%, var(--site-width));
 	min-height: 100dvh;
 	margin: 0 auto;
@@ -258,12 +263,6 @@ h4 {
 	align-items: center;
 	gap: 10px;
 }
-.policy-link:hover,
-.contents a:hover,
-.document:hover,
-.choice:hover {
-	border-color: var(--outline-strong);
-}
 .policy-link p {
 	font-size: 0.88rem;
 	color: var(--muted);
@@ -295,14 +294,6 @@ h4 {
 	border-radius: var(--radius-control);
 	background: var(--white);
 	overflow: hidden;
-}
-.editorial-card:hover {
-	border-color: var(--outline-strong);
-}
-.editorial-card:hover strong {
-	color: var(--green);
-	text-decoration: underline;
-	text-underline-offset: 0.18em;
 }
 .editorial-cover {
 	display: grid;
@@ -440,10 +431,9 @@ h4 {
 .composer-field {
 	padding: 12px;
 }
-.composer-field:has(textarea:focus-visible),
-.field:has(input:focus-visible) {
-	outline: 3px solid var(--focus);
-	outline-offset: 2px;
+.composer-field:focus-within,
+.field:focus-within {
+	border-color: var(--focus);
 }
 .composer-field textarea {
 	display: block;
@@ -458,8 +448,8 @@ h4 {
 .composer:not(.docked) textarea {
 	min-height: 116px;
 }
-.composer-field textarea:focus-visible,
-.field input:focus-visible {
+.composer-field textarea:focus,
+.field input:focus {
 	outline: none;
 }
 .form-actions {
@@ -574,21 +564,6 @@ h4 {
 	width: min(100%, 810px);
 	align-self: center;
 }
-.policy-back {
-	display: inline-flex;
-	align-items: center;
-	justify-self: start;
-	gap: 8px;
-	min-height: 44px;
-	color: var(--green);
-	font-size: 0.92rem;
-	font-weight: 650;
-}
-.policy-back:hover,
-.procedure-link:hover {
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
-}
 .policy-title {
 	display: flex;
 	gap: 10px;
@@ -609,7 +584,8 @@ h4 {
 	background: var(--white);
 }
 .flag[aria-pressed="true"] {
-	background: var(--progress-border);
+	background: var(--bookmark-bg);
+	color: var(--bookmark-green);
 }
 .metadata {
 	font-size: 0.82rem;
@@ -797,10 +773,6 @@ a.metadata {
 .disclosure h4 {
 	margin-top: 8px;
 }
-.disclosure > summary:hover strong {
-	text-decoration: underline;
-	text-underline-offset: 0.18em;
-}
 .disclosure-body {
 	margin-inline-start: 25px;
 }
@@ -953,20 +925,6 @@ a.metadata {
 	.tabbar a .icon {
 		width: 18px;
 		height: 18px;
-	}
-	.tabbar a:hover {
-		background: var(--soft);
-	}
-	.tabbar a[aria-current]:not(:hover) {
-		background: transparent;
-	}
-	.tabbar a[aria-current]::after {
-		content: "";
-		position: absolute;
-		inset: auto 13px -12px;
-		height: 3px;
-		border-radius: 3px 3px 0 0;
-		background: var(--green);
 	}
 	.screen.with-desktop-navigation {
 		min-height: calc(100dvh - var(--desktop-navigation-height));
@@ -1131,10 +1089,6 @@ a.metadata {
 		border-color 150ms ease,
 		background-color 150ms ease;
 }
-.daily-entry:hover {
-	background: var(--soft);
-	border-color: var(--green);
-}
 .daily-entry > span:first-child > strong,
 .daily-entry > span:first-child > span {
 	display: block;
@@ -1200,10 +1154,6 @@ a.metadata {
 	color: var(--green);
 	font-size: 0.9rem;
 	overflow-wrap: anywhere;
-}
-.daily-sources a {
-	text-decoration: underline;
-	text-underline-offset: 3px;
 }
 .daily-dates {
 	margin: 0;
@@ -1365,13 +1315,28 @@ a.metadata {
 }
 
 @media (hover: hover) {
-	:is(button:not(:disabled), .primary, .secondary, .policy-link, .editorial-card, .chip, .daily-entry, summary):hover {
-		box-shadow: inset 0 0 0 999px var(--hover-layer);
+	:where(button:not(:disabled), .secondary, .chip, .policy-link, .editorial-card, .daily-entry, .daily-more, .tabbar a, .contents a, .document, .source-badge, .disclosure):hover {
+		background-color: var(--control-hover);
+		text-decoration: none;
 	}
-	a:not([class]):hover,
-	.daily-more:hover {
-		text-decoration: underline;
-		text-underline-offset: 3px;
+	.primary:hover {
+		background-color: var(--green-hover);
+	}
+	.secondary:hover,
+	.chip:hover {
+		background-color: var(--control-hover);
+	}
+	.daily-options :is(button, a):not([aria-pressed="true"], :disabled):hover {
+		background-color: var(--poll-hover);
+	}
+	.flag[aria-pressed="true"]:hover {
+		background-color: var(--bookmark-bg);
+	}
+	.disclosure:hover {
+		background-color: var(--control-hover);
+	}
+	.disclosure > summary:hover {
+		background-color: transparent;
 	}
 }
 
@@ -1383,11 +1348,11 @@ a.metadata {
 	pointer-events: none;
 }
 
-::view-transition-old(root) {
+::view-transition-old(screen-content) {
 	animation: page-exit 180ms var(--motion-settle) both;
 }
 
-::view-transition-new(root) {
+::view-transition-new(screen-content) {
 	animation: page-enter var(--motion-page) var(--motion-ease) both;
 }
 
@@ -1447,7 +1412,12 @@ a.metadata {
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
-	padding: 10px;
+	padding: 6px 4px 0;
+}
+
+.composer-examples .chip {
+	border-radius: var(--radius-pill);
+	border-color: transparent;
 }
 
 .account-identity {
@@ -1493,10 +1463,6 @@ a.metadata {
 
 .policy-photo figcaption {
 	padding-top: 5px;
-}
-
-.policy-photo figcaption a:hover {
-	text-decoration: underline;
 }
 
 .policy-photo .cover {
@@ -1732,25 +1698,57 @@ a.metadata {
 	}
 }
 
+.collectible {
+	width: min(100%, 850px);
+	margin-inline: auto;
+	perspective: 1500px;
+}
+
+.collectible-turn {
+	display: grid;
+	transform-style: preserve-3d;
+	transition: transform 510ms cubic-bezier(0.42, 0, 0.28, 1);
+}
+
+.collectible[data-flipped="true"] .collectible-turn {
+	transform: rotateY(180deg);
+}
+
 .collectible-face {
-	overflow: hidden;
+	grid-area: 1 / 1;
+	grid-template-rows: auto minmax(0, 1fr) auto;
+	max-width: none;
+	min-width: 0;
+	min-height: 550px;
+	height: clamp(550px, 78dvh, 760px);
+	padding: clamp(14px, 4vw, 28px);
 	border-color: var(--ink);
-	view-transition-name: daily-card;
-	animation: page-enter 360ms var(--motion-ease) both;
+	backface-visibility: hidden;
+	-webkit-backface-visibility: hidden;
+}
+
+.collectible-face[data-side="back"] {
+	transform: rotateY(180deg);
 }
 
 .collectible-face > .metadata:first-child {
-	margin: -16px -16px 0;
-	padding: 10px 16px;
+	padding: 8px 12px;
 	background: var(--soft-hover);
+	border-radius: var(--radius-control);
 }
 
-.collectible-face h2 {
+.collectible-body {
+	display: grid;
+	align-content: start;
+	gap: 14px;
+	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+
+.collectible-body h2 {
 	text-align: center;
-}
-
-.collectible-face > button {
-	margin-top: 12px;
 }
 
 .collectible-face[data-side="back"] {
@@ -1763,24 +1761,58 @@ a.metadata {
 	color: var(--danger);
 }
 
-::view-transition-old(daily-card) {
-	animation: card-turn-out 170ms cubic-bezier(0.45, 0, 0.75, 0.45) both;
+.daily-action-row {
+	display: flex;
+	align-items: stretch;
+	gap: 8px;
 }
-::view-transition-new(daily-card) {
-	animation: card-turn-in 280ms var(--motion-ease) 155ms both;
+
+.daily-action-row > :is(a, button) {
+	min-width: 0;
+	white-space: normal;
 }
-@keyframes card-turn-out {
-	to {
-		transform: perspective(1100px) rotateY(86deg);
-		filter: brightness(0.3);
-		opacity: 0.85;
-	}
+.daily-action-row > .daily-action {
+	align-self: stretch;
+	min-width: 0;
 }
-@keyframes card-turn-in {
-	from {
-		transform: perspective(1100px) rotateY(-86deg);
-		filter: brightness(0.3);
-	}
+
+.poll-results {
+	list-style: none;
+	display: grid;
+	gap: 10px;
+	padding: 0;
+	margin: 0;
+}
+
+.poll-results li {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: baseline;
+	gap: 5px 10px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius-control);
+}
+
+.poll-results li[data-selected="true"] {
+	background: var(--bookmark-bg);
+	border-color: var(--bookmark-green);
+}
+
+.poll-results progress {
+	grid-column: 1 / -1;
+	width: 100%;
+	height: 6px;
+	accent-color: var(--bookmark-green);
+}
+
+.poll-count {
+	font-variant-numeric: tabular-nums;
+}
+
+.poll-note {
+	display: grid;
+	gap: 6px;
 }
 
 .daily-picked {
@@ -1831,5 +1863,109 @@ a.metadata {
 		animation-duration: 0.01ms !important;
 		transition-duration: 0.01ms !important;
 		scroll-behavior: auto !important;
+	}
+}
+
+.tabbar a[aria-current] {
+	background-color: var(--soft-hover);
+}
+
+.back-button {
+	display: inline-flex;
+	align-items: center;
+	justify-self: start;
+	align-self: start;
+	gap: 8px;
+	min-height: 44px;
+	padding: 6px 10px;
+	border: 0;
+	background: transparent;
+	font-weight: 650;
+	white-space: nowrap;
+}
+
+.back-button:hover {
+	background: var(--control-hover);
+}
+
+.policy-chapter,
+#contents {
+	scroll-margin-block-start: 85px;
+}
+
+.source-links-inline {
+	display: inline;
+	margin-inline-start: 0.35em;
+}
+
+.source-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	width: fit-content;
+	max-width: 100%;
+	outline-offset: 2px;
+	padding: 2px 5px;
+	border-radius: var(--radius-control);
+	font-size: 0.77rem;
+	line-height: 1.4;
+	font-weight: 620;
+	overflow-wrap: anywhere;
+	text-decoration: none;
+}
+
+.source-badge svg {
+	flex: none;
+}
+.source-links-inline .source-badge {
+	margin-inline-end: 3px;
+	vertical-align: baseline;
+}
+.summary .source-badge:hover {
+	background-color: var(--green-hover);
+}
+
+.explore-edition {
+	transition: opacity var(--motion-quick) ease;
+}
+
+.explore-edition[data-loading="true"] {
+	opacity: 0.5;
+}
+
+.admin-models > label,
+.admin-models .row,
+.admin-code .field,
+.admin-code input {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.admin-models .row,
+.admin-code {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+}
+
+.admin-code {
+	grid-template-columns: minmax(0, 1fr) max-content;
+}
+
+.admin-models :is(select, input),
+.admin-code input {
+	width: 100%;
+}
+
+.admin-models :is(p, label),
+.device-code,
+.source-badge,
+.document,
+.daily-story {
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+	.admin-models .row {
+		grid-template-columns: minmax(0, 1fr);
 	}
 }

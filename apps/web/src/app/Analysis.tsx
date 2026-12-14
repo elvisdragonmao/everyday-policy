@@ -314,7 +314,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			});
 			if (!pageId) throw new Error(failure ?? "這次沒有生成成功，請再試一次");
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
-			navigate(cardPath(pageId), { state: { from: location.pathname + location.search } });
+			navigate(cardPath(pageId));
 		} catch (error) {
 			if (!request.signal.aborted) setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: error instanceof Error ? error.message : "暫時無法生成分析頁" }));
 		} finally {
@@ -492,6 +492,23 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							已附上 1 張圖片
 						</button>
 					)}
+					{home && !started && (
+						<div className="composer-examples" aria-label="問題範例">
+							{examples.map(text => (
+								<button
+									key={text}
+									className="chip"
+									type="button"
+									onClick={() => {
+										setDescription(text);
+										inputRef.current?.focus();
+									}}
+								>
+									{text}
+								</button>
+							))}
+						</div>
+					)}
 					<div className="form-actions">
 						<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => fileInput.current?.click()}>
 							<Icon name="camera" />
@@ -537,26 +554,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					}}
 				/>
 			</form>
-			{home && !started && (
-				<>
-					<div className="surface composer-examples" aria-label="問題範例">
-						{examples.map(text => (
-							<button
-								key={text}
-								className="chip"
-								type="button"
-								onClick={() => {
-									setDescription(text);
-									inputRef.current?.focus();
-								}}
-							>
-								{text}
-							</button>
-						))}
-					</div>
-					<HomeExtras showHistory={Boolean(account.data)} />
-				</>
-			)}
+			{home && !started && <HomeExtras showHistory={Boolean(account.data)} />}
 		</div>
 	);
 }

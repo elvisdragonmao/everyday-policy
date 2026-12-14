@@ -1,9 +1,9 @@
-import { FileTextIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowUpRightIcon, FileTextIcon } from "@phosphor-icons/react";
 import type { ComponentPropsWithoutRef, PropsWithChildren } from "react";
 import { useLocation } from "react-router-dom";
 import type { Models } from "./api";
 import wordmark from "./icons/wordmark.svg";
-import { Link, useNavigate } from "./motion";
+import { Link, useBack } from "./motion";
 
 const icons = import.meta.glob<string>("./icons/*.svg", { query: "?inline", import: "default", eager: true });
 
@@ -15,28 +15,49 @@ export function Button({ variant = "primary", className, type = "button", ...pro
 	return <button type={type} className={[variant, className].filter(Boolean).join(" ")} {...props} />;
 }
 
+export function BackButton({ fallback = "/", onBack }: { fallback?: string; onBack?: () => void }) {
+	const goBack = useBack(fallback);
+	return (
+		<button type="button" className="back-button" onClick={onBack ?? goBack}>
+			<ArrowLeftIcon size={19} aria-hidden="true" />
+			<span>返回上一頁</span>
+		</button>
+	);
+}
+
 export function Header({ children, back, brand, onBack }: PropsWithChildren<{ back?: boolean; brand?: boolean; onBack?: () => void }>) {
-	const navigate = useNavigate();
 	return (
 		<header className={back ? "screen-top compact" : brand ? "screen-top site-heading" : "screen-top"}>
-			{back && (
-				<button
-					className="icon-button"
-					type="button"
-					aria-label="返回"
-					onClick={
-						onBack ??
-						(() => {
-							if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
-							else navigate("/");
-						})
-					}
-				>
-					<Icon name="back" />
-				</button>
-			)}
+			{back && <BackButton onBack={onBack} />}
 			<h1>{children}</h1>
 		</header>
+	);
+}
+
+type Source = { url: string; publisher?: string; title?: string };
+
+function sourceName({ publisher, url }: Source) {
+	if (publisher) return publisher;
+	try {
+		return new URL(url).hostname.replace(/^www\./, "");
+	} catch {
+		return url;
+	}
+}
+
+export function SourceLabel({ source }: { source: Source }) {
+	return (
+		<>
+			{sourceName(source)} <ArrowUpRightIcon size={12} aria-hidden="true" />
+		</>
+	);
+}
+
+export function SourceLink({ source }: { source: Source }) {
+	return (
+		<a className="source-badge" href={source.url} title={source.title} target="_blank" rel="noreferrer">
+			<SourceLabel source={source} />
+		</a>
 	);
 }
 
@@ -75,9 +96,8 @@ export function cardPath(id: string) {
 }
 
 export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
-	const { pathname, search } = useLocation();
 	return (
-		<Link className="surface policy-link" to={cardPath(policy.id)} state={{ from: pathname + search }}>
+		<Link className="surface policy-link" to={cardPath(policy.id)}>
 			<div>
 				<strong>{policy.title}</strong>
 				{(policy.state || policy.example) && <p className="policy-state">{[policy.example ? "示範資料" : "", policy.state].filter(Boolean).join(" · ")}</p>}
@@ -89,9 +109,8 @@ export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
 }
 
 export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["PolicyCard"]; lead?: boolean }) {
-	const { pathname, search } = useLocation();
 	return (
-		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={cardPath(policy.id)} state={{ from: pathname + search }}>
+		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={cardPath(policy.id)}>
 			<div className="editorial-cover">
 				{policy.cover ? <img src={policy.cover.src} alt={policy.cover.alt} loading={lead ? "eager" : "lazy"} decoding="async" /> : <FileTextIcon size={29} aria-hidden="true" />}
 			</div>

@@ -272,8 +272,9 @@ op policyCover(@path id: string, @header ifNoneMatch?: string):
 @tag("公共政策")
 @get @route("/photo-covers/{key}")
 op photoCover(@path key: string, @header ifNoneMatch?: string):
-  { @header contentType: "image/webp"; @header("etag") etag: string; @body image: bytes; }
+  { @header contentType: "image/avif"; @header("etag") etag: string; @body image: bytes; }
   | { @statusCode statusCode: 304; @header("etag") etag: string; }
+  | { @statusCode statusCode: 308; @header location: string; }
   | NotFound | Unavailable;
 
 @tag("分析")
@@ -465,11 +466,23 @@ model QuizQuestion {
   correctOptionId?: string;
 }
 
+model QuizVoteUpdate { optionId: "A" | "B" | "C" | "D"; }
+model QuizVoteCount { optionId: string; @minValue(0) count: int32; }
+model QuizVoteResult {
+  selected?: string;
+  @minValue(0) total: int32;
+  options: QuizVoteCount[];
+}
+
 @tag("每日一政策")
 @route("/quiz")
 namespace Quiz {
   /** Today's question, one of the approved questions in turn (the day changes at midnight Taiwan time). */
   @get @route("/today") op today(): QuizQuestion | NotFound | Unavailable;
+  /** A random approved question that has a published analysis page. */
+  @get @route("/random") op random(): QuizQuestion | NotFound | Unavailable;
+  @get @route("/{id}/vote") op vote(@path id: string): QuizVoteResult | NotFound;
+  @put @route("/{id}/vote") op setVote(@path id: string, @body vote: QuizVoteUpdate): QuizVoteResult | BadRequest | NotFound | TooManyRequests;
   /** An approved question by ID (quiz-<n>). */
   @get @route("/{id}") op get(@path id: string): QuizQuestion | NotFound | Unavailable;
 }
@@ -535,6 +548,8 @@ model TimelineCard {
 namespace Timeline {
   /** Today's card, one of the approved cards in turn (the day changes at midnight Taiwan time). */
   @get @route("/today") op today(): TimelineCard | NotFound | Unavailable;
+  /** A random approved card that has a published analysis page. */
+  @get @route("/random") op random(): TimelineCard | NotFound | Unavailable;
   /** An approved card by ID (timeline-<n>). */
   @get @route("/{id}") op get(@path id: string): TimelineCard | NotFound | Unavailable;
 }
@@ -548,6 +563,8 @@ model ProviderStatus {
   userCode?: string;
   /** Claude: the sign-in page shows a code that the admin pastes back. */
   needsCode?: boolean;
+  /** A safe explanation when a provider could not finish authorization. */
+  message?: string;
 }
 
 model AuthorizationCode { @minLength(1) @maxLength(512) code: string; }

@@ -167,3 +167,39 @@ test("signed-in image requests require text when there is no model and validate 
 		expect(response.json().code).toBe(code);
 	}
 });
+
+test("quiz votes count once per browser, can be changed, and share the question's analysis", async () => {
+	const { rows } = await db.query<{ id: string }>("INSERT INTO quiz_question (policy_id,status,selection) VALUES ($1,'approved','{}') RETURNING id::text", [ids[0]]);
+	const id = rows[0]!.id;
+	const quizId = "quiz-" + id;
+	const key = "daily:" + quizId;
+	const options = [{ optionId: "A" }, { optionId: "B" }, { optionId: "C" }];
+	await db.query("UPDATE quiz_question SET content_json=$2 WHERE id=$1", [id, { id: quizId, options }]);
+	const published = await db.query<{ id: string }>(
+		`INSERT INTO question_page (title,question,intent,category,policy_ids,content_json,search_text,model,prompt_version,publication_key)
+		VALUES ($1,$1,'analysis','居住交通',$2,'{}',$1,'test','test',$3) RETURNING id::text`,
+		[pickedTitle, ids.slice(0, 1), key]
+	);
+	try {
+		const questionUrl = "/api/quiz/" + quizId;
+		const url = questionUrl + "/vote";
+		const initial = await app.inject(url);
+		expect(initial.json()).toMatchObject({ total: 0, options: options.map(option => ({ ...option, count: 0 })) });
+		const first = initial.cookies[0]!;
+		const headers = { cookie: first.name + "=" + first.value };
+		expect(first.httpOnly).toBe(true);
+		expect((await app.inject({ method: "PUT", url, headers, payload: { optionId: "D" } })).statusCode).toBe(400);
+		for (const selected of ["A", "A", "B"]) {
+			const vote = await app.inject({ method: "PUT", url, headers, payload: { optionId: selected } });
+			expect(vote.statusCode).toBe(200);
+			expect(vote.json()).toMatchObject({ total: 1, selected, options: options.map(option => ({ ...option, count: Number(option.optionId === selected) })) });
+			expect((await app.inject(questionUrl)).json().analysisPageId).toBe("page-" + published.rows[0]!.id);
+		}
+		const guest = await app.inject({ method: "PUT", url, payload: { optionId: "C" } });
+		expect(guest.json()).toMatchObject({ total: 2, selected: "C" });
+		expect((await app.inject({ url, headers })).json()).toMatchObject({ selected: "B", total: 2 });
+	} finally {
+		await db.query("DELETE FROM question_page WHERE publication_key=$1", [key]);
+		await db.query("DELETE FROM quiz_question WHERE id=$1", [id]);
+	}
+});

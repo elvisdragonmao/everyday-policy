@@ -3,7 +3,7 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { sessionOptions } from "../accounts/routes.js";
-import { ClaudeLogin } from "../ai/claude-login.js";
+import { ClaudeLogin, isClaudeAuthorizationCode } from "../ai/claude-login.js";
 import { readSettings, writeSettings } from "../ai/settings.js";
 import { CodexLogin } from "./codex.js";
 
@@ -130,7 +130,9 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 		const owner = await admin(request);
 		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
 		const body = readModel("AuthorizationCode", request.body);
-		if (request.params.provider !== "claude" || !body) return problem(reply, 400, "code", "請貼上授權碼");
+		if (request.params.provider !== "claude" || !body || !isClaudeAuthorizationCode(body.code)) {
+			return problem(reply, 400, "code", "請複製並貼上包含 # 的完整 Claude 授權碼。");
+		}
 		if (!claude.submit(owner, body.code)) return problem(reply, 409, "authorization_missing", "請重新開始登入");
 		return reply.send(await claude.status(owner));
 	});

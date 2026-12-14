@@ -10,6 +10,9 @@ import { problem, type ApiModels } from "../../validation.js";
 import type { Card, Page } from "./catalog.js";
 
 const bucket = "policy-covers";
+const extension = ".avif";
+const routePrefix = "/api/photo-covers/";
+const photoType = "image/avif";
 const keyPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const manifestSchema = z.array(
 	z.object({
@@ -58,15 +61,20 @@ function selectedPhoto(card: Card, photos: Photo[]): Cover | undefined {
 	if (!candidates.length) return;
 	const position = createHash("sha256").update(card.id).digest().readUInt32BE() % candidates.length;
 	const { key, alt, credit, creditUrl } = candidates[position]!;
-	return { src: "/api/photo-covers/" + key, alt, credit, creditUrl };
+	return { src: routePrefix + key + extension, alt, credit, creditUrl };
+}
+
+function versionedCover(cover?: Cover) {
+	if (cover?.src.startsWith(routePrefix) && keyPattern.test(cover.src.slice(routePrefix.length))) return { ...cover, src: cover.src + extension };
+	return cover;
 }
 
 export function cardWithPhoto(card: Card, photos: Photo[]): Card {
-	return card.cover ? card : { ...card, cover: selectedPhoto(card, photos) };
+	return { ...card, cover: versionedCover(card.cover) ?? selectedPhoto(card, photos) };
 }
 
 export function pageWithPhoto(page: Page, photos: Photo[]): Page {
-	const cover = page.cover ?? cardWithPhoto(page.policy, photos).cover;
+	const cover = versionedCover(page.cover) ?? cardWithPhoto(page.policy, photos).cover;
 	return { ...page, cover, policy: { ...page.policy, cover }, relatedPolicies: page.relatedPolicies.map(card => cardWithPhoto(card, photos)) };
 }
 
@@ -83,10 +91,11 @@ export async function importPhotos(db: Pool, storage: S3Client, directory: strin
 		await storage.send(new CreateBucketCommand({ Bucket: bucket }));
 	}
 	for (const photo of manifest) {
-		const body = await readFile(join(directory, photo.key + ".webp"));
-		if (body.length > 500_000 || body.toString("ascii", 0, 4) !== "RIFF" || body.toString("ascii", 8, 12) !== "WEBP") throw new Error("Expected a WebP photo under 500 KB: " + photo.key);
+		const file = photo.key + extension;
+		const body = await readFile(join(directory, file));
+		if (body.length > 500_000 || body.toString("ascii", 4, 12) !== "ftypavif") throw new Error("Expected an AVIF photo under 500 KB: " + photo.key);
 		const checksum = createHash("sha256").update(body).digest("hex");
-		await storage.send(new PutObjectCommand({ Bucket: bucket, Key: photo.key, Body: body, ContentType: "image/webp" }));
+		await storage.send(new PutObjectCommand({ Bucket: bucket, Key: file, Body: body, ContentType: photoType }));
 		await db.query(
 			`INSERT INTO photo_cover (key,category,keywords,alt,credit,credit_url,checksum) VALUES ($1,$2,$3,$4,$5,$6,$7)
 			ON CONFLICT (key) DO UPDATE SET category=excluded.category, keywords=excluded.keywords, alt=excluded.alt,
@@ -100,15 +109,17 @@ export async function importPhotos(db: Pool, storage: S3Client, directory: strin
 export function registerPhotoRoutes(app: FastifyInstance, db: Pool, storage: S3Client) {
 	app.addHook("onClose", async () => storage.destroy());
 	app.get<{ Params: { key: string } }>("/api/photo-covers/:key", async (request, reply) => {
-		const key = request.params.key;
+		const file = request.params.key;
+		const key = file.endsWith(extension) ? file.slice(0, -extension.length) : file;
 		if (!keyPattern.test(key)) return problem(reply, 404, "cover_missing", "找不到政策封面");
 		const { rows } = await db.query<{ checksum: string }>("SELECT checksum FROM photo_cover WHERE key=$1", [key]);
 		if (!rows[0]) return problem(reply, 404, "cover_missing", "找不到政策封面");
+		if (key === file) return reply.redirect(routePrefix + key + extension, 308);
 		const etag = '"' + rows[0].checksum + '"';
 		if (request.headers["if-none-match"] === etag) return reply.header("cache-control", "public, max-age=86400").header("etag", etag).code(304).send();
 		try {
-			const object = await storage.send(new GetObjectCommand({ Bucket: bucket, Key: key }), { abortSignal: AbortSignal.timeout(8000) });
-			return reply.header("cache-control", "public, max-age=86400").header("etag", etag).type("image/webp").send(object.Body);
+			const object = await storage.send(new GetObjectCommand({ Bucket: bucket, Key: file }), { abortSignal: AbortSignal.timeout(8000) });
+			return reply.header("cache-control", "public, max-age=86400").header("etag", etag).type(photoType).send(object.Body);
 		} catch (error) {
 			if (status(error) === 404) return problem(reply, 404, "cover_missing", "找不到政策封面");
 			request.log.warn({ err: error }, "Photo storage unavailable");

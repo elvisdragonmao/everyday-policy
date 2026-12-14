@@ -1,14 +1,15 @@
 import { policyCategories } from "@everyday-policy/contracts";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { EditorialPolicyCard, Header } from "./parts";
 
 const categories = ["全部", ...policyCategories];
 export function Explore() {
 	const [params, setParams] = useSearchParams();
+	const { state } = useLocation();
 	const query = params.get("q") ?? "";
 	const category = params.get("category") ?? "";
 	const [input, setInput] = useState(query);
@@ -16,25 +17,33 @@ export function Explore() {
 		setInput(query);
 	}, [query]);
 	const policies = useQuery({
+		placeholderData: keepPreviousData,
 		queryKey: ["policies", query, category],
-		queryFn: async () => {
-			const response = await api.GET("/api/policies", { params: { query: { q: query || undefined, category: category || undefined } } });
+		queryFn: async ({ signal }) => {
+			const response = await api.GET("/api/policies", { signal, params: { query: { q: query || undefined, category: category || undefined } } });
 			if (!response.data) throw new Error(response.error?.message ?? "暫時無法使用");
 			return response.data;
 		}
 	});
+	const edition = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		if (!policies.data || policies.isPlaceholderData || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+		edition.current?.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 240, easing: "ease-out" });
+	}, [category, policies.data, policies.isPlaceholderData, query]);
 	const cards = policies.data ?? [];
 	const lead = !query && !category ? cards.find(policy => policy.cover) : undefined;
 	const others = cards.filter(policy => policy !== lead);
 	return (
 		<>
-			<Header back={!!query}>{query ? "搜尋" : "探索"}</Header>
+			<Header back={!!query} onBack={() => setParams({}, { replace: true, state })}>
+				{query ? "搜尋" : "探索"}
+			</Header>
 			<form
 				className="field search"
 				role="search"
 				onSubmit={event => {
 					event.preventDefault();
-					setParams(input.trim() ? { q: input.trim() } : {});
+					setParams(input.trim() ? { q: input.trim() } : {}, { replace: true, state });
 				}}
 			>
 				<button type="submit" className="icon-button" aria-label="搜尋">
@@ -47,13 +56,13 @@ export function Explore() {
 			) : (
 				<div className="chips">
 					{categories.map((name, index) => (
-						<button className="chip" type="button" key={name} aria-pressed={category === (index ? name : "")} onClick={() => setParams(index ? { category: name } : {})}>
+						<button className="chip" type="button" key={name} aria-pressed={category === (index ? name : "")} onClick={() => setParams(index ? { category: name } : {}, { replace: true, state })}>
 							{name}
 						</button>
 					))}
 				</div>
 			)}
-			<div className="explore-edition" aria-live="polite">
+			<div ref={edition} className="explore-edition" data-loading={policies.isPlaceholderData} aria-busy={policies.isFetching} aria-live="polite">
 				{lead && (
 					<div className="explore-headlines">
 						<EditorialPolicyCard policy={lead} lead />
