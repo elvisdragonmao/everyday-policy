@@ -184,7 +184,7 @@ h4 {
 	text-align: center;
 }
 .capture {
-	min-height: 214px;
+	min-height: 154px;
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
@@ -193,7 +193,7 @@ h4 {
 .input-start {
 	font-size: 1.29rem;
 	font-weight: 650;
-	min-height: 86px;
+	min-height: 64px;
 	color: var(--muted);
 }
 .input-start:hover {
@@ -1312,4 +1312,38 @@ a.metadata {
 	height: 2px;
 	margin-top: 10px;
 	background: var(--danger);
+}
+
+.capture-actions {
+	display: flex;
+	justify-content: space-between;
+}
+.capture-actions .round-button {
+	order: 2;
+	width: 48px;
+	height: 48px;
+}
+.capture-actions .camera {
+	order: 1;
+}
+.tabbar .icon {
+	filter: grayscale(1);
+}
+.navigation-brand img {
+	display: block;
+}
+@media (min-width: 760px) {
+	.home-brand {
+		padding: 0;
+	}
+	.home-brand h1 {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+	.home-brand::after {
+		margin-top: 0;
+	}
 }

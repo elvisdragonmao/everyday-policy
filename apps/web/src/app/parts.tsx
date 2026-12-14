@@ -2,6 +2,7 @@ import { FileTextIcon } from "@phosphor-icons/react";
 import type { ComponentPropsWithoutRef, PropsWithChildren } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Models } from "./api";
+import wordmark from "./icons/wordmark.svg";
 
 const icons = import.meta.glob<string>("./icons/*.svg", { query: "?inline", import: "default", eager: true });
 
@@ -48,8 +49,8 @@ export function Navigation({ desktopOnly }: { desktopOnly: boolean }) {
 	return (
 		<header className={desktopOnly ? "site-navigation desktop-only" : "site-navigation"}>
 			<div className="navigation-inner">
-				<Link className="navigation-brand" to="/">
-					日常政策所
+				<Link className="navigation-brand" to="/" aria-label="日常政策所首頁">
+					<img src={wordmark} width={129} height={43} alt="" />
 				</Link>
 				<nav className="tabbar" aria-label="主要導覽">
 					{navigation.map(item => (
