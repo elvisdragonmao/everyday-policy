@@ -75,24 +75,22 @@ test("a stored policy cover is linked in the catalog and served as WebP", async 
 	expect((await app.inject(`/api/policy-covers/${noCover}`)).statusCode).toBe(404);
 });
 
-test("analysis can find an older policy and record it in PostgreSQL history", async () => {
-	const response = await app.inject({
-		method: "POST",
-		url: "/api/analysis",
-		headers: { cookie },
-		payload: { description: `我想了解${pickedTitle}怎麼運作`, input: "text" }
-	});
-	// The full title is ranked ahead of policies having only the generic tag.
-	expect(response.json().question.choices[0].id).toBe(ids[0]);
-	const resolved = await app.inject({
-		method: "POST",
-		url: "/api/analysis",
-		headers: { cookie },
-		payload: { description: pickedTitle, input: "text", answers: [ids[0]] }
-	});
-	expect(resolved.json()).toMatchObject({ state: "results", policies: [{ id: ids[0] }] });
-	const history = await app.inject({ url: "/api/account/history", headers: { cookie } });
-	expect(history.json()).toMatchObject([{ policyId: ids[0], title: pickedTitle }]);
+test("analysis reports an unavailable model without recording a turn or incrementing counters", async () => {
+	const headers = { cookie };
+	for (const input of ["text", "voice"]) {
+		const response = await app.inject({
+			method: "POST",
+			url: "/api/analysis",
+			headers,
+			payload: { description: `我想了解${pickedTitle}怎麼運作`, input }
+		});
+		expect(response.statusCode).toBe(503);
+		expect(response.json()).toMatchObject({ code: "analysis_unavailable" });
+		expect(response.headers["x-policy-analysis-source"]).toBeUndefined();
+	}
+	expect((await app.inject({ url: "/api/account/history", headers })).json()).toEqual([]);
+	const { rows } = await db.query("SELECT analysis_count, voice_count FROM app_account WHERE email=$1", [email]);
+	expect(rows).toEqual([{ analysis_count: 0, voice_count: 0 }]);
 });
 
 test("the session check is anonymous but analysis requires a valid session", async () => {
@@ -105,19 +103,6 @@ test("the session check is anonymous but analysis requires a valid session", asy
 	expect(analysis.statusCode).toBe(401);
 	expect(analysis.json()).toMatchObject({ code: "sign_in" });
 	expect(analysis.headers["x-policy-analysis-source"]).toBeUndefined();
-});
-
-test("analysis searches indexed policy text when the title and tags do not match", async () => {
-	const id = ids[0];
-	const keyword = "epindex" + unique.replaceAll("-", "");
-	await db.query("INSERT INTO chunk(owner_type, owner_id, seq, text) VALUES ('policy',$1,0,$2)", [id, keyword]);
-	try {
-		const response = await app.inject({ method: "POST", url: "/api/analysis", headers: { cookie }, payload: { description: keyword, input: "text" } });
-		expect(response.statusCode).toBe(200);
-		expect(response.json()).toMatchObject({ state: "results", policies: [{ id, title: pickedTitle }] });
-	} finally {
-		await db.query("DELETE FROM chunk WHERE owner_type='policy' AND owner_id=$1", [id]);
-	}
 });
 
 test("follow membership remains available beyond the first hundred rows", async () => {
@@ -142,6 +127,32 @@ test("policy reactions persist per account and can be changed or cleared", async
 	}
 	const invalid = await app.inject({ method: "PUT", url, headers, payload: { reaction: "invalid" } });
 	expect(invalid.statusCode).toBe(400);
+});
+
+test("question-page reactions use the same public API behavior and persist independently", async () => {
+	const page = (await app.inject(`/api/policies/${ids[0]}`)).json();
+	const {
+		rows: [row]
+	} = await db.query<{ id: string }>(
+		`INSERT INTO question_page (title,question,intent,category,policy_ids,content_json,search_text,model,prompt_version)
+		 VALUES ($1,$1,'analysis','居住交通',$2,$3,$1,'test','test') RETURNING id::text`,
+		[pickedTitle, [ids[0]], page]
+	);
+	const id = row!.id;
+	try {
+		page.policy.id = "page-" + id;
+		await db.query("UPDATE question_page SET content_json=$2 WHERE id=$1", [id, page]);
+		const headers = { cookie };
+		const url = `/api/pages/${id}/reaction`;
+		expect((await app.inject({ method: "PUT", url, payload: { reaction: "care" } })).statusCode).toBe(401);
+		for (const reaction of ["care", "indifferent", "clear"]) {
+			expect((await app.inject({ method: "PUT", url, headers, payload: { reaction } })).statusCode).toBe(204);
+			expect((await app.inject({ url, headers })).json()).toEqual(reaction === "clear" ? {} : { reaction });
+		}
+		expect((await app.inject({ url: `/api/policies/${ids[0]}/reaction`, headers })).json()).toEqual({});
+	} finally {
+		await db.query("DELETE FROM question_page WHERE id=$1", [id]);
+	}
 });
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XmeYAAAAASUVORK5CYII=";

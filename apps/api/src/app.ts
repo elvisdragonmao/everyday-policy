@@ -10,6 +10,7 @@ import { registerCardRoutes } from "./features/cards/routes.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPageRoutes } from "./features/pages/routes.js";
+import { photoStorage, registerPhotoRoutes } from "./features/policies/photo-covers.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
 import { registerQuizRoutes } from "./features/quiz/routes.js";
 import { registerTimelineRoutes } from "./features/timeline/routes.js";
@@ -52,8 +53,10 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 		master: config.ADMIN_MASTER_PASSWORD,
 		codexHome: config.CODEX_HOME
 	});
-	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", config.NODE_ENV !== "test");
-	registerPageRoutes(app, database);
+	const storage = await photoStorage(config);
+	if (storage) registerPhotoRoutes(app, database, storage);
+	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", config.NODE_ENV !== "test", Boolean(storage));
+	registerPageRoutes(app, database, Boolean(storage));
 	registerCardRoutes(app, database);
 	registerQuizRoutes(app, database);
 	registerTimelineRoutes(app, database);

@@ -6,6 +6,8 @@ const environmentSchema = z.object({
 	PGHOST: z.string().min(1).default("127.0.0.1"),
 	PGPORT: z.coerce.number().int().min(1).max(65535).default(5432),
 	POSTGRES_PASSWORD: z.string().min(1),
+	COVER_S3_ENDPOINT: z.url().optional(),
+	COVER_S3_CREDENTIALS_DIR: z.string().min(1).optional(),
 	WEB_ROOT: z.string().min(1).optional(),
 	ADMIN_MASTER_PASSWORD: z.preprocess(value => (value === "" ? undefined : value), z.string().min(16).max(256).optional()),
 	CODEX_HOME: z.string().min(1).optional(),

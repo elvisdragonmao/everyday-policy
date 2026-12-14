@@ -1,74 +1,29 @@
-import { MicrophoneIcon } from "@phosphor-icons/react";
+import { MicrophoneIcon, StopIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
+import { Link, transitionContent, useNavigate } from "./motion";
 import { cardPath, Header, Icon, PolicyLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
-const inputLabel = "說說發生了什麼事⋯";
+const inputLabel = "說說發生什麼事";
+
 export function Home() {
-	const navigate = useNavigate();
-	const account = useAccount();
-	const fileInput = useRef<HTMLInputElement>(null);
-	const [error, setError] = useState("");
+	return <AnalysisConversation home />;
+}
+
+function HomeExtras({ showHistory }: { showHistory: boolean }) {
 	const history = useQuery({
 		queryKey: ["account", "history"],
-		enabled: Boolean(account.data),
+		enabled: showHistory,
 		queryFn: async ({ signal }) => (await api.GET("/api/account/history", { signal })).data ?? []
 	});
 	return (
 		<>
-			<header className="home-brand">
-				<h1>
-					<img src={wordmark} width={129} height={43} alt="日常政策所" />
-				</h1>
-			</header>
-			<section className="surface capture">
-				<Link to="/analysis" className="input-start">
-					<strong>今天，遇到了什麼事？</strong>
-					<span>說說你的困擾，不用知道政策名稱⋯</span>
-				</Link>
-				<div className="capture-actions">
-					<Link className="round-button" to="/analysis?voice=1" aria-label="語音輸入">
-						<Icon name="mic" />
-					</Link>
-					<button className="icon-button camera" type="button" aria-label="上傳圖片" disabled={account.isPending} onClick={() => (account.data ? fileInput.current?.click() : navigate("/analysis"))}>
-						<Icon name="camera" />
-					</button>
-				</div>
-			</section>
-			<input
-				ref={fileInput}
-				type="file"
-				accept={imageTypes.join(",")}
-				hidden
-				onChange={async event => {
-					const file = event.currentTarget.files?.[0];
-					event.currentTarget.value = "";
-					if (!file) return;
-					try {
-						navigate("/analysis", { state: { image: await readImage(file) } });
-					} catch (error) {
-						setError(error instanceof Error ? error.message : "圖片無法讀取");
-					}
-				}}
-			/>
-			{error && (
-				<p role="alert" className="form-error">
-					{error}
-				</p>
-			)}
-			<div className="chips">
-				{examples.map((text, index) => (
-					<Link key={text} className="chip" to={`/analysis?example=${index + 1}`}>
-						{text}
-					</Link>
-				))}
-			</div>
 			<DailyEntries />
 			{history.data?.length ? (
 				<section className="section-gap">
@@ -76,10 +31,7 @@ export function Home() {
 					<div className="cards">
 						{history.data.map(item => (
 							<Link key={item.policyId ?? item.title} className="surface policy-link" to={item.policyId ? cardPath(item.policyId) : "/analysis"}>
-								<div>
-									<strong>{item.title}</strong>
-									<p>{item.tags.map(tag => "#" + tag).join(" ")}</p>
-								</div>
+								<strong>{item.title}</strong>
 								<Icon name="next" />
 							</Link>
 						))}
@@ -134,7 +86,8 @@ const resultsHeading = "以下是你可能感興趣的公共政策";
 const generationSteps = [
 	{ stage: "policies", label: "找到相關政策" },
 	{ stage: "evidence", label: "追溯相關法規與統計數據" },
-	{ stage: "writing", label: "生成分析頁" }
+	{ stage: "writing", label: "生成分析頁" },
+	{ stage: "photo", label: "尋找政策主題照片" }
 ] as const;
 type Generation = { percent: number; stage: Models["GenerationEvent"]["stage"]; error?: string };
 
@@ -225,23 +178,22 @@ export function Analysis() {
 	);
 }
 
-function AnalysisConversation() {
+function AnalysisConversation({ home = false }: { home?: boolean }) {
+	const account = useAccount();
 	const cache = useQueryClient();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const [params] = useSearchParams();
-	const [description, setDescription] = useState(params.get("description") ?? (params.has("example") ? exampleText : ""));
-	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>("text");
+	const [description, setDescription] = useState<string>(location.state?.draft?.description ?? params.get("description") ?? (params.has("example") ? exampleText : ""));
+	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>(location.state?.draft?.input ?? "text");
 	const [turns, setTurns] = useState<Turn[]>([]);
 	const [pending, setPending] = useState<Turn>();
+	const [failedTurn, setFailedTurn] = useState<Turn>();
 	const [started, setStarted] = useState(false);
 	const [error, setError] = useState("");
-	const [analysisNotice, setAnalysisNotice] = useState("");
-	const [voice, setVoice] = useState(params.has("voice"));
 	const [recording, setRecording] = useState(false);
-	const [transcript, setTranscript] = useState("");
 	const [seconds, setSeconds] = useState(0);
-	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(location.state?.image);
+	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(location.state?.draft?.image ?? location.state?.image);
 	const [readingImage, setReadingImage] = useState(false);
 	const [finishing, setFinishing] = useState(false);
 	const [generation, setGeneration] = useState<Generation>();
@@ -252,10 +204,11 @@ function AnalysisConversation() {
 	const tail = useRef<HTMLDivElement>(null);
 	const currentRequest = useRef<AbortController | null>(null);
 	const composer = useRef<HTMLFormElement>(null);
+	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const previousComposerTop = useRef<number | undefined>(undefined);
 
 	useEffect(() => {
-		if (location.state?.image) navigate(location.pathname + location.search, { replace: true, state: null });
+		if (location.state?.image || location.state?.draft) navigate(location.pathname + location.search, { replace: true, state: null, viewTransition: false });
 	}, [location.pathname, location.search, location.state, navigate]);
 
 	useEffect(() => {
@@ -272,7 +225,7 @@ function AnalysisConversation() {
 
 	useEffect(() => {
 		if (turns.length || pending) tail.current?.scrollIntoView({ block: "end" });
-	}, [turns.length, pending, voice]);
+	}, [turns.length, pending]);
 
 	useLayoutEffect(() => {
 		const field = composer.current;
@@ -286,7 +239,8 @@ function AnalysisConversation() {
 
 	useEffect(() => {
 		if (!recording) return;
-		const timer = setInterval(() => setSeconds(value => value + 1), 1000);
+		const start = performance.now();
+		const timer = setInterval(() => setSeconds(Math.floor((performance.now() - start) / 1000)), 200);
 		return () => clearInterval(timer);
 	}, [recording]);
 
@@ -296,7 +250,6 @@ function AnalysisConversation() {
 		const SpeechRecognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 		if (!SpeechRecognition) {
 			setError("此瀏覽器無法使用語音輸入，請改用文字輸入。");
-			setVoice(false);
 			return;
 		}
 		const recognition = new SpeechRecognition();
@@ -308,11 +261,11 @@ function AnalysisConversation() {
 			finalTranscript.current = Array.from(event.results)
 				.map(item => item[0].transcript)
 				.join("");
-			setTranscript(finalTranscript.current);
 		};
 		recognition.onend = () => {
 			setRecording(false);
 			if (keepOnEnd.current) finishVoice();
+			recorder.current = null;
 		};
 		recognition.onerror = () => {
 			keepOnEnd.current = false;
@@ -321,10 +274,8 @@ function AnalysisConversation() {
 			setError("無法取得語音，請確認麥克風權限。");
 		};
 		finalTranscript.current = "";
-		keepOnEnd.current = false;
-		setTranscript("");
+		keepOnEnd.current = true;
 		setSeconds(0);
-		setVoice(true);
 		try {
 			recognition.start();
 			setRecording(true);
@@ -341,23 +292,10 @@ function AnalysisConversation() {
 			setDescription(previous => [previous.trim(), captured].filter(Boolean).join("\n").slice(0, 2000));
 			setInput("voice");
 		}
-		setVoice(false);
 	}
 
-	function endVoice(keep: boolean) {
-		if (!keep) {
-			keepOnEnd.current = false;
-			recorder.current?.abort();
-			setFinishing(false);
-			setRecording(false);
-			setVoice(false);
-			return;
-		}
-		if (!recording) {
-			finishVoice();
-			return;
-		}
-		keepOnEnd.current = true;
+	function stopVoice() {
+		if (!recording) return;
 		setFinishing(true);
 		recorder.current?.stop();
 	}
@@ -376,7 +314,7 @@ function AnalysisConversation() {
 			});
 			if (!pageId) throw new Error(failure ?? "這次沒有生成成功，請再試一次");
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
-			navigate(cardPath(pageId));
+			navigate(cardPath(pageId), { state: { from: location.pathname + location.search } });
 		} catch (error) {
 			if (!request.signal.aborted) setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: error instanceof Error ? error.message : "暫時無法生成分析頁" }));
 		} finally {
@@ -385,11 +323,15 @@ function AnalysisConversation() {
 	}
 
 	async function submit(choice?: Models["Choice"]) {
-		if (currentRequest.current || readingImage) return;
+		if (currentRequest.current || readingImage || recording || finishing || account.isPending) return;
 		const text = choice?.label ?? description.trim();
 		const attached = choice ? undefined : image;
 		if (!text && !attached) {
 			setError("請先輸入內容");
+			return;
+		}
+		if (!account.data) {
+			navigate("/login", { state: { returnTo: location.pathname + location.search, draft: { description, image, input } } });
 			return;
 		}
 		const turn = { text, image: attached };
@@ -409,6 +351,7 @@ function AnalysisConversation() {
 			previousComposerTop.current = composer.current?.getBoundingClientRect().top;
 			setStarted(true);
 		}
+		setFailedTurn(undefined);
 		setPending(turn);
 		try {
 			const response = await api.POST("/api/analysis", {
@@ -418,13 +361,14 @@ function AnalysisConversation() {
 			if (!response.data) {
 				if (response.response.status === 401) {
 					cache.setQueryData(["account"], null);
+					navigate("/login", { state: { returnTo: location.pathname + location.search, draft: { description, image, input } } });
 					return;
 				}
+				setFailedTurn(turn);
 				setError(response.error?.message ?? "暫時無法使用");
 				return;
 			}
 			const result = response.data;
-			setAnalysisNotice((attached ?? previousImage) && response.response.headers.get("x-policy-analysis-source") === "catalog" ? "這次已依文字搜尋政策。圖片分析暫時無法使用。" : "");
 			setTurns(previous => [...previous, { ...turn, result }]);
 			if (!choice) {
 				setDescription("");
@@ -438,52 +382,47 @@ function AnalysisConversation() {
 				await generate(result.plan);
 			}
 		} catch {
-			if (!request.signal.aborted) setError("暫時無法使用");
+			if (!request.signal.aborted) {
+				setFailedTurn(turn);
+				setError("暫時無法使用");
+			}
 		} finally {
 			currentRequest.current = null;
 			setPending(undefined);
 		}
 	}
 
-	if (voice)
-		return (
-			<>
-				<Header back>語音輸入</Header>
-				<div className="surface voice-transcript" aria-live="polite">
-					{transcript}
-				</div>
-				<div className="wave" aria-hidden="true">
-					{[14, 23, 40, 56, 35, 49, 68, 40, 28, 54, 43, 29, 13, 30, 18].map((height, index) => (
-						<span key={index} style={{ height }} />
-					))}
-				</div>
-				<p className="timer">
-					{String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
-				</p>
-				{error && <p role="alert">{error}</p>}
-				{recording || transcript ? (
-					<button className="primary wide" type="button" disabled={finishing} onClick={() => endVoice(true)}>
-						停止錄音
-					</button>
-				) : (
-					<button className="primary wide" type="button" onClick={startVoice}>
-						語音輸入
-					</button>
-				)}
-				<button className="secondary wide" type="button" onClick={() => endVoice(false)}>
-					取消
-				</button>
-			</>
-		);
-
-	const messages = pending ? [...turns, pending] : turns;
+	const lastTurn = pending ?? failedTurn;
+	const messages = lastTurn ? [...turns, lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
 	const label = started ? "補充說明" : inputLabel;
+	function leaveConversation() {
+		currentRequest.current?.abort();
+		currentRequest.current = null;
+		transitionContent(() => {
+			setStarted(false);
+			setTurns([]);
+			setPending(undefined);
+			setFailedTurn(undefined);
+			setError("");
+			setGeneration(undefined);
+			window.scrollTo(0, 0);
+		});
+	}
 	return (
-		<>
-			<Header back>{pending || (generation && !generation.error) ? "分析中" : "新的分析"}</Header>
+		<div className={started ? "analysis-layout analysis-started" : "analysis-layout"}>
+			{home && !started ? (
+				<header className="home-brand">
+					<h1>
+						<img src={wordmark} width={129} height={43} alt="日常政策所" />
+					</h1>
+				</header>
+			) : (
+				<Header back onBack={home ? leaveConversation : undefined}>
+					{pending || (generation && !generation.error) ? "分析中" : "新的分析"}
+				</Header>
+			)}
 			<div className={started ? "conversation" : "conversation conversation-empty"} role="log" aria-live="polite">
-				{analysisNotice && <p className="metadata">{analysisNotice}</p>}
 				{messages.map(({ text, image, result }, index) => (
 					<div className="conversation-turn" key={index}>
 						<div className="surface conversation-user">
@@ -537,7 +476,9 @@ function AnalysisConversation() {
 					</p>
 				)}
 				<div className="surface composer-field">
+					{home && !started && <h2>今天，遇到了什麼事？</h2>}
 					<textarea
+						ref={inputRef}
 						value={description}
 						onChange={event => setDescription(event.target.value)}
 						aria-label={label}
@@ -552,13 +493,25 @@ function AnalysisConversation() {
 						</button>
 					)}
 					<div className="form-actions">
-						<button className="icon-button" type="button" aria-label="語音輸入" disabled={busy} onClick={startVoice}>
-							<MicrophoneIcon className="icon" aria-hidden="true" />
-						</button>
 						<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => fileInput.current?.click()}>
 							<Icon name="camera" />
 						</button>
-						<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage}>
+						<button
+							className="icon-button"
+							type="button"
+							aria-label={recording ? "停止錄音" : "語音輸入"}
+							data-recording={recording}
+							disabled={busy || finishing}
+							onClick={recording ? stopVoice : startVoice}
+						>
+							{recording ? <StopIcon className="icon" weight="fill" aria-hidden="true" /> : <MicrophoneIcon className="icon" aria-hidden="true" />}
+						</button>
+						{recording && (
+							<span className="recording-time" role="timer" aria-label="錄音時間">
+								{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
+							</span>
+						)}
+						<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage || recording || finishing}>
 							<Icon name="send" />
 						</button>
 					</div>
@@ -584,6 +537,26 @@ function AnalysisConversation() {
 					}}
 				/>
 			</form>
-		</>
+			{home && !started && (
+				<>
+					<div className="surface composer-examples" aria-label="問題範例">
+						{examples.map(text => (
+							<button
+								key={text}
+								className="chip"
+								type="button"
+								onClick={() => {
+									setDescription(text);
+									inputRef.current?.focus();
+								}}
+							>
+								{text}
+							</button>
+						))}
+					</div>
+					<HomeExtras showHistory={Boolean(account.data)} />
+				</>
+			)}
+		</div>
 	);
 }

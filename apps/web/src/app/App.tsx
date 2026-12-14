@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from "react-router-dom";
 import { Following, Login, Profile } from "./Account";
 import { Admin } from "./Admin";
 import { Analysis, Home } from "./Analysis";
@@ -20,29 +20,32 @@ function Screens() {
 		<>
 			{showDesktopNavigation && <Navigation desktopOnly={!showNavigation} />}
 			<main className={screenClass}>
-				<Routes>
-					<Route index element={<Home />} />
-					<Route path="/analysis" element={<Analysis />} />
-					<Route path="/daily/:feature/:id?" element={<Daily />} />
-					<Route path="/explore" element={<Explore />} />
-					<Route path="/policies/:id" element={<Policy key={pathname} />} />
-					<Route path="/pages/:id" element={<Policy key={pathname} questionPage />} />
-					<Route path="/following" element={<Following />} />
-					<Route path="/me" element={<Profile />} />
-					<Route path="/admin" element={<Admin />} />
-					<Route path="/login" element={<Login key="login" />} />
-					<Route path="/register" element={<Login key="register" register />} />
-					<Route path="*" element={<Navigate to="/" replace />} />
-				</Routes>
+				<Outlet />
 			</main>
 		</>
 	);
 }
 
+const router = createBrowserRouter([
+	{
+		element: <Screens />,
+		children: [
+			{ index: true, element: <Home /> },
+			{ path: "analysis", element: <Analysis /> },
+			{ path: "daily/:feature/:id?", element: <Daily /> },
+			{ path: "explore", element: <Explore /> },
+			{ path: "policies/:id", element: <Policy /> },
+			{ path: "pages/:id", element: <Policy questionPage /> },
+			{ path: "following", element: <Following /> },
+			{ path: "me", element: <Profile /> },
+			{ path: "admin", element: <Admin /> },
+			{ path: "login", element: <Login key="login" /> },
+			{ path: "register", element: <Login key="register" register /> },
+			{ path: "*", element: <Navigate to="/" replace /> }
+		]
+	}
+]);
+
 export function App() {
-	return (
-		<BrowserRouter>
-			<Screens />
-		</BrowserRouter>
-	);
+	return <RouterProvider router={router} />;
 }

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 314 126" width="314" height="126">
+  <svg preserveAspectRatio="none" overflow="visible" width="85.97" height="108.01" viewBox="0 0 86 108" fill="none" x="114.01" y="9.0">
+    <path d="M43 0L86 18V56C83.3333 77.3333 69 94.6667 43 108C17 94.6667 2.66667 77.3333 0 56V18L43 0Z" fill="#181616" />
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="54.01" height="38.0" viewBox="0 0 54 38" fill="none" x="130.0" y="42.0">
+    <path d="M50 0H4C1.79086 0 0 1.79086 0 4V34C0 36.2091 1.79086 38 4 38H50C52.2091 38 54 36.2091 54 34V4C54 1.79086 52.2091 0 50 0Z" fill="#FAFAF9" />
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="54.01" height="8.0" viewBox="0 0 54 8" fill="none" x="130.0" y="50.0">
+    <path d="M54 0H0V8H54V0Z" fill="#FAFAF9" />
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="16.99" height="5.0" viewBox="0 0 17 5" fill="none" x="138.0" y="68.0">
+    <path d="M17 0H0V5H17V0Z" fill="#181616" />
+  </svg>
+</svg>

@@ -1,8 +1,10 @@
 import { ArrowClockwiseIcon, ArrowRightIcon, CardsIcon, ClockCounterClockwiseIcon, QuestionIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
+import { Navigate, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { api, type Models } from "./api";
+import { DailyArt } from "./DailyArt";
+import { Link, transitionContent } from "./motion";
 import { Button, cardPath, Header } from "./parts";
 
 const experiences = {
@@ -81,9 +83,13 @@ function DailyEntry({ feature }: { feature: Feature }) {
 				<strong>{feature === "cards" ? "本日抽卡" : action}</strong>
 				{feature === "cards" && <span>抽開卡包，看看有哪些解方。</span>}
 			</span>
-			<span className="daily-icon" aria-hidden="true">
-				<Icon size={26} weight="duotone" />
-			</span>
+			{feature === "cards" ? (
+				<PackArt miniature />
+			) : (
+				<span className="daily-icon" aria-hidden="true">
+					<Icon size={26} weight="duotone" />
+				</span>
+			)}
 		</Link>
 	);
 }
@@ -125,31 +131,62 @@ function References({ sources }: { sources: Models["Citation"][] }) {
 }
 
 function ReadAnalysis({ id }: { id?: string }) {
+	const location = useLocation();
 	return id ? (
-		<Link className="primary daily-action" to={cardPath(id)}>
+		<Link className="primary daily-action" to={cardPath(id)} state={{ from: location.pathname + location.search }}>
 			閱讀完整分析 <ArrowRightIcon size={18} aria-hidden="true" />
 		</Link>
 	) : null;
 }
 
+function PackArt({ miniature = false }: { miniature?: boolean }) {
+	return (
+		<span className={miniature ? "pack-art pack-art-small" : "pack-art"} aria-hidden="true">
+			<span className="pack-masthead">DAILY POLICY / DESTINY</span>
+			<strong>人生慘局卡</strong>
+			<span className="pack-question">?</span>
+			<span className="pack-imprint">天崩開局 政策救局</span>
+		</span>
+	);
+}
+
 function Crisis({ card }: { card: Models["CrisisCard"] }) {
-	const [stage, setStage] = useState<"sealed" | "front" | "back">("sealed");
+	const [stage, setStage] = useState<"sealed" | "opening" | "front" | "back">("sealed");
 	const flipped = stage === "back";
-	if (stage === "sealed")
+	const open = () => {
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) setStage("front");
+		else setStage("opening");
+	};
+	if (stage === "sealed" || stage === "opening")
 		return (
-			<article className="surface daily-story daily-pack">
-				<CardsIcon size={54} weight="duotone" aria-hidden="true" />
+			<section className="daily-unseal">
 				<h2>本日抽卡</h2>
-				<Button onClick={() => setStage("front")}>拆開今日卡包</Button>
-			</article>
+				<p>點擊卡包，拆開封口</p>
+				<button
+					className="daily-pack"
+					type="button"
+					aria-label="拆開今日卡包"
+					disabled={stage === "opening"}
+					data-opening={stage === "opening"}
+					onClick={open}
+					onAnimationEnd={event => {
+						if (event.target === event.currentTarget) transitionContent(() => setStage("front"));
+					}}
+				>
+					<PackArt />
+				</button>
+				<p className="metadata">今日隨機卡 / 尚未拆封</p>
+			</section>
 		);
+
 	return (
 		<>
-			<article className="surface daily-story" aria-live="polite">
+			<article className="surface daily-story collectible-face" data-side={flipped ? "back" : "front"} aria-live="polite">
 				<p className="metadata">
-					{card.category.lifeDomain} · {card.category.crisisTypeLabel}
+					{flipped ? "RESCUE" : "BAD ENDING"} / {card.category.crisisTypeLabel}
 				</p>
 				<h2>{flipped ? card.back.title : card.front.title}</h2>
+				<DailyArt picture={flipped ? card.back.illustration : card.front.illustration} kind={flipped ? "rescue" : "incident"} />
 				{flipped ? (
 					card.back.solutions.map(solution => (
 						<section className="daily-part" key={solution.policy.id + solution.problem}>
@@ -169,7 +206,7 @@ function Crisis({ card }: { card: Models["CrisisCard"] }) {
 						</a>
 					</>
 				)}
-				<Button variant={flipped ? "secondary" : "primary"} onClick={() => setStage(flipped ? "front" : "back")}>
+				<Button variant={flipped ? "secondary" : "primary"} onClick={() => transitionContent(() => setStage(flipped ? "front" : "back"))}>
 					{flipped ? "回到故事" : card.front.cta}
 				</Button>
 			</article>
@@ -182,34 +219,42 @@ function Quiz({ question }: { question: Models["QuizQuestion"] }) {
 	const [params, setParams] = useSearchParams();
 	const choice = params.get("answer");
 	const option = question.options.find(item => item.optionId === choice);
-	return (
-		<>
-			<article className="surface daily-story">
-				<p className="metadata">
-					{question.category.lifeDomain} · {question.category.questionTypeLabel}
+	if (option)
+		return (
+			<article className="daily-story daily-feedback daily-feedback-result" aria-live="polite">
+				<p className="metadata">每日一政策 · {question.category.lifeDomain}</p>
+				<p className="surface daily-picked">
+					{option.optionId} ｜ {option.text}
 				</p>
-				<h2>{question.question}</h2>
-				<p>{question.scenario}</p>
-				<div className="daily-options" role="group" aria-label="選擇回答">
-					{question.options.map(item => (
-						<Button key={item.optionId} variant="secondary" aria-pressed={item.optionId === choice} onClick={() => setParams({ answer: item.optionId }, { replace: true })}>
-							<span>{item.optionId}</span> {item.text}
-						</Button>
-					))}
-				</div>
+				{question.hasCorrectAnswer && <p className="metadata">{choice === question.correctOptionId ? "答對了" : "看完說明，再試一次"}</p>}
+				<h2>{option.feedback.title}</h2>
+				<DailyArt picture={option.feedback.illustration} kind="quiz" />
+				<p>{option.feedback.policyExplanation}</p>
+				<p>{option.feedback.everydayRelevance}</p>
+				<h3>你可以怎麼做？</h3>
+				<p>{option.feedback.suggestedActionOrTradeoff}</p>
+				<References sources={option.feedback.sources} />
+				<ReadAnalysis id={question.analysisPageId} />
+				<Button variant="secondary" onClick={() => transitionContent(() => setParams({}, { replace: true }))}>
+					回到選項
+				</Button>
 			</article>
-			{option && (
-				<article className="surface daily-story" aria-live="polite">
-					{question.hasCorrectAnswer && <p className="metadata">{choice === question.correctOptionId ? "答對了" : "看完說明，再試一次"}</p>}
-					<h2>{option.feedback.title}</h2>
-					<p>{option.feedback.policyExplanation}</p>
-					<p>{option.feedback.everydayRelevance}</p>
-					<p>{option.feedback.suggestedActionOrTradeoff}</p>
-					<References sources={option.feedback.sources} />
-					<ReadAnalysis id={question.analysisPageId} />
-				</article>
-			)}
-		</>
+		);
+	return (
+		<article className="surface daily-story daily-feedback">
+			<p className="metadata">
+				{question.category.lifeDomain} · {question.category.questionTypeLabel}
+			</p>
+			<h2>{question.question}</h2>
+			<p>{question.scenario}</p>
+			<div className="daily-options" role="group" aria-label="選擇回答">
+				{question.options.map(item => (
+					<Button key={item.optionId} variant="secondary" onClick={() => transitionContent(() => setParams({ answer: item.optionId }, { replace: true }))}>
+						<span>{item.optionId}</span> {item.text}
+					</Button>
+				))}
+			</div>
+		</article>
 	);
 }
 
@@ -220,11 +265,15 @@ function Timeline({ card }: { card: Models["TimelineCard"] }) {
 		["施行", card.event.dates.effective]
 	];
 	return (
-		<article className="surface daily-story">
+		<article className="daily-story timeline-story">
 			<p className="metadata">
 				{card.category.lifeDomain} · {card.event.type}
 			</p>
-			<h2>{card.home.title}</h2>
+			<header className="surface timeline-heading">
+				{(card.event.dates.effective ?? card.event.dates.promulgated) && <time>{(card.event.dates.effective ?? card.event.dates.promulgated)?.replaceAll("-", " / ")}</time>}
+				<h2>{card.story.eventTitle}</h2>
+			</header>
+			<DailyArt picture={card.home.illustration} kind="timeline" />
 			<p>{card.home.summary}</p>
 			<dl className="daily-dates">
 				{dates.map(

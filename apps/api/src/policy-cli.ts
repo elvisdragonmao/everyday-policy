@@ -15,6 +15,7 @@ import { analyzeConversation, analyzeFixed, pageFromQuestion, type EvalCase, typ
 import { isPolicyId } from "./features/policies/catalog.js";
 import { importCover } from "./features/policies/covers.js";
 import { generate } from "./features/policies/generate.js";
+import { importPhotos, photoStorage } from "./features/policies/photo-covers.js";
 import { fingerprint, publish } from "./features/policies/publication.js";
 import { seedDemo } from "./features/policies/seed.js";
 import { auditQuestions } from "./features/quiz/audit.js";
@@ -30,6 +31,7 @@ const usage = `Usage:
   policy-cli seed
   policy-cli publish-daily-pages
   policy-cli cover <policy ID> < cover.json
+  policy-cli import-photo-covers <directory>
   policy-cli generate <policy ID> [mock|codex|claude] [model]
   policy-cli publish <file.json>
   policy-cli smoke <codex|claude>
@@ -82,7 +84,8 @@ if (command && pageCommands.has(command)) {
 	if (result?.ok !== true) throw new Error("The native CLI returned an unexpected smoke-test result");
 	console.info({ provider, validResponse: true });
 } else {
-	const db = createPool(readConfig());
+	const config = readConfig();
+	const db = createPool(config);
 	try {
 		if (command === "seed") {
 			console.info(await seedDemo(db));
@@ -90,6 +93,14 @@ if (command && pageCommands.has(command)) {
 			console.info(await publishDailyPages(db));
 		} else if (command === "cover" && value && isPolicyId(value)) {
 			console.info(await importCover(db, value, process.stdin));
+		} else if (command === "import-photo-covers" && value) {
+			const storage = await photoStorage(config);
+			if (!storage) throw new Error("COVER_S3_ENDPOINT is required");
+			try {
+				console.info(await importPhotos(db, storage, value));
+			} finally {
+				storage.destroy();
+			}
 		} else if (command === "generate" && value) {
 			console.info(await generate(db, value, mode === "mock" ? mode : providerSchema.parse(mode), model));
 		} else if (command === "publish" && value) {

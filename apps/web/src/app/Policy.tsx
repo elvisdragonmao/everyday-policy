@@ -1,8 +1,9 @@
 import { ArrowDownIcon, ArrowLeftIcon, ArrowRightIcon, ArrowUpIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useRef, useState } from "react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
+import { Link, useNavigate } from "./motion";
 import { EditorialPolicyCard, Icon } from "./parts";
 
 type Page = Models["PolicyPage"];
@@ -122,7 +123,7 @@ function Timeline({ scheme, popup = false }: { scheme: Models["Scheme"]; popup?:
 /** A policy page, or with `questionPage` a page generated from a user's question (same layout). */
 export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	const { id = "" } = useParams();
-	const { pathname } = useLocation();
+	const { pathname, state } = useLocation();
 	// Following and the card ID use "page-<id>" for question pages.
 	const key = questionPage ? "page-" + id : id;
 	const navigate = useNavigate();
@@ -145,15 +146,15 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id: key } }, signal })).data?.followed ?? false
 	});
 	const isFollowed = following.data ?? false;
-	const reactionKey = ["policy-reaction", id];
+	const reactionKey = ["policy-reaction", key];
+	const reactionPath = questionPage ? "/api/pages/{id}/reaction" : "/api/policies/{id}/reaction";
 	const reaction = useQuery({
 		queryKey: reactionKey,
-		enabled: !questionPage,
-		queryFn: async ({ signal }) => (await api.GET("/api/policies/{id}/reaction", { ...policyPath, signal })).data?.reaction ?? null
+		queryFn: async ({ signal }) => (await api.GET(reactionPath, { ...policyPath, signal })).data?.reaction ?? null
 	});
 	const updateReaction = useMutation({
 		mutationFn: async (value: Models["PolicyReaction"]) => {
-			const { response } = await api.PUT("/api/policies/{id}/reaction", { ...policyPath, body: { reaction: reaction.data === value ? "clear" : value } });
+			const { response } = await api.PUT(reactionPath, { ...policyPath, body: { reaction: reaction.data === value ? "clear" : value } });
 			if (response.status === 401) {
 				navigate("/login", { state: { returnTo: pathname } });
 				return;
@@ -176,10 +177,11 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	});
 
 	const page = pageQuery.data;
+	const from = typeof state?.from === "string" && /^\/(?![/\\])/.test(state.from) ? state.from : "/explore";
 	const back = (
-		<Link className="policy-back" to="/explore">
+		<Link className="policy-back" to={from}>
 			<ArrowLeftIcon size={19} aria-hidden="true" />
-			返回探索
+			{from === "/explore" ? "返回探索" : from === "/" ? "返回首頁" : "返回上頁"}
 		</Link>
 	);
 	if (!page)
@@ -198,6 +200,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 		<>
 			<article className="policy-page">
 				{back}
+				<p className="policy-kicker">公共政策分析</p>
 				<div className="policy-title">
 					<h1>
 						{titleParts.map(part => (
@@ -215,9 +218,26 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 					{page.asOf.replaceAll("-", ".")} 更新
 				</p>
 				{toggle.isError && <p role="alert">{toggle.error.message}</p>}
+				{page.cover && (
+					<figure className="policy-photo">
+						<img className="cover" src={page.cover.src} alt={page.cover.alt} />
+						{page.cover.credit && (
+							<figcaption className="metadata">
+								{page.cover.src.startsWith("/api/photo-covers/") && "主題照片 · "}
+								{page.cover.creditUrl ? (
+									<a href={page.cover.creditUrl} target="_blank" rel="noreferrer">
+										{page.cover.credit} ↗
+									</a>
+								) : (
+									page.cover.credit
+								)}
+							</figcaption>
+						)}
+					</figure>
+				)}
 				{page.summary.length > 0 && (
 					<section className="summary">
-						<h3>TL;DR</h3>
+						<h3>重點摘要</h3>
 						<ul>
 							{page.summary.map(item => (
 								<li key={item.text}>
@@ -228,7 +248,8 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						</ul>
 					</section>
 				)}
-				{!questionPage && (
+				<section className="surface policy-feedback">
+					<h2>這件事你在乎嗎？</h2>
 					<div className="reactions">
 						{reactions.map(({ value, label, Arrow }) => (
 							<button
@@ -244,9 +265,8 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 							</button>
 						))}
 					</div>
-				)}
+				</section>
 				{updateReaction.isError && <p role="alert">{updateReaction.error.message}</p>}
-				{page.cover && <img className="cover" src={page.cover.src} alt={page.cover.alt} />}
 				<section className="contents" id="contents" aria-label="目錄">
 					<h3>目錄</h3>
 					<div>
@@ -320,14 +340,6 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 							{doc.publisher && <span className="metadata">{doc.publisher}</span>}
 						</a>
 					))}
-					{page.cover?.credit &&
-						(page.cover.creditUrl ? (
-							<a className="metadata" href={page.cover.creditUrl} target="_blank" rel="noreferrer">
-								{page.cover.credit} ↗
-							</a>
-						) : (
-							<p className="metadata">{page.cover.credit}</p>
-						))}
 				</section>
 
 				{page.relatedPolicies.length > 0 && (

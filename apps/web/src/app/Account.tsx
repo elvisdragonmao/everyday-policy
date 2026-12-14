@@ -1,7 +1,8 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { api, useAccount } from "./api";
+import { Link, useNavigate } from "./motion";
 import { Header, Icon, PolicyLink } from "./parts";
 
 export function Login({ register = false }: { register?: boolean }) {
@@ -39,7 +40,7 @@ export function Login({ register = false }: { register?: boolean }) {
 								cache.invalidateQueries({ queryKey: ["policy-reaction"] })
 							]);
 							const returnTo: unknown = location.state?.returnTo;
-							navigate(typeof returnTo === "string" && /^\/(?![/\\])/.test(returnTo) ? returnTo : "/", { replace: true });
+							navigate(typeof returnTo === "string" && /^\/(?![/\\])/.test(returnTo) ? returnTo : "/", { replace: true, state: { draft: location.state?.draft } });
 						} catch {
 							setError("暫時無法使用");
 						} finally {
@@ -125,17 +126,34 @@ export function Profile() {
 	return (
 		<>
 			<Header>我的</Header>
-			<section className="surface account-stats">
-				<h2>使用統計</h2>
-				<div>
-					<span>分析次數</span>
-					<strong>{account.data?.analysisCount ?? 0}</strong>
-				</div>
-				<div>
-					<span>語音輸入次數</span>
-					<strong>{account.data?.voiceCount ?? 0}</strong>
-				</div>
-			</section>
+			{account.isPending && <p role="status">正在確認登入狀態…</p>}
+			{account.data && (
+				<>
+					<section className="surface account-identity" aria-label="目前帳號">
+						<span className="account-avatar" aria-hidden="true">
+							<Icon name="user" />
+						</span>
+						<div>
+							<p className="metadata">目前登入帳號</p>
+							<strong>{account.data.email}</strong>
+						</div>
+					</section>
+					<section className="surface account-stats">
+						<h2>使用統計</h2>
+						<div className="account-metrics">
+							<div>
+								<span>分析次數</span>
+								<strong>{account.data.analysisCount}</strong>
+							</div>
+							<div>
+								<span>語音輸入次數</span>
+								<strong>{account.data.voiceCount}</strong>
+							</div>
+						</div>
+					</section>
+				</>
+			)}
+
 			{(error || account.error) && <p role="alert">{error || account.error?.message}</p>}
 			{account.data ? (
 				<button
@@ -164,9 +182,11 @@ export function Profile() {
 					登出
 				</button>
 			) : (
-				<Link className="secondary wide centered" to="/login" state={{ returnTo: "/me" }}>
-					登入
-				</Link>
+				!account.isPending && (
+					<Link className="secondary wide centered" to="/login" state={{ returnTo: "/me" }}>
+						登入
+					</Link>
+				)
 			)}
 		</>
 	);

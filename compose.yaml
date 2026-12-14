@@ -10,6 +10,8 @@ services:
     init: true
     environment:
       PGHOST: db
+      COVER_S3_ENDPOINT: http://cover-storage:9000
+      COVER_S3_CREDENTIALS_DIR: /run/cover-storage
       DEMO_DATA: ${DEMO_DATA:-false}
       DEFAULT_AI_PROVIDER: ${DEFAULT_AI_PROVIDER:-codex}
       ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}
@@ -23,10 +25,13 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+      cover-seed:
+        condition: service_completed_successfully
     volumes:
       - codex_home:/app/.codex
       - claude_home:/app/.claude
       - admin_secret:/run/everyday-policy-admin:ro
+      - cover_credentials:/run/cover-storage:ro
     expose:
       - "3000"
     healthcheck:
@@ -53,6 +58,66 @@ services:
     command: ["pnpm", "db:migrate", "up"]
     restart: "no"
 
+  cover-credentials:
+    image: node:24.15.0-bookworm-slim
+    network_mode: none
+    volumes:
+      - cover_credentials:/run/cover-storage
+    command:
+      - node
+      - -e
+      - |
+        const { randomBytes } = require('node:crypto')
+        const fs = require('node:fs')
+        fs.chmodSync('/run/cover-storage', 0o711)
+        for (const [name, bytes] of [['access-key', 12], ['secret-key', 20]]) {
+          const file = '/run/cover-storage/' + name
+          if (!fs.existsSync(file)) {
+            fs.writeFileSync(file + '.new', randomBytes(bytes).toString('hex'), { mode: 0o440, flag: 'w' })
+            fs.renameSync(file + '.new', file)
+          }
+          fs.chownSync(file, 1000, 10001)
+        }
+    restart: "no"
+
+  cover-storage:
+    image: rustfs/rustfs:1.0.6@sha256:ee717072290bec9b11abfc0365f8310b00df1cd9b3639943edae47bdef05044a
+    environment:
+      RUSTFS_ACCESS_KEY_FILE: /run/cover-storage/access-key
+      RUSTFS_SECRET_KEY_FILE: /run/cover-storage/secret-key
+      RUSTFS_CONSOLE_ENABLE: "false"
+    depends_on:
+      cover-credentials:
+        condition: service_completed_successfully
+    volumes:
+      - cover_credentials:/run/cover-storage:ro
+      - cover_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:9000/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  cover-seed:
+    build:
+      context: .
+      target: build
+    environment:
+      PGHOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
+      COVER_S3_ENDPOINT: http://cover-storage:9000
+      COVER_S3_CREDENTIALS_DIR: /run/cover-storage
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      cover-storage:
+        condition: service_healthy
+    volumes:
+      - cover_credentials:/run/cover-storage:ro
+    command: ["node", "apps/api/dist/policy-cli.js", "import-photo-covers", "apps/api/data/photo-covers"]
+    restart: "no"
+
   db:
     image: paradedb/paradedb:0.27.1-pg17@sha256:8e5483653e2af1b904428dd025e4ac9564c01a4e10d3af196e73537f8cb94c3f
     environment:
@@ -76,3 +141,5 @@ volumes:
   codex_home:
   claude_home:
   admin_secret:
+  cover_credentials:
+  cover_data:

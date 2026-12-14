@@ -3,7 +3,9 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
+import { pageWithPhoto, readPhotos } from "../policies/photo-covers.js";
 import { generateQuestionPage } from "./generate-page.js";
+import { registerReactions } from "./reactions.js";
 import { pageKey, questionPage } from "./store.js";
 
 /** Pages generating at once across all users: they share one AI account. */
@@ -11,13 +13,14 @@ const maxRunning = 2;
 /** Pages one account may generate per day. */
 const dailyLimit = 10;
 
-export function registerPageRoutes(app: FastifyInstance, db: Pool) {
+export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers = false) {
 	const running = new Set<string>();
+	registerReactions(app, db, "pages", async id => /^[1-9]\d{0,17}$/.test(id) && questionPage(db, id));
 
 	app.get<{ Params: { id: string } }>("/api/pages/:id", async (request, reply) => {
 		const page = await questionPage(db, request.params.id);
 		if (!page) return problem(reply, 404, "page_missing", "找不到這個分析頁");
-		return reply.send(page);
+		return reply.send(photoCovers ? pageWithPhoto(page, await readPhotos(db)) : page);
 	});
 
 	/**

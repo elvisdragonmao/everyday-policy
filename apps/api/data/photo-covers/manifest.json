@@ -1,0 +1,114 @@
+[
+	{
+		"key": "taipei-hospital",
+		"category": "醫療健康",
+		"keywords": ["健保", "醫療", "醫院", "病患", "長照", "藥", "醫師"],
+		"alt": "臺大醫院院區外觀",
+		"credit": "CEphoto, Uwe Aranas · CC BY-SA 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Taipei_Taiwan_National-Taiwan-University-Hospital-05.jpg"
+	},
+	{
+		"key": "taipei-elder-residence",
+		"category": "社會福利",
+		"keywords": ["老人", "長輩", "社會福利", "托育", "福利", "照顧", "敬老"],
+		"alt": "臺北市大龍老人住宅",
+		"credit": "Solomon203 · CC BY-SA 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Taipei_City_Dalong_Elderly_Residence_20160521.jpg"
+	},
+	{
+		"key": "taipei-library",
+		"category": "教育文化",
+		"keywords": ["教育", "圖書", "文化", "學校", "就學", "學生", "閱讀"],
+		"alt": "臺北市立圖書館北投分館",
+		"credit": "FireFeather · CC BY-SA 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Taipei_Public_Library_Beitou_Branch,_Taipei,_Taiwan.jpg"
+	},
+	{
+		"key": "taipei-library-interior",
+		"category": "教育文化",
+		"keywords": ["學習", "學生", "圖書", "教育", "閱讀"],
+		"alt": "北投圖書分館內部的閱覽空間",
+		"credit": "Wpcpey · CC BY 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Taipei_Public_Library_Beitou_Branch_Interior_2015.jpg"
+	},
+	{
+		"key": "dongmen-market",
+		"category": "財政經濟",
+		"keywords": ["市場", "經濟", "稅", "商業", "零售", "物價", "攤販"],
+		"alt": "臺北東門市場的店鋪",
+		"credit": "Banzai Hiroaki · CC BY 2.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Taipei_Dongmen_Market_20090321.jpg"
+	},
+	{
+		"key": "taichung-construction",
+		"category": "勞動就業",
+		"keywords": ["職災", "職安", "工地", "勞工", "勞動", "就業", "工資", "僱用", "失業", "勞保"],
+		"alt": "臺中市河南路一帶的工地",
+		"credit": "Tosdos0012 · CC BY-SA 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:A_construction_site_near_Henan_Rd._and_Taiwan_Blvd._in_Taichung.jpg"
+	},
+	{
+		"key": "taipei-metro",
+		"category": "居住交通",
+		"keywords": ["捷運", "通勤", "月票", "公共運輸", "交通"],
+		"alt": "臺北捷運淡水信義線的列車及站台",
+		"credit": "eugene_o · CC BY 2.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:2017-10-23_MRT_train_at_Platform,_Tamsui_Line.jpg"
+	},
+	{
+		"key": "taipei-bus-stop",
+		"category": "居住交通",
+		"keywords": ["客運", "偏鄉", "公車", "交通", "通勤", "公共運輸"],
+		"alt": "臺北街道旁的公車站",
+		"credit": "Adam Jones from Kelowna, BC, Canada · CC BY-SA 2.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Bus_Stop_with_Facade_-_Taipei_-_Taiwan_(40902651763).jpg"
+	},
+	{
+		"key": "taichung-solar",
+		"category": "環境能源",
+		"keywords": ["能源", "電力", "綠電", "環境", "太陽能", "氣候", "減碳"],
+		"alt": "臺中中央公園的太陽能設施",
+		"credit": "SSJF01 · CC BY-SA 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:2022_Solar_panels_at_the_Central_Park_Taichung.jpg"
+	},
+	{
+		"key": "railway-administration",
+		"category": "治理法制",
+		"keywords": ["法令", "治理", "法制", "公務", "公部門", "歷史"],
+		"alt": "臺灣總督府鐵道部歷史建築外的行人穿越道",
+		"credit": "Adam Jones from Kelowna, BC, Canada · CC BY-SA 2.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Railway_Ministry_Building_and_pedestrian_crossing_20190515.jpg"
+	},
+	{
+		"key": "taipei-pedestrian",
+		"category": "其他",
+		"keywords": [],
+		"alt": "臺北街道上的行人",
+		"credit": "Adam Jones from Kelowna, BC, Canada · CC BY-SA 2.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Street_Scene_with_Pedestrian_-_Taipei_-_Taiwan_(47869221951).jpg"
+	},
+	{
+		"key": "wanli-streets",
+		"category": "其他",
+		"keywords": ["住宅", "居住", "租屋", "住家", "偏鄉"],
+		"alt": "新北市萬里區瑪鋉路一帶的街道",
+		"credit": "玄史生 · CC0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Intersection_of_Masuding_Street_and_Masu_Road_at_Wanli_Village,_Wanli_District,_New_Taipei_20170324.jpg"
+	},
+	{
+		"key": "wanhua-streets",
+		"category": "其他",
+		"keywords": ["青年", "生活", "居住"],
+		"alt": "臺北市萬華區峨眉街",
+		"credit": "Bahnfrend · CC BY-SA 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Emei_Street,_Wanha_District,_Taipei,_2023_(02).jpg"
+	},
+	{
+		"key": "zhongxiao-streets",
+		"category": "其他",
+		"keywords": [],
+		"alt": "臺北市忠孝東路街景",
+		"credit": "4300streetcar · CC BY 4.0 · Wikimedia Commons（縮圖）",
+		"creditUrl": "https://commons.wikimedia.org/wiki/File:Zhongxiao_Road_Taipei_September_2023.jpg"
+	}
+]

@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 314 150" width="314" height="150">
+  <svg preserveAspectRatio="none" overflow="visible" width="314.0" height="150.0" viewBox="0 0 314 150" fill="none" x="0.0" y="0.0">
+    <g>
+      <path d="M314 0H0V150H314V0Z" fill="#FAFAF9" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="122.02" height="122.01" viewBox="0 0 122 122" fill="none" x="95.99" y="13.99">
+    <g>
+      <path d="M61 122C94.6894 122 122 94.6894 122 61C122 27.3106 94.6894 0 61 0C27.3106 0 0 27.3106 0 61C0 94.6894 27.3106 122 61 122Z" fill="#E6E5E5" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="111.97" height="68.0" viewBox="0 0 112 68" fill="none" x="101.01" y="43.01">
+    <g>
+      <path d="M105 0H7C3.13401 0 0 3.13401 0 7V61C0 64.866 3.13401 68 7 68H105C108.866 68 112 64.866 112 61V7C112 3.13401 108.866 0 105 0Z" fill="#423E3E" />
+      <path d="M23 19H33V29H43V39H33V49H23V39H13V29H23V19Z" fill="#FAFAF9" />
+      <path d="M96 25H58C57.4477 25 57 25.4477 57 26V30C57 30.5523 57.4477 31 58 31H96C96.5523 31 97 30.5523 97 30V26C97 25.4477 96.5523 25 96 25Z" fill="#FAFAF9" />
+      <path d="M85 38H58C57.4477 38 57 38.4477 57 39V43C57 43.5523 57.4477 44 58 44H85C85.5523 44 86 43.5523 86 43V39C86 38.4477 85.5523 38 85 38Z" fill="#FAFAF9" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="23.99" height="24.0" viewBox="0 0 24 24" fill="none" x="196.0" y="31.99">
+    <g>
+      <path d="M12 24C18.6274 24 24 18.6274 24 12C24 5.37258 18.6274 0 12 0C5.37258 0 0 5.37258 0 12C0 18.6274 5.37258 24 12 24Z" fill="#FAFAF9" />
+      <path d="M5 12L7.5 9.5L11 13L16.5 7.5L19 10L11 18L5 12Z" fill="#423E3E" />
+    </g>
+  </svg>
+</svg>

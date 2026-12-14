@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 314 150" width="314" height="150">
+  <svg preserveAspectRatio="none" overflow="visible" width="314.0" height="150.0" viewBox="0 0 314 150" fill="none" x="0.0" y="0.0">
+    <g>
+      <path d="M314 0H0V150H314V0Z" fill="#FAFAF9" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="115.99" height="116.01" viewBox="0 0 116 116" fill="none" x="99.0" y="17.0">
+    <g>
+      <path d="M58 116C90.0325 116 116 90.0325 116 58C116 25.9675 90.0325 0 58 0C25.9675 0 0 25.9675 0 58C0 90.0325 25.9675 116 58 116Z" fill="#E6E5E5" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="47.98" height="86.01" viewBox="0 0 48 86" fill="none" x="133.01" y="31.99">
+    <g>
+      <path d="M40 0H8C3.58172 0 0 3.58172 0 8V78C0 82.4183 3.58172 86 8 86H40C44.4183 86 48 82.4183 48 78V8C48 3.58172 44.4183 0 40 0Z" fill="#423E3E" />
+      <path d="M29.5 6H18.5C17.6716 6 17 6.67157 17 7.5C17 8.32843 17.6716 9 18.5 9H29.5C30.3284 9 31 8.32843 31 7.5C31 6.67157 30.3284 6 29.5 6Z" fill="#E6E5E5" />
+      <path d="M29.5 77H18.5C17.6716 77 17 77.6716 17 78.5C17 79.3284 17.6716 80 18.5 80H29.5C30.3284 80 31 79.3284 31 78.5C31 77.6716 30.3284 77 29.5 77Z" fill="#E6E5E5" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="30.02" height="29.01" viewBox="0 0 30 29" fill="none" x="141.99" y="49.99">
+    <g>
+      <path d="M4 0H26C28.6667 0 30 1.33333 30 4V18C30 20.6667 28.6667 22 26 22H12L4 29V22C1.33333 22 0 20.6667 0 18V4C0 1.33333 1.33333 0 4 0Z" fill="#FAFAF9" />
+    </g>
+  </svg>
+  <svg preserveAspectRatio="none" overflow="visible" width="32.0" height="32.01" viewBox="0 0 32 32" fill="none" x="166.01" y="80.0">
+    <g>
+      <path d="M16 32C24.8366 32 32 24.8366 32 16C32 7.16344 24.8366 0 16 0C7.16344 0 0 7.16344 0 16C0 24.8366 7.16344 32 16 32Z" fill="#FAFAF9" />
+      <path d="M14.5 7C14.5 6 15 5.5 16 5.5C17 5.5 17.5 6 17.5 7V15.2L22.6 18.2C23.4667 18.7333 23.6333 19.4333 23.1 20.3C22.5667 21.1667 21.8667 21.3333 21 20.8L15.2 17.3C14.7333 17.0333 14.5 16.6 14.5 16V7Z" fill="#423E3E" />
+    </g>
+  </svg>
+</svg>

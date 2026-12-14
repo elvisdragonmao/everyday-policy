@@ -241,7 +241,7 @@ model AnalysisResult {
 /** One line of the generation stream (application/x-ndjson). */
 model GenerationEvent {
   type: "progress" | "done" | "error";
-  stage?: "policies" | "evidence" | "writing" | "checking";
+  stage?: "policies" | "evidence" | "writing" | "photo" | "checking";
   @minValue(0) @maxValue(100) percent?: int32;
   message?: string;
   pageId?: string;
@@ -269,6 +269,13 @@ op policyCover(@path id: string, @header ifNoneMatch?: string):
   | { @statusCode statusCode: 304; @header("etag") etag: string; }
   | NotFound | Unavailable;
 
+@tag("公共政策")
+@get @route("/photo-covers/{key}")
+op photoCover(@path key: string, @header ifNoneMatch?: string):
+  { @header contentType: "image/webp"; @header("etag") etag: string; @body image: bytes; }
+  | { @statusCode statusCode: 304; @header("etag") etag: string; }
+  | NotFound | Unavailable;
+
 @tag("分析")
 @post @route("/analysis") @useAuth(Session)
 op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
@@ -280,6 +287,10 @@ namespace Pages {
   op generate(@body plan: PagePlan): { @header contentType: "application/x-ndjson"; @body events: GenerationEvent; }
     | BadRequest | Unauthorized | Conflict | TooManyRequests | Unavailable;
   @get @route("/{id}") op get(@path id: string): PolicyPage | NotFound | Unavailable;
+  @useAuth(Session | NoAuth) @get @route("/{id}/reaction")
+  op reaction(@path id: string): ReactionStatus | NotFound;
+  @useAuth(Session) @put @route("/{id}/reaction")
+  op setReaction(@path id: string, @body update: ReactionUpdate): NoContentResponse | BadRequest | Unauthorized | NotFound;
 }
 
 @tag("追蹤")

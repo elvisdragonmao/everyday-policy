@@ -1,8 +1,9 @@
 import { FileTextIcon } from "@phosphor-icons/react";
 import type { ComponentPropsWithoutRef, PropsWithChildren } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import type { Models } from "./api";
 import wordmark from "./icons/wordmark.svg";
+import { Link, useNavigate } from "./motion";
 
 const icons = import.meta.glob<string>("./icons/*.svg", { query: "?inline", import: "default", eager: true });
 
@@ -14,7 +15,7 @@ export function Button({ variant = "primary", className, type = "button", ...pro
 	return <button type={type} className={[variant, className].filter(Boolean).join(" ")} {...props} />;
 }
 
-export function Header({ children, back, brand }: PropsWithChildren<{ back?: boolean; brand?: boolean }>) {
+export function Header({ children, back, brand, onBack }: PropsWithChildren<{ back?: boolean; brand?: boolean; onBack?: () => void }>) {
 	const navigate = useNavigate();
 	return (
 		<header className={back ? "screen-top compact" : brand ? "screen-top site-heading" : "screen-top"}>
@@ -23,10 +24,13 @@ export function Header({ children, back, brand }: PropsWithChildren<{ back?: boo
 					className="icon-button"
 					type="button"
 					aria-label="返回"
-					onClick={() => {
-						if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
-						else navigate("/");
-					}}
+					onClick={
+						onBack ??
+						(() => {
+							if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
+							else navigate("/");
+						})
+					}
 				>
 					<Icon name="back" />
 				</button>
@@ -71,8 +75,9 @@ export function cardPath(id: string) {
 }
 
 export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
+	const { pathname, search } = useLocation();
 	return (
-		<Link className="surface policy-link" to={cardPath(policy.id)}>
+		<Link className="surface policy-link" to={cardPath(policy.id)} state={{ from: pathname + search }}>
 			<div>
 				<strong>{policy.title}</strong>
 				{(policy.state || policy.example) && <p className="policy-state">{[policy.example ? "示範資料" : "", policy.state].filter(Boolean).join(" · ")}</p>}
@@ -84,8 +89,9 @@ export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
 }
 
 export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["PolicyCard"]; lead?: boolean }) {
+	const { pathname, search } = useLocation();
 	return (
-		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={cardPath(policy.id)}>
+		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={cardPath(policy.id)} state={{ from: pathname + search }}>
 			<div className="editorial-cover">
 				{policy.cover ? <img src={policy.cover.src} alt={policy.cover.alt} loading={lead ? "eager" : "lazy"} decoding="async" /> : <FileTextIcon size={29} aria-hidden="true" />}
 			</div>
