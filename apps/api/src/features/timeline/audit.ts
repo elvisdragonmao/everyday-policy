@@ -8,6 +8,32 @@ import { choiceFor } from "../ai/settings.js";
 import { flaggedCount, modelName, runAudit, type AuditStatus } from "../audit/audit.js";
 import { historyEntries } from "./history.js";
 
+type Cited = { sources?: { id: string }[] };
+
+/**
+ * Every law the card cites, with its history and articles. The search tools return only current laws, so
+ * without this the auditor could not check a predecessor regulation the card cites (已廢止).
+ */
+async function citedLaws(db: Pool, card: Record<string, unknown>) {
+	const story = (card.story ?? {}) as Record<string, Cited>;
+	const policy = (card.policy ?? {}) as { statusSources?: { id: string }[] };
+	const ids = [...Object.values(story).flatMap(part => part?.sources ?? []), ...(policy.statusSources ?? [])]
+		.map(source => source.id)
+		.filter(id => id.startsWith("law-"))
+		.map(id => id.slice(4));
+	if (!ids.length) return [];
+	const { rows } = await db.query<{ id: string; name: string; abandoned: boolean; history: string; articles: { no: string; text: string }[] }>(
+		`SELECT 'law-' || l.id AS id, l.name, l.abandoned,
+			COALESCE((SELECT r.raw_json->>'LawHistories' FROM raw_document r
+				WHERE r.source_name = '全國法規資料庫' AND r.raw_json->>'LawURL' ILIKE '%pcode=' || l.moj_pcode ORDER BY r.id DESC LIMIT 1), '') AS history,
+			COALESCE((SELECT jsonb_agg(jsonb_build_object('no', a.article_no, 'text', left(a.text, 400)) ORDER BY a.id)
+				FROM (SELECT * FROM law_article a WHERE a.law_id = l.id ORDER BY a.id LIMIT 15) a), '[]') AS articles
+		FROM law l WHERE l.id = ANY($1::bigint[])`,
+		[[...new Set(ids)]]
+	);
+	return rows.map(row => ({ ...row, history: historyEntries(row.history) }));
+}
+
 export type AuditResult = { id: string; title: string; status: AuditStatus | "error"; summary?: string; flagged?: number };
 
 /** Audit written cards waiting for review: the given IDs, or up to `limit` not audited since they were written. */
@@ -28,7 +54,7 @@ export async function auditCards(db: Pool, options: { ids?: string[]; limit: num
 	const results: AuditResult[] = [];
 	for (const row of rows) {
 		try {
-			const input = { card: row.card, law: row.law, history: historyEntries(row.history) };
+			const input = { card: row.card, law: row.law, history: historyEntries(row.history), citedLaws: await citedLaws(db, row.card) };
 			const { audit, status } = await runAudit(choice, prompt.text, "要查核的卡片", input, "timeline-audit");
 			await db.query(
 				`UPDATE timeline_card SET audit = $2, audit_status = $3, audit_model = $4, audit_prompt = $5, audited_at = now(),

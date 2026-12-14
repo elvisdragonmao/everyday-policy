@@ -192,6 +192,37 @@ pnpm policy timeline import                        # put every file in that fold
 
 **The history.** Every law's 全國法規資料庫 record (kept in `raw_document`) has `LawHistories`: numbered entries with the 公布 date and often the 施行 date (「並自公布日施行」, 「發布定自九十二年一月一日施行」), in 民國 years written in Chinese numerals. `src/features/timeline/history.ts` splits the entries and turns every date into an ISO date. The history has **no 三讀 dates**, so `passed` is empty unless an official document the card cites states one.
 
+**Predecessor regulations.** 「以前的生活」 is best supported by the regulation the law replaced (for example 汽車投保責任險辦法 before 強制汽車責任保險法): a timeline card may cite repealed laws (`citable(…, { abandoned: true })`, titled 「（已廢止）」), and the audit gets the history and articles of every law the card cites. The search tools return only current laws, so the writing model cannot find a predecessor by itself yet; look it up in `law` (`abandoned = true`) and add it by hand.
+
+### `TimelineCard` 欄位（`GET /api/timeline/today`）
+
+| 欄位                                               | 內容                                                                                   | 來源                   |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- | ---------------------- |
+| `id`                                               | `timeline-<n>`                                                                         | 伺服器                 |
+| `asOf`                                             | 卡片寫成的日期，政策狀態以這天為準                                                     | 伺服器                 |
+| `category.lifeDomain`                              | 主要生活領域（12 選 1，同人生慘局卡）                                                  | 模型                   |
+| `category.secondaryTags`                           | 其他標籤，最多 3 個                                                                    | 模型                   |
+| `event.name`                                       | 事件名稱，用沿革的用語                                                                 | 模型                   |
+| `event.type`                                       | `制定`、`修正`、`廢止` 或 `施行`                                                       | 模型                   |
+| `event.dates.passed`                               | 立法院通過日；沿革沒有三讀日期，除非引用的官方文件寫明，否則為 `null`                  | 模型，伺服器比對       |
+| `event.dates.promulgated`                          | 總統公布日                                                                             | 模型，伺服器比對沿革   |
+| `event.dates.effective`                            | 施行日；沿革沒寫則為 `null`                                                            | 模型，伺服器比對沿革   |
+| `event.dates.note`                                 | 每個日期出自沿革第幾筆或哪份文件                                                       | 模型                   |
+| `home.title`                                       | 首頁標題，以生活或反差切入，原則 8–20 字                                               | 模型                   |
+| `home.summary`                                     | 首頁摘要，40–70 字，交代日期、事件與改變                                               | 模型                   |
+| `home.illustration`                                | `key`（插圖庫代號）、`label`（可當圖說，例如「FIG. 01 / 車輪」）、`prompt`（生圖描述） | 模型選 key，其餘伺服器 |
+| `story.eventTitle`                                 | 當時實際發生的事件，例如「強制汽車責任保險法制定公布」                                 | 模型                   |
+| `story.before`                                     | 以前的生活：`text` 與 `sources`（引用來源，至少一筆）                                  | 模型寫字，來源伺服器   |
+| `story.change`                                     | 這一天改變了什麼：`text` 與 `sources`                                                  | 同上                   |
+| `story.now`                                        | 與現在的關係，以現行條文為準：`text` 與 `sources`                                      | 同上                   |
+| `policy.id`、`name`、`agency`、`url`               | 這張卡連結的政策                                                                       | 伺服器                 |
+| `policy.hasPage`                                   | `/policies/{id}` 是否有分析頁，決定要不要顯示「認識……」按鈕                            | 伺服器                 |
+| `policy.status`                                    | `現行`、`已修正`、`已廢止` 或 `已通過未施行`；法規已廢止時不得為現行                   | 模型，伺服器檢查       |
+| `policy.statusAsOf`、`statusNote`、`statusSources` | 判斷狀態的日期、依據說明與來源                                                         | 伺服器、模型、伺服器   |
+| `relatedPolicies[]`                                | `id`、`name`、`relation`（`取代`、`延續`、`依據`、`相關`）、`hasPage`                  | 模型選，伺服器帶名稱   |
+
+每筆 `sources` 是 `Citation`：`id`（`law-<n>` 或文件編號）、`title`（已廢止的法規加註「（已廢止）」）、`url`、`publisher`、`date`（法規為最近修正日）、`kind`（一律 `official`）。
+
 What the server checks (`src/features/timeline/checks.ts`):
 
 - **Errors:** a 通過, 公布 or 施行 date that is neither in the law's history nor in a cited official document; neither a 公布 nor a 施行 date; a history entry that does not exist; an abolished law marked 現行; a section (以前的生活 / 歷史上的改變 / 與現在的關係) with no citable official source; an illustration outside the library.

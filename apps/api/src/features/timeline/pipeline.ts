@@ -180,7 +180,7 @@ const citedIdsOf = (card: TimelineOutput) => [...new Set([...card.story.before.c
 async function checkContext(db: Pool, card: TimelineOutput, history: HistoryEntry[], law: LawRow, settings: TimelineSettings, recent: Recent[]) {
 	const cited = citedIdsOf(card);
 	const [documents, policies, texts] = await Promise.all([
-		citable(db, cited),
+		citable(db, cited, { abandoned: true }),
 		db.query<{ id: string }>("SELECT id::text FROM policy WHERE id = ANY($1::bigint[])", [card.relatedPolicies.map(item => item.policyId)]),
 		db.query<{ text: string }>(`SELECT COALESCE(r.raw_text, '') AS text FROM source s JOIN raw_document r ON r.id = s.raw_document_id WHERE s.is_official AND s.id = ANY($1::bigint[])`, [
 			cited.filter(id => /^\d+$/.test(id))
@@ -202,7 +202,7 @@ async function checkContext(db: Pool, card: TimelineOutput, history: HistoryEntr
 async function assembleCard(db: Pool, candidate: Candidate, card: TimelineOutput, settings: TimelineSettings): Promise<Card> {
 	const ids = [candidate.policyId, ...card.relatedPolicies.map(item => item.policyId)];
 	const [documents, { rows }] = await Promise.all([
-		citable(db, citedIdsOf(card)),
+		citable(db, citedIdsOf(card), { abandoned: true }),
 		db.query<{ id: string; name: string; agency: string | null; url: string | null; hasPage: boolean }>(
 			`SELECT p.id::text, p.name, p.agency, p.url, EXISTS (SELECT 1 FROM generated_page g WHERE g.policy_id = p.id) AS "hasPage"
 			FROM policy p WHERE p.id = ANY($1::bigint[])`,
