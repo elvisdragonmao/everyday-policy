@@ -151,13 +151,13 @@ async function streamPage(plan: Models["PagePlan"], signal: AbortSignal, onEvent
 	if (!terminal) onEvent({ type: "error", message: "生成連線已中斷，請再試一次。", errorId });
 }
 
-function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: () => void }) {
+function GenerationProgress({ state, reply, onRetry }: { state: Generation; reply?: string; onRetry: () => void }) {
 	const reached = generationSteps.findIndex(step => step.stage === state.stage);
 	const current = state.stage === "checking" ? generationSteps.length : Math.max(0, reached);
 	return (
 		<section className="surface generation" aria-live="polite">
 			<h2>{state.error ? "分析頁未生成" : "正在為你整理這個問題"}</h2>
-			{!state.error && <p>我們正蒐集相關政策資料，並為你生成分析。</p>}
+			{!state.error && <p>{reply || "我們正蒐集相關政策資料，並為你生成分析。"}</p>}
 			<div className="generation-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent} aria-label="生成進度">
 				<span style={{ width: state.percent + "%" }} />
 			</div>
@@ -544,7 +544,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 								{text && <p>{text}</p>}
 								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
 							</div>
-							{result?.reply && <p className="conversation-answer">{result.reply}</p>}
+							{result?.reply && !(result.state === "generate" && index === turns.length - 1 && generation && !generation.error) && <p className="conversation-answer">{result.reply}</p>}
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
 									<h2>{result.question.prompt}</h2>
@@ -581,7 +581,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							{result?.state === "generate" && result.plan && !generatedPageId && index === turns.length - 1 && (
 								<div className="conversation-answer">
 									{generation ? (
-										<GenerationProgress state={generation} onRetry={() => void generate(result.plan!)} />
+										<GenerationProgress state={generation} reply={result.reply} onRetry={() => void generate(result.plan!)} />
 									) : (
 										<button className="secondary" type="button" disabled={busy} onClick={() => void generate(result.plan!)}>
 											重新開始生成
