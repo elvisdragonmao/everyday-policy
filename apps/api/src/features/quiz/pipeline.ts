@@ -338,7 +338,8 @@ async function saveQuestion(db: Pool, id: string, saved: Saved) {
 	const content = saved.content;
 	await db.query(
 		`UPDATE quiz_question SET status = $2, rejection_reason = $3, content_json = $4, issues = $5, cited_ids = $6, policy_ids = $7::bigint[],
-			life_domain = $8, question_type = $9, policy_status = $10, status_as_of = $11, model = $12, prompt = $13, updated_at = now(), reviewed_at = NULL, audit_status = NULL
+			life_domain = $8, question_type = $9, policy_status = $10, status_as_of = $11, model = $12, prompt = $13, updated_at = now(), reviewed_at = NULL,
+			audit = NULL, audit_status = NULL, audit_model = NULL, audit_prompt = NULL, audited_at = NULL
 		WHERE id = $1`,
 		[
 			id,
@@ -400,7 +401,10 @@ export async function showQuestion(db: Pool, id: string) {
 /** A reviewer's decision. Only a question waiting for review can be approved; any written question can be turned down. */
 export async function reviewQuestion(db: Pool, id: string, decision: { approve: true } | { approve: false; reason: string }) {
 	const { rowCount } = decision.approve
-		? await db.query("UPDATE quiz_question SET status = 'approved', reviewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_review'", [id])
+		? await db.query(
+				"UPDATE quiz_question SET status = 'approved', reviewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_review' AND audit_status IN ('approved', 'pending_review')",
+				[id]
+			)
 		: await db.query("UPDATE quiz_question SET status = 'rejected', rejection_reason = $2, reviewed_at = now(), updated_at = now() WHERE id = $1 AND content_json IS NOT NULL", [
 				id,
 				`審核退回：${decision.reason}`

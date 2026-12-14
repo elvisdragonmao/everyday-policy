@@ -26,6 +26,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Callable, Iterator
 
+import httpx
 import psycopg
 from bs4 import BeautifulSoup
 from bs4.element import Tag
@@ -185,11 +186,17 @@ class Refused(Exception):
     """The site is refusing requests (429 Too Many Requests, 403): stop the run instead of pressing on."""
 
 
-def _fetch(client: HttpClient, site: Site, news_id: str) -> Article | None:
-    url = site.article_url.format(id=news_id)
+def get(client: HttpClient, source_name: str, url: str) -> httpx.Response:
+    """Fetch a sitemap or article, stopping the site run on a refusal."""
     response = client.get(url)
     if response.status_code in (403, 429):
-        raise Refused(f"{site.source_name}: {response.status_code} for {url}")
+        raise Refused(f"{source_name}: {response.status_code} for {url}")
+    return response
+
+
+def _fetch(client: HttpClient, site: Site, news_id: str) -> Article | None:
+    url = site.article_url.format(id=news_id)
+    response = get(client, site.source_name, url)
     # A removed story redirects to a listing; only the article's own URL is a story.
     if response.status_code != 200 or str(response.url).rstrip("/") != url.rstrip("/"):
         return None
@@ -208,7 +215,12 @@ def crawl(
 
     counts = {"refused": 0, "stored": 0, "skipped_existing": 0, "other_section": 0, "other_language": 0, "missing": 0, "fetched": 0}
     stored = _stored_ids(conn, site)
-    newest = site.list_ids(client)
+    try:
+        newest = site.list_ids(client)
+    except Refused as error:
+        logger.warning("%s; stopping, run again later", error)
+        counts["refused"] = 1
+        return counts
     if not newest:
         raise RuntimeError(f"no article IDs in the {site.source_name} sitemaps")
 

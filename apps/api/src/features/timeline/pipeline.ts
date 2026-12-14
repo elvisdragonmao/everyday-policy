@@ -18,7 +18,7 @@ import { modelName, revisionFeedback, type Audit } from "../audit/audit.js";
 import { citable, punctuateAll } from "../pages/assemble.js";
 import { jsonSchema } from "../pages/schema.js";
 import { checkTimeline } from "./checks.js";
-import { historyEntries, rocDates, type HistoryEntry } from "./history.js";
+import { corroboratingDates, historyEntries, type HistoryEntry } from "./history.js";
 import { timelineOutputSchema, timelineSettingsSchema, type TimelineCardStatus, type TimelineOutput, type TimelineSettings } from "./schema.js";
 
 type Card = ApiModels["TimelineCard"];
@@ -183,10 +183,15 @@ async function checkContext(db: Pool, card: TimelineOutput, history: HistoryEntr
 		citable(db, cited, { abandoned: true }),
 		db.query<{ id: string }>("SELECT id::text FROM policy WHERE id = ANY($1::bigint[])", [card.relatedPolicies.map(item => item.policyId)]),
 		db.query<{ text: string }>(`SELECT COALESCE(r.raw_text, '') AS text FROM source s JOIN raw_document r ON r.id = s.raw_document_id WHERE s.is_official AND s.id = ANY($1::bigint[])`, [
-			cited.filter(id => /^\d+$/.test(id))
+			card.story.change.citedIds.filter(id => /^\d+$/.test(id))
 		])
 	]);
-	const documentDates = new Set(texts.rows.flatMap(row => [...rocDates(row.text), ...(row.text.match(/\d{4}-\d{2}-\d{2}/g) ?? [])]));
+	const entry = history.find(item => item.no === card.event.historyEntry);
+	const documentDates = corroboratingDates(
+		texts.rows.map(row => row.text),
+		law.name,
+		entry
+	);
 	return {
 		history,
 		documentDates,
@@ -256,7 +261,8 @@ async function saveCard(db: Pool, id: string, saved: Saved) {
 	const cited = content ? [...new Set([content.story.before, content.story.change, content.story.now].flatMap(part => part.sources.map(source => source.id)))] : [];
 	await db.query(
 		`UPDATE timeline_card SET status = $2, rejection_reason = $3, content_json = $4, issues = $5, cited_ids = $6, policy_ids = $7::bigint[],
-			model = $8, prompt = $9, updated_at = now(), reviewed_at = NULL, audit_status = NULL
+			model = $8, prompt = $9, updated_at = now(), reviewed_at = NULL,
+			audit = NULL, audit_status = NULL, audit_model = NULL, audit_prompt = NULL, audited_at = NULL
 		WHERE id = $1`,
 		[
 			id,
@@ -300,7 +306,10 @@ export async function showCard(db: Pool, id: string) {
 /** A reviewer's decision. Only a card waiting for review can be approved; any written card can be turned down. */
 export async function reviewCard(db: Pool, id: string, decision: { approve: true } | { approve: false; reason: string }) {
 	const { rowCount } = decision.approve
-		? await db.query("UPDATE timeline_card SET status = 'approved', reviewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_review'", [id])
+		? await db.query(
+				"UPDATE timeline_card SET status = 'approved', reviewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_review' AND audit_status IN ('approved', 'pending_review')",
+				[id]
+			)
 		: await db.query("UPDATE timeline_card SET status = 'rejected', rejection_reason = $2, reviewed_at = now(), updated_at = now() WHERE id = $1 AND content_json IS NOT NULL", [
 				id,
 				`審核退回：${decision.reason}`

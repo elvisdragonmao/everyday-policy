@@ -386,7 +386,8 @@ type Saved = { status: CardStatus; reason?: string; content?: Card; issues?: str
 async function saveCard(db: Pool, id: string, saved: Saved) {
 	await db.query(
 		`UPDATE crisis_card SET status = $2, rejection_reason = $3, content_json = $4, issues = $5, cited_ids = $6, policy_ids = $7::bigint[],
-			card_model = $8, card_prompt = $9, updated_at = now(), reviewed_at = NULL, audit_status = NULL
+			card_model = $8, card_prompt = $9, updated_at = now(), reviewed_at = NULL,
+			audit = NULL, audit_status = NULL, audit_model = NULL, audit_prompt = NULL, audited_at = NULL
 		WHERE id = $1`,
 		[id, saved.status, saved.reason ?? null, saved.content ?? null, saved.issues ?? [], saved.citedIds ?? [], saved.policyIds ?? [], saved.model, saved.prompt]
 	);
@@ -434,7 +435,10 @@ export async function showCard(db: Pool, id: string) {
 /** A reviewer's decision. Only a card waiting for review can be approved; any card that has one can be turned down. */
 export async function reviewCard(db: Pool, id: string, decision: { approve: true } | { approve: false; reason: string }) {
 	const { rowCount } = decision.approve
-		? await db.query("UPDATE crisis_card SET status = 'approved', reviewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_review'", [id])
+		? await db.query(
+				"UPDATE crisis_card SET status = 'approved', reviewed_at = now(), updated_at = now() WHERE id = $1 AND status = 'pending_review' AND audit_status IN ('approved', 'pending_review')",
+				[id]
+			)
 		: await db.query("UPDATE crisis_card SET status = 'rejected', rejection_reason = $2, reviewed_at = now(), updated_at = now() WHERE id = $1 AND content_json IS NOT NULL", [
 				id,
 				`審核退回：${decision.reason}`

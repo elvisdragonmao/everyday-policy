@@ -142,6 +142,11 @@ export async function importQuestion(db: Pool, value: unknown, file: string): Pr
 		const id = rows[0]!.id;
 		const content: Question = { ...question, id: `quiz-${id}` };
 		const feedback = content.options.map(option => option.feedback);
+		await client.query(
+			`UPDATE quiz_question SET audit = NULL, audit_status = NULL, audit_model = NULL, audit_prompt = NULL, audited_at = NULL
+			WHERE id = $1 AND content_json IS DISTINCT FROM $2::jsonb`,
+			[id, content]
+		);
 		await client.query("UPDATE quiz_question SET content_json = $2, cited_ids = $3, policy_ids = $4::bigint[] WHERE id = $1", [
 			id,
 			content,

@@ -14,8 +14,8 @@ export type AuditResult = { id: string; title: string; status: AuditStatus | "er
 export async function auditCards(db: Pool, options: { ids?: string[]; limit: number; report?: (message: string) => void }): Promise<AuditResult[]> {
 	const report = options.report ?? (() => {});
 	const [prompt, choice] = await Promise.all([readPrompt("crisis-audit.md"), choiceFor(db, "generation")]);
-	const { rows } = await db.query<{ id: string; card: Record<string, unknown>; screening: Record<string, unknown>; title: string; news: Record<string, unknown> }>(
-		`SELECT c.id::text, c.content_json AS card, c.screening, COALESCE(c.content_json->'front'->>'title', '') AS title,
+	const { rows } = await db.query<{ id: string; version: string; card: Record<string, unknown>; screening: Record<string, unknown>; title: string; news: Record<string, unknown> }>(
+		`SELECT c.id::text, c.updated_at::text AS version, c.content_json AS card, c.screening, COALESCE(c.content_json->'front'->>'title', '') AS title,
 			jsonb_build_object('title', s.summary, 'publisher', s.publisher, 'publishedDate', s.published_at, 'url', s.link, 'body', left(COALESCE(r.raw_text, ''), 8000)) AS news
 		FROM crisis_card c JOIN source s ON s.id = c.source_id JOIN raw_document r ON r.id = s.raw_document_id
 		WHERE c.content_json IS NOT NULL AND ${options.ids ? "c.id = ANY($2::bigint[])" : "c.status = 'pending_review' AND c.audit_status IS NULL"}
@@ -28,13 +28,14 @@ export async function auditCards(db: Pool, options: { ids?: string[]; limit: num
 		try {
 			const { droppedFacts: _, ...screening } = row.screening as { droppedFacts?: unknown };
 			const { audit, status } = await runAudit(choice, prompt.text, "要查核的卡片", { card: row.card, screening, news: row.news }, "crisis-audit");
-			await db.query(
-				`UPDATE crisis_card SET audit = $2, audit_status = $3, audit_model = $4, audit_prompt = $5, audited_at = now(),
+			const { rowCount } = await db.query(
+				`UPDATE crisis_card SET audit = $2, audit_status = $3, audit_model = $4, audit_prompt = $5, audited_at = now(), updated_at = now(),
 					status = CASE WHEN $3 = 'rejected' THEN 'rejected' ELSE status END,
 					rejection_reason = CASE WHEN $3 = 'rejected' THEN '查核退回：' || $6 ELSE rejection_reason END
-				WHERE id = $1`,
-				[row.id, audit, status, modelName(choice), prompt.version, audit.summary]
+				WHERE id = $1 AND updated_at = $7::timestamptz AND content_json = $8::jsonb`,
+				[row.id, audit, status, modelName(choice), prompt.version, audit.summary, row.version, row.card]
 			);
+			if (!rowCount) throw new Error("內容或審核狀態已更新，請重新查核");
 			results.push({ id: row.id, title: row.title, status, summary: audit.summary, flagged: flaggedCount(audit) });
 			report(`${status === "approved" ? "✓" : status === "rejected" ? "✗" : "△"} 卡片 ${row.id} ${status}：${row.title}（${flaggedCount(audit)} 項有問題）`);
 		} catch (error) {

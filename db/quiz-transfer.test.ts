@@ -4,6 +4,8 @@ import { afterAll, expect, test } from "vitest";
 import { readConfig } from "../apps/api/src/config.js";
 import { exportQuestion, importQuestion } from "../apps/api/src/features/quiz/transfer.js";
 
+import { reviewQuestion } from "../apps/api/src/features/quiz/pipeline.js";
+
 const config = readConfig();
 const db = new Pool({ host: config.PGHOST, port: config.PGPORT, user: "everyday_policy", database: "everyday_policy", password: config.POSTGRES_PASSWORD });
 const unique = randomUUID();
@@ -95,8 +97,20 @@ test("a question file goes into another database with its IDs matched by name, p
 	expect(imported.citedIds).toEqual([elsewhere.lawId, elsewhere.sourceId]);
 	expect([imported.type, imported.status]).toEqual(["B", "現行"]);
 
-	// Importing again replaces the question in play instead of adding one.
-	expect(await importQuestion(db, JSON.parse(JSON.stringify(file)), "test.json")).toMatchObject({ id: result.id, created: false });
+	await db.query("UPDATE quiz_question SET audit_status = 'approved', audit = '{}', audit_model = 'test', audit_prompt = 'test', audited_at = now() WHERE id = $1", [result.id]);
+	expect(await importQuestion(db, file, "test.json")).toMatchObject({ id: result.id, created: false });
+	expect((await db.query("SELECT audit_status FROM quiz_question WHERE id = $1", [result.id])).rows).toEqual([{ audit_status: "approved" }]);
+
+	const updated = file.question as ReturnType<typeof question>;
+	updated.scenario += "（新版）";
+	expect(await importQuestion(db, file, "test.json")).toMatchObject({ id: result.id, created: false });
+	const audit = await db.query("SELECT audit_status, audit, audit_model, audit_prompt, audited_at FROM quiz_question WHERE id = $1", [result.id]);
+	expect(audit.rows).toEqual([{ audit_status: null, audit: null, audit_model: null, audit_prompt: null, audited_at: null }]);
+	expect(await reviewQuestion(db, result.id!, { approve: true })).toBe(false);
+	await db.query("UPDATE quiz_question SET audit_status = 'revision_required' WHERE id = $1", [result.id]);
+	expect(await reviewQuestion(db, result.id!, { approve: true })).toBe(false);
+	await db.query("UPDATE quiz_question SET audit_status = 'pending_review' WHERE id = $1", [result.id]);
+	expect(await reviewQuestion(db, result.id!, { approve: true })).toBe(true);
 
 	// A database without the policies refuses the question and writes nothing.
 	await removeReferences();

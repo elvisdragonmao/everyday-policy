@@ -93,7 +93,7 @@ def parse_article(html: bytes | str, news_id: str) -> Article | None:
 
 
 def _list_ids(client: HttpClient) -> list[int]:
-    response = client.get(LIST_URL)
+    response = news.get(client, SOURCE_NAME, LIST_URL)
     return sitemap_ids(response.content) if response.status_code == 200 else []
 
 

@@ -22,8 +22,14 @@ test("a LawHistories text splits into numbered entries with their dates", () => 
 		{
 			no: 1,
 			text: "中華民國九十一年五月十五日總統（91）華總一義字第09100095600號令制定公布全文44條中華民國九十一年八月二日行政院院臺勞字第0910037330號令發布定自九十二年一月一日施行",
-			dates: ["2002-05-15", "2002-08-02", "2003-01-01"]
+			dates: ["2002-05-15", "2002-08-02", "2003-01-01"],
+			eventDates: { passed: [], promulgated: ["2002-05-15"], effective: ["2003-01-01"] }
 		},
-		{ no: 2, text: "中華民國九十六年一月二十九日總統華總一義字第09600009781號令修正公布第10條條文", dates: ["2007-01-29"] }
+		{ no: 2, text: "中華民國九十六年一月二十九日總統華總一義字第09600009781號令修正公布第10條條文", dates: ["2007-01-29"], eventDates: { passed: [], promulgated: ["2007-01-29"], effective: [] } }
 	]);
+});
+
+test("same-day commencement is supported when the text explicitly says so", () => {
+	const [entry] = historyEntries("1.中華民國八十三年一月十一日總統令制定公布全文64條；並自公布日施行");
+	expect(entry?.eventDates).toEqual({ passed: [], promulgated: ["1994-01-11"], effective: ["1994-01-11"] });
 });

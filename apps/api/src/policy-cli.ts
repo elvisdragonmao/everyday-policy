@@ -218,7 +218,7 @@ async function runCardCommand(): Promise<number> {
 			if (!found) throw new Error("No such card");
 			console.info(JSON.stringify(found, null, 2));
 		} else if (name === "approve") {
-			if (!(await reviewCard(db, cardId(card), { approve: true }))) throw new Error("Only a card waiting for review (pending_review) can be approved");
+			if (!(await reviewCard(db, cardId(card), { approve: true }))) throw new Error("Only a card waiting for review with audit verdict approved or pending_review can be approved");
 			console.info("已核准，會出現在本日抽卡");
 		} else if (name === "export") {
 			const ids = [card, ...rest].filter(Boolean).map(cardId);
@@ -322,7 +322,7 @@ async function runQuizCommand(): Promise<number> {
 			if (!found) throw new Error("No such question");
 			console.info(JSON.stringify(found, null, 2));
 		} else if (name === "approve") {
-			if (!(await reviewQuestion(db, questionId(question), { approve: true }))) throw new Error("Only a question waiting for review (pending_review) can be approved");
+			if (!(await reviewQuestion(db, questionId(question), { approve: true }))) throw new Error("Only a question waiting for review with audit verdict approved or pending_review can be approved");
 			console.info("已核准，會出現在每日一政策");
 		} else if (name === "reject") {
 			const reason = rest.join(" ").trim();
@@ -462,7 +462,7 @@ async function runTimelineCommand(): Promise<number> {
 			if (!found) throw new Error("No such card");
 			console.info(JSON.stringify(found, null, 2));
 		} else if (name === "approve") {
-			if (!(await timeline.reviewCard(db, cardId(card), { approve: true }))) throw new Error("Only a card waiting for review (pending_review) can be approved");
+			if (!(await timeline.reviewCard(db, cardId(card), { approve: true }))) throw new Error("Only a card waiting for review with audit verdict approved or pending_review can be approved");
 			console.info("已核准，會出現在政策時光機");
 		} else if (name === "reject") {
 			const reason = rest.join(" ").trim();

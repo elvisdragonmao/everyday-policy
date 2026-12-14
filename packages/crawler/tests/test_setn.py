@@ -11,9 +11,10 @@ import json
 from datetime import date
 
 import httpx
+import pytest
 
 from crawler.http import HttpClient
-from crawler.sources import news, setn
+from crawler.sources import news, pts, setn
 
 LD = {
     "@context": "https://schema.org",
@@ -145,3 +146,20 @@ def test_a_429_stops_the_run_and_keeps_what_was_stored(conn):
     assert (counts["refused"], counts["stored"]) == (1, 1)
     # Stopped at the first 429: 1000001 was never requested.
     assert not any(str(r.url).endswith("1000001") for r in requests)
+
+
+@pytest.mark.parametrize("site", [setn, pts])
+@pytest.mark.parametrize("status", [403, 429])
+def test_sitemap_refusal_stops_before_any_further_requests(site, status, monkeypatch):
+    monkeypatch.setattr(news, "_stored_ids", lambda *_: set())
+    requests = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url)
+        return httpx.Response(status)
+
+    with HttpClient(min_interval=0, transport=httpx.MockTransport(handler)) as client:
+        counts = site.run(None, client)
+
+    assert requests == [httpx.URL(site.LIST_URL)]
+    assert (counts["refused"], counts["fetched"], counts["stored"]) == (1, 0, 0)

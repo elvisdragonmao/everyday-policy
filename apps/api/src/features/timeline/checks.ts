@@ -2,13 +2,13 @@
  * What a program can check on a 政策時光機 card (prompts/timeline-card.md). Errors send the card back to the
  * model once, then reject it; warnings are shown to the reviewer.
  */
-import type { HistoryEntry } from "./history.js";
+import type { EventDates, HistoryEntry } from "./history.js";
 import type { TimelineOutput } from "./schema.js";
 
 export type TimelineContext = {
 	history: HistoryEntry[];
-	/** Dates that official documents the card cites state, besides the law's history. */
-	documentDates: Set<string>;
+	/** Typed dates from official documents that identify the selected event. */
+	documentDates: EventDates;
 	lawAbandoned: boolean;
 	policies: Set<string>;
 	citable: Set<string>;
@@ -27,17 +27,18 @@ export function checkTimeline(card: TimelineOutput, context: TimelineContext): T
 
 	const entry = context.history.find(item => item.no === event.historyEntry);
 	if (!entry) errors.push(`沿革中沒有第 ${event.historyEntry} 筆`);
-	const known = new Set([...context.history.flatMap(item => item.dates), ...context.documentDates]);
-	for (const [label, value] of [
-		["通過日", event.passed],
-		["公布日", event.promulgated],
-		["施行日", event.effective]
+	for (const [key, label] of [
+		["passed", "三讀通過日"],
+		["promulgated", "公布日"],
+		["effective", "施行日"]
 	] as const) {
-		if (value && !known.has(value)) errors.push(`${label} ${value} 不在法規沿革或引用的文件中`);
+		const value = event[key];
+		if (entry && value && !entry.eventDates[key].includes(value) && !context.documentDates[key].includes(value)) {
+			errors.push(`${label} ${value} 缺少本次事件的對應依據`);
+		}
 	}
 	if (!event.promulgated && !event.effective) errors.push("沒有公布日也沒有施行日");
-	if (entry && event.promulgated && !entry.dates.includes(event.promulgated)) warnings.push(`公布日 ${event.promulgated} 不在沿革第 ${entry.no} 筆`);
-	if (event.passed && event.passed === event.promulgated) warnings.push("通過日與公布日相同，請確認沒有混用");
+	if (event.type === "施行" && !event.effective) errors.push("施行事件缺少施行日");
 
 	if (!context.illustrations.has(home.illustration)) errors.push(`插圖 ${home.illustration} 不在插圖清單中`);
 	if (!home.title.trim() || !home.summary.trim() || !story.eventTitle.trim()) errors.push("缺少標題、摘要或事件標題");

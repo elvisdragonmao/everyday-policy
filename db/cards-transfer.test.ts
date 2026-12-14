@@ -4,6 +4,8 @@ import { afterAll, expect, test } from "vitest";
 import { readConfig } from "../apps/api/src/config.js";
 import { exportCard, importCard } from "../apps/api/src/features/cards/transfer.js";
 
+import { reviewCard } from "../apps/api/src/features/cards/pipeline.js";
+
 const config = readConfig();
 const db = new Pool({ host: config.PGHOST, port: config.PGPORT, user: "everyday_policy", database: "everyday_policy", password: config.POSTGRES_PASSWORD });
 const unique = randomUUID();
@@ -117,6 +119,21 @@ test("a card file goes into another database with its IDs matched by name, pcode
 	expect(imported.policyIds).toEqual([elsewhere.policyId]);
 	expect(imported.citedIds).toEqual([elsewhere.lawId, elsewhere.sourceId]);
 	expect(imported.text).toBeNull(); // a stub story: no copyrighted text
+
+	await db.query("UPDATE crisis_card SET audit_status = 'approved', audit = '{}', audit_model = 'test', audit_prompt = 'test', audited_at = now() WHERE id = $1", [result.id]);
+	expect(await importCard(db, file, "test.json")).toMatchObject({ id: result.id, created: false });
+	expect((await db.query("SELECT audit_status FROM crisis_card WHERE id = $1", [result.id])).rows).toEqual([{ audit_status: "approved" }]);
+
+	const updated = file.card as ReturnType<typeof card>;
+	updated.front.title += "（新版）";
+	expect(await importCard(db, file, "test.json")).toMatchObject({ id: result.id, created: false });
+	const audit = await db.query("SELECT audit_status, audit, audit_model, audit_prompt, audited_at FROM crisis_card WHERE id = $1", [result.id]);
+	expect(audit.rows).toEqual([{ audit_status: null, audit: null, audit_model: null, audit_prompt: null, audited_at: null }]);
+	expect(await reviewCard(db, result.id!, { approve: true })).toBe(false);
+	await db.query("UPDATE crisis_card SET audit_status = 'revision_required' WHERE id = $1", [result.id]);
+	expect(await reviewCard(db, result.id!, { approve: true })).toBe(false);
+	await db.query("UPDATE crisis_card SET audit_status = 'pending_review' WHERE id = $1", [result.id]);
+	expect(await reviewCard(db, result.id!, { approve: true })).toBe(true);
 
 	// A database without the policy refuses the card and writes nothing.
 	await removeReferences();

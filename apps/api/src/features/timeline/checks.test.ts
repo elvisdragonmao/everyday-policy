@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { checkTimeline, type TimelineContext } from "./checks.js";
+import { corroboratingDates, historyEntries } from "./history.js";
 import type { TimelineOutput } from "./schema.js";
 
 const section = (text: string) => ({ text, citedIds: ["law-1"] });
@@ -23,11 +24,8 @@ function card(change: { event?: Partial<TimelineOutput["event"]>; status?: Timel
 }
 
 const context: TimelineContext = {
-	history: [
-		{ no: 1, text: "中華民國八十三年一月十一日總統令制定公布全文64條", dates: ["1994-01-11"] },
-		{ no: 2, text: "中華民國九十二年一月二十二日總統令修正公布", dates: ["2003-01-22"] }
-	],
-	documentDates: new Set(),
+	history: historyEntries("1.中華民國八十三年一月十一日總統令制定公布全文64條\n2.中華民國九十二年一月二十二日總統令修正公布，自九十二年二月一日施行"),
+	documentDates: { passed: [], promulgated: [], effective: [] },
 	lawAbandoned: false,
 	policies: new Set(),
 	citable: new Set(["law-1"]),
@@ -42,11 +40,15 @@ describe("checkTimeline", () => {
 
 	test("a date the history does not state is an error, including an invented 三讀 date", () => {
 		const { errors } = checkTimeline(card({ event: { passed: "1993-12-31", effective: "1994-01-13" } }), context);
-		expect(errors).toEqual(["通過日 1993-12-31 不在法規沿革或引用的文件中", "施行日 1994-01-13 不在法規沿革或引用的文件中"]);
+		expect(errors).toEqual(["三讀通過日 1993-12-31 缺少本次事件的對應依據", "施行日 1994-01-13 缺少本次事件的對應依據"]);
 	});
 
-	test("a date from a cited official document is allowed", () => {
-		expect(checkTimeline(card({ event: { effective: "1994-01-13" } }), { ...context, documentDates: new Set(["1994-01-13"]) }).errors).toEqual([]);
+	test("an official document can corroborate dates for the same event", () => {
+		const documents = ["消費者保護法於1994年1月7日立法院三讀通過，1994-01-11由總統令制定公布，自1994-01-13施行。"];
+		const documentDates = corroboratingDates(documents, "消費者保護法", context.history[0]);
+		expect(checkTimeline(card({ event: { passed: "1994-01-07", effective: "1994-01-13" } }), { ...context, documentDates }).errors).toEqual([]);
+		expect(corroboratingDates(documents, "消費者保護法", context.history[1]).passed).toEqual([]);
+		expect(corroboratingDates(documents, "其他法律", context.history[0]).effective).toEqual([]);
 	});
 
 	test("an abolished law is never 現行, and a missing history entry is an error", () => {
@@ -54,9 +56,8 @@ describe("checkTimeline", () => {
 		expect(checkTimeline(card({ event: { historyEntry: 9 } }), context).errors).toEqual(["沿革中沒有第 9 筆"]);
 	});
 
-	test("a promulgation date from another entry is a warning to the reviewer", () => {
-		const result = checkTimeline(card({ event: { promulgated: "2003-01-22" } }), context);
-		expect(result.errors).toEqual([]);
-		expect(result.warnings).toContain("公布日 2003-01-22 不在沿革第 1 筆");
+	test("dates from another entry or another category cannot be reused", () => {
+		const result = checkTimeline(card({ event: { passed: "1994-01-11", promulgated: "2003-01-22", effective: "2003-02-01" } }), context);
+		expect(result.errors).toEqual(["三讀通過日 1994-01-11 缺少本次事件的對應依據", "公布日 2003-01-22 缺少本次事件的對應依據", "施行日 2003-02-01 缺少本次事件的對應依據"]);
 	});
 });

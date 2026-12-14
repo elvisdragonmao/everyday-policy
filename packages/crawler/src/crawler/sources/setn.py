@@ -98,7 +98,7 @@ def parse_article(html: bytes | str, news_id: str) -> Article | None:
 def _list_ids(client: HttpClient) -> list[int]:
     ids: set[int] = set()
     for group in SECTION_SITEMAPS:
-        response = client.get(SITEMAP_URL.format(group=group))
+        response = news.get(client, SOURCE_NAME, SITEMAP_URL.format(group=group))
         if response.status_code == 200:
             ids.update(sitemap_ids(response.content))
     return sorted(ids, reverse=True)

@@ -170,6 +170,8 @@ What the server checks, whatever the prompt says (`src/features/quiz/checks.ts`)
 
 **Audit.** `quiz audit` works like `cards audit` (shared code in `src/features/audit/audit.ts`, prompt `quiz-audit.md`): a separate model call checks every option's feedback against the official evidence, adds the 每日一政策 checks (題型、選項差異、專屬回饋、立場引導、草案不得當現行法、正確答案的依據) and records a verdict in `quiz_question.audit_status`. A `revision_required` question gets the findings as feedback on the next `quiz generate --id`.
 
+**Publishing.** For all three features, the manual `approve` command requires an audit verdict of `approved` or `pending_review` on the current draft. A `revision_required` draft must be corrected and audited again. Importing a reviewed bundle keeps its recorded publication status. Replacing a draft on import clears the destination's previous audit whenever the published content changes.
+
 **Fixing by hand.** A finding that names one wrong word or a missing exception is often quicker to fix in place than to rewrite: change `content_json` (only with facts the cited law or document states), append a note to `issues`, set `audit_status` to NULL, check the result still matches the `QuizQuestion` (or `CrisisCard`) schema, and audit it again. The audit can be wrong too — check its claim against the article before changing anything (a first audit once insisted on 「申訴之日起」; 消費者保護法施行細則 §36 says the 15 days run from 「接獲申訴之日」).
 
 Import matches policies by name, laws by 全國法規資料庫 pcode and sources by URL, and refuses a question (writing nothing) when one is missing.
