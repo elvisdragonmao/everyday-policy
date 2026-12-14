@@ -161,7 +161,7 @@ function Crisis({ card }: { card: Models["CrisisCard"] }) {
 		return (
 			<section className="daily-unseal">
 				<h2>本日抽卡</h2>
-				<p>點擊卡包，拆開封口</p>
+				<p aria-live="polite">{stage === "opening" ? "正在拆開封口⋯" : "點擊卡包，拆開封口"}</p>
 				<button
 					className="daily-pack"
 					type="button"
