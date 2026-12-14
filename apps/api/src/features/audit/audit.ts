@@ -62,6 +62,7 @@ export const modelName = (choice: AiChoice) => (choice.model ? `${choice.provide
 export async function runAudit(choice: AiChoice, prompt: string, heading: string, input: unknown, trace: string): Promise<{ audit: Audit; status: AuditStatus }> {
 	const output = await runNative(choice.provider, `${prompt}\n\n## ${heading}\n${JSON.stringify(input)}`, {
 		model: choice.model,
+		effort: choice.effort,
 		schema: jsonSchema(auditSchema),
 		tools: true,
 		timeoutMs: 8 * 60_000,

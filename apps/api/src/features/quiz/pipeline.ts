@@ -17,7 +17,7 @@ import type { Pool } from "pg";
 import { modelErrors, type ApiModels } from "../../validation.js";
 import { runNative } from "../ai/native.js";
 import { readPrompt, readPromptJson } from "../ai/prompts.js";
-import { choiceFor } from "../ai/settings.js";
+import { choiceFor, type AiChoice } from "../ai/settings.js";
 import { revisionFeedback, type Audit } from "../audit/audit.js";
 import { diversify } from "../cards/pipeline.js";
 import { citable, punctuateAll } from "../pages/assemble.js";
@@ -188,7 +188,7 @@ async function policyFacts(db: Pool, id: string): Promise<PolicyFacts> {
 	return rows[0];
 }
 
-type Shared = { settings: QuizSettings; prompt: { text: string; version: string }; choice: { provider: "claude" | "codex"; model?: string } };
+type Shared = { settings: QuizSettings; prompt: { text: string; version: string }; choice: AiChoice };
 
 async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Promise<GenerateResult> {
 	const { settings, prompt, choice } = shared;
@@ -220,6 +220,7 @@ async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Prom
 	for (let attempt = 1; attempt <= 2; attempt++) {
 		const output = await runNative(choice.provider, prompt.text + "\n\n## 這一題的資料\n" + JSON.stringify(input) + feedback, {
 			model: choice.model,
+			effort: choice.effort,
 			schema: jsonSchema(quizOutputSchema),
 			tools: true,
 			timeoutMs: 8 * 60_000,

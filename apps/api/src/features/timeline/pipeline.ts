@@ -13,7 +13,7 @@ import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
 import { runNative } from "../ai/native.js";
 import { readPrompt, readPromptJson } from "../ai/prompts.js";
-import { choiceFor } from "../ai/settings.js";
+import { choiceFor, type AiChoice } from "../ai/settings.js";
 import { modelName, revisionFeedback, type Audit } from "../audit/audit.js";
 import { citable, punctuateAll } from "../pages/assemble.js";
 import { jsonSchema } from "../pages/schema.js";
@@ -120,7 +120,7 @@ export async function generateCards(db: Pool, options: { limit: number; ids?: st
 	return results;
 }
 
-type Shared = { settings: TimelineSettings; prompt: { text: string; version: string }; choice: { provider: "claude" | "codex"; model?: string } };
+type Shared = { settings: TimelineSettings; prompt: { text: string; version: string }; choice: AiChoice };
 
 async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Promise<GenerateResult> {
 	const { settings, prompt, choice } = shared;
@@ -146,6 +146,7 @@ async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Prom
 	for (let attempt = 1; attempt <= 2; attempt++) {
 		const output = await runNative(choice.provider, prompt.text + "\n\n## 這張卡片的資料\n" + JSON.stringify(input) + feedback, {
 			model: choice.model,
+			effort: choice.effort,
 			schema: jsonSchema(timelineOutputSchema),
 			tools: true,
 			timeoutMs: 8 * 60_000,

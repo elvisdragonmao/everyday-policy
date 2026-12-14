@@ -121,7 +121,7 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 				candidatePolicies: policies.map(({ id, name, summary }) => ({ id, name, summary: summary ?? "" })),
 				existingPages: existing
 			}),
-		{ model: choice.model, schema: jsonSchema(scopeSchema), timeoutMs: 60_000, signal, trace: "analysis", image: input.image }
+		{ model: choice.model, effort: choice.effort, schema: jsonSchema(scopeSchema), timeoutMs: 60_000, signal, trace: "analysis", image: input.image }
 	);
 	const estimate = scopeSchema.parse(raw);
 

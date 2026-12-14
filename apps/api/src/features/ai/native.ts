@@ -12,6 +12,7 @@ import { writeTrace } from "./prompts.js";
 export const providerSchema = z.enum(["codex", "claude"]);
 export type NativeProvider = z.infer<typeof providerSchema>;
 /** A model name or alias for the native CLI, e.g. "sonnet" for claude or "gpt-5.5" for codex. */
+export const effortSchema = z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
 
 /** What the model is doing, for progress reports: a policy-tool call, or writing its final answer. */
@@ -20,6 +21,7 @@ export type NativeEvent = { kind: "tool"; name: string } | { kind: "writing" };
 export type RunOptions = {
 	image?: ApiModels["AnalysisImage"];
 	model?: string;
+	effort?: ApiModels["ThinkingEffort"];
 	/** JSON Schema of the answer; the CLI enforces it. */
 	schema?: object;
 	/** Give the model the read-only policy database tools (see mcp-server.ts). */
@@ -45,7 +47,7 @@ function toolServer(envFile: string) {
 	return { command: process.execPath, args };
 }
 
-async function signedIn(provider: NativeProvider, cwd: string, env: NodeJS.ProcessEnv) {
+export async function signedIn(provider: NativeProvider, cwd: string, env: NodeJS.ProcessEnv) {
 	if (provider === "claude" && env.CLAUDE_CODE_OAUTH_TOKEN) return true;
 	const [command, args] = provider === "codex" ? ["codex", ["-c", 'cli_auth_credentials_store="file"', "login", "status"]] : ["claude", ["auth", "status", "--json"]];
 	const { code, stdout, stderr } = await collect(command, args, { cwd, env, timeoutMs: 8000 });
@@ -102,12 +104,9 @@ export async function runNative(provider: NativeProvider, prompt: string, option
 	}
 }
 
-async function runOnce(provider: NativeProvider, prompt: string, options: RunOptions): Promise<unknown> {
-	const { model, schema, tools = false, timeoutMs = 120_000, signal, onEvent, image } = options;
-	if (model !== undefined) modelSchema.parse(model);
-	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
+export async function nativeEnvironment(provider: NativeProvider): Promise<NodeJS.ProcessEnv> {
 	const token = provider === "claude" ? await claudeToken() : undefined;
-	const env: NodeJS.ProcessEnv = {
+	return {
 		PATH: process.env.PATH,
 		HOME: process.env.HOME,
 		USER: process.env.USER,
@@ -117,6 +116,14 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		...(token ? { CLAUDE_CODE_OAUTH_TOKEN: token } : {}),
 		LANG: "C.UTF-8"
 	};
+}
+
+async function runOnce(provider: NativeProvider, prompt: string, options: RunOptions): Promise<unknown> {
+	const { model, effort, schema, tools = false, timeoutMs = 120_000, signal, onEvent, image } = options;
+	if (model !== undefined) modelSchema.parse(model);
+	if (effort !== undefined) effortSchema.parse(effort);
+	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
+	const env = await nativeEnvironment(provider);
 	try {
 		if (!(await signedIn(provider, cwd, env))) {
 			throw new Error(provider === "codex" ? "Codex is not signed in: sign in from the admin page" : "Claude is not signed in: sign in from the admin page");
@@ -141,6 +148,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 			provider === "codex"
 				? [
 						...(model ? ["-c", `model="${model}"`] : []),
+						...(effort ? ["-c", `model_reasoning_effort="${effort}"`] : []),
 						"-a",
 						"never",
 						"-c",
@@ -171,6 +179,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 					]
 				: [
 						...(model ? ["--model", model] : []),
+						...(effort ? ["--effort", effort] : []),
 						"--print",
 						...(image ? ["--input-format", "stream-json"] : []),
 						"--output-format",

@@ -82,6 +82,9 @@ type Turn = {
 	result?: Models["AnalysisResult"];
 };
 
+// Keep the current conversation in memory when opening one of its policy results.
+let returnConversation: { key: string; email: string; turns: Turn[] } | undefined;
+
 const resultsHeading = "以下是你可能感興趣的公共政策";
 const generationSteps = [
 	{ stage: "policies", label: "找到相關政策" },
@@ -186,10 +189,13 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const [params] = useSearchParams();
 	const [description, setDescription] = useState<string>(location.state?.draft?.description ?? params.get("description") ?? (params.has("example") ? exampleText : ""));
 	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>(location.state?.draft?.input ?? "text");
-	const [turns, setTurns] = useState<Turn[]>([]);
+	const restored = account.data && returnConversation?.key === location.key && returnConversation.email === account.data.email ? returnConversation : undefined;
+	const [turns, setTurns] = useState<Turn[]>(restored?.turns ?? []);
+	const latestTurns = useRef(turns);
+	latestTurns.current = turns;
 	const [pending, setPending] = useState<Turn>();
 	const [failedTurn, setFailedTurn] = useState<Turn>();
-	const [started, setStarted] = useState(false);
+	const [started, setStarted] = useState(Boolean(restored));
 	const [error, setError] = useState("");
 	const [recording, setRecording] = useState(false);
 	const [seconds, setSeconds] = useState(0);
@@ -208,7 +214,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const previousComposerTop = useRef<number | undefined>(undefined);
 
 	useEffect(() => {
-		if (location.state?.image || location.state?.draft) navigate(location.pathname + location.search, { replace: true, state: null, viewTransition: false });
+		if (location.state?.image || location.state?.draft) navigate(location.pathname + location.search, { replace: true, state: null });
 	}, [location.pathname, location.search, location.state, navigate]);
 
 	useEffect(() => {
@@ -314,7 +320,8 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			});
 			if (!pageId) throw new Error(failure ?? "這次沒有生成成功，請再試一次");
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
-			navigate(cardPath(pageId));
+			openConversationResult();
+			navigate(cardPath(pageId), { state: { backConversation: true } });
 		} catch (error) {
 			if (!request.signal.aborted) setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: error instanceof Error ? error.message : "暫時無法生成分析頁" }));
 		} finally {
@@ -396,7 +403,12 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const messages = lastTurn ? [...turns, lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
 	const label = started ? "補充說明" : inputLabel;
+	function openConversationResult() {
+		if (account.data) returnConversation = { key: location.key, email: account.data.email, turns: latestTurns.current };
+	}
+
 	function leaveConversation() {
+		if (returnConversation?.key === location.key) returnConversation = undefined;
 		currentRequest.current?.abort();
 		currentRequest.current = null;
 		transitionContent(() => {
@@ -407,7 +419,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			setError("");
 			setGeneration(undefined);
 			window.scrollTo(0, 0);
-		});
+		}, ".analysis-layout");
 	}
 	return (
 		<div className={started ? "analysis-layout analysis-started" : "analysis-layout"}>
@@ -418,7 +430,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					</h1>
 				</header>
 			) : (
-				<Header back onBack={home ? leaveConversation : undefined}>
+				<Header back backLabel={home ? "返回首頁" : undefined} onBack={home ? leaveConversation : undefined}>
 					{pending || (generation && !generation.error) ? "分析中" : "新的分析"}
 				</Header>
 			)}
@@ -447,7 +459,14 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 								<h2>{resultsHeading}</h2>
 								<div className="cards">
 									{result.policies.map(policy => (
-										<PolicyLink key={policy.id} policy={policy} />
+										<PolicyLink
+											key={policy.id}
+											policy={policy}
+											conversation
+											onClick={event => {
+												if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) openConversationResult();
+											}}
+										/>
 									))}
 								</div>
 							</section>

@@ -65,6 +65,7 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 	};
 	const output = await runNative(choice.provider, prompt.text + "\n\n## 這次的問題\n" + JSON.stringify(input), {
 		model: choice.model,
+		effort: choice.effort,
 		schema: jsonSchema(generatedPageSchema),
 		tools: true,
 		timeoutMs: 8 * 60_000,

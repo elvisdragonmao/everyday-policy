@@ -24,7 +24,6 @@
 	--poll-hover: rgb(208 204 204);
 	--bookmark-green: rgb(38 111 68);
 	--bookmark-bg: rgb(226 239 230);
-	view-transition-name: none;
 	--illustration-sage: rgb(219 226 220);
 	--illustration-ink: rgb(49 72 56);
 	color-scheme: light;
@@ -95,7 +94,6 @@ h4 {
 	font-size: 1rem;
 }
 .screen {
-	view-transition-name: screen-content;
 	width: min(100%, var(--site-width));
 	min-height: 100dvh;
 	margin: 0 auto;
@@ -766,14 +764,23 @@ a.metadata {
 	flex: none;
 	color: var(--green);
 }
-.disclosure[open] > summary .disclosure-arrow {
+.disclosure-arrow {
+	transition: transform var(--motion-quick) ease;
+}
+
+.disclosure[data-expanded="true"] > summary .disclosure-arrow {
 	transform: rotate(90deg);
 }
 .disclosure p,
 .disclosure h4 {
 	margin-top: 8px;
 }
+.disclosure-clip {
+	overflow: hidden;
+}
+
 .disclosure-body {
+	display: flow-root;
 	margin-inline-start: 25px;
 }
 .popup .disclosure > summary {
@@ -1239,6 +1246,11 @@ a.metadata {
 .daily-more {
 	color: var(--green);
 	align-items: center;
+	justify-self: start;
+	width: fit-content;
+	padding: 8px 12px;
+	min-height: 44px;
+	border-radius: var(--radius-control);
 	font-weight: 700;
 }
 @media (min-width: 760px) {
@@ -1344,29 +1356,9 @@ a.metadata {
 	transform: scale(0.98);
 }
 
-::view-transition {
-	pointer-events: none;
-}
-
-::view-transition-old(screen-content) {
-	animation: page-exit 180ms var(--motion-settle) both;
-}
-
-::view-transition-new(screen-content) {
-	animation: page-enter var(--motion-page) var(--motion-ease) both;
-}
-
-@keyframes page-exit {
-	to {
-		opacity: 0;
-		transform: translateY(-5px) scale(0.996);
-	}
-}
-
 @keyframes page-enter {
 	from {
 		opacity: 0;
-		transform: translateY(10px) scale(0.996);
 	}
 }
 
@@ -1529,7 +1521,7 @@ a.metadata {
 	font-size: 1.7rem;
 }
 
-.pack-art::before,
+.pack-seal,
 .pack-art::after {
 	position: absolute;
 	inset-inline: 0;
@@ -1539,8 +1531,10 @@ a.metadata {
 	content: "";
 }
 
-.pack-art::before {
+.pack-seal {
 	top: 0;
+	z-index: 1;
+	transform-origin: left center;
 }
 .pack-art::after {
 	bottom: 0;
@@ -1594,7 +1588,7 @@ a.metadata {
 	font-size: 0.52rem;
 }
 
-.pack-art-small::before,
+.pack-art-small .pack-seal,
 .pack-art-small::after {
 	height: 5px;
 }
@@ -1665,37 +1659,35 @@ a.metadata {
 	font-weight: 900;
 }
 
-.daily-pack[data-opening="true"] {
-	animation: card-open 560ms var(--motion-settle) both;
+.daily-draw {
+	position: relative;
+	isolation: isolate;
 }
 
-.daily-pack[data-opening="true"] .pack-art::before {
-	animation: peel-seal 400ms var(--motion-ease) both;
-	transform-origin: left center;
+.daily-draw[data-stage="opening"] .collectible {
+	position: absolute;
+	inset: 0 0 auto;
+	z-index: 1;
+	visibility: hidden;
+	transform-origin: top left;
 }
 
-@keyframes peel-seal {
-	35% {
-		transform: translateY(-3px) rotate(-3deg);
-	}
-	to {
-		transform: translateY(-25px) rotate(-8deg);
-		opacity: 0;
-	}
+.daily-draw[data-stage="opening"] .daily-pack {
+	position: relative;
+	z-index: 2;
+	opacity: 1;
 }
 
-@keyframes card-open {
-	25% {
-		transform: scale(0.94) rotate(-3deg);
-	}
-	55% {
-		transform: translateY(-8px) rotate(2deg);
-		opacity: 1;
-	}
-	to {
-		transform: translateY(-42px) scale(0.94);
-		opacity: 0;
-	}
+.daily-draw[data-stage="opening"] .pack-art {
+	overflow: visible;
+}
+
+.daily-draw[data-stage="opening"] .pack-art::before {
+	position: absolute;
+	inset: 0 2px auto;
+	height: 6px;
+	background: var(--ink);
+	content: "";
 }
 
 .collectible {
@@ -1856,10 +1848,7 @@ a.metadata {
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,
-	*::after,
-	::view-transition-group(*),
-	::view-transition-old(*),
-	::view-transition-new(*) {
+	*::after {
 		animation-duration: 0.01ms !important;
 		transition-duration: 0.01ms !important;
 		scroll-behavior: auto !important;
@@ -1966,6 +1955,41 @@ a.metadata {
 
 @media (max-width: 420px) {
 	.admin-models .row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.editorial-cover {
+	overflow: hidden;
+}
+.editorial-cover img {
+	transition: transform 230ms var(--motion-ease);
+}
+@media (hover: hover) {
+	.editorial-card:hover .editorial-cover img {
+		transform: scale(1.035);
+	}
+}
+
+.admin-task {
+	display: grid;
+	gap: 8px;
+	min-width: 0;
+}
+
+.admin-models .admin-task-controls {
+	grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr) minmax(0, 1fr);
+}
+
+.model-test {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+@media (max-width: 560px) {
+	.admin-models .admin-task-controls {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }

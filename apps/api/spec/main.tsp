@@ -569,10 +569,25 @@ model ProviderStatus {
 
 model AuthorizationCode { @minLength(1) @maxLength(512) code: string; }
 
+union ThinkingEffort { "none", "minimal", "low", "medium", "high", "xhigh", "max" }
+
+model AiModelOption {
+  id: string;
+  name: string;
+  isDefault: boolean;
+  efforts: ThinkingEffort[];
+}
+
+model AiTestResult {
+  reply: string;
+  elapsedMs: int32;
+}
+
 model AiTaskSetting {
   task: "analysis" | "generation";
   provider: Provider;
   @pattern("^[A-Za-z0-9_.:-]{1,64}$") `model`?: string;
+  effort?: ThinkingEffort;
 }
 
 @tag("管理")
@@ -589,5 +604,9 @@ namespace Admin {
   op signOut(@path provider: Provider): NoContentResponse | Unauthorized;
   @useAuth(AdminSession) @get @route("/models") op models(): AiTaskSetting[] | Unauthorized;
   @useAuth(AdminSession) @put @route("/models")
-  op setModels(@body settings: AiTaskSetting[]): AiTaskSetting[] | BadRequest | Unauthorized;
+  op setModels(@body settings: AiTaskSetting[]): AiTaskSetting[] | BadRequest | Unauthorized | Conflict | Unavailable;
+  @useAuth(AdminSession) @get @route("/providers/{provider}/models")
+  op availableModels(@path provider: Provider): AiModelOption[] | Unauthorized | Conflict | Unavailable;
+  @useAuth(AdminSession) @post @route("/models/test")
+  op testModel(@body setting: AiTaskSetting): AiTestResult | BadRequest | Unauthorized | Conflict | TooManyRequests | Unavailable;
 }

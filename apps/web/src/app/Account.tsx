@@ -98,7 +98,15 @@ export function Following() {
 			{following.isError && <p role="alert">{following.error.message}</p>}
 			{!following.isPending &&
 				!following.isError &&
-				(following.data?.length ? (
+				(following.data === null ? (
+					<div className="surface empty">
+						<Icon name="bookmark" />
+						<p>請先登入</p>
+						<Link className="primary" to="/login" state={{ returnTo: "/following" }}>
+							登入
+						</Link>
+					</div>
+				) : following.data?.length ? (
 					<div className="cards">
 						{following.data.map(policy => (
 							<PolicyLink policy={policy} key={policy.id} />

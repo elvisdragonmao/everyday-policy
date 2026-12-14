@@ -35,7 +35,7 @@ export function Explore() {
 	const others = cards.filter(policy => policy !== lead);
 	return (
 		<>
-			<Header back={!!query} onBack={() => setParams({}, { replace: true, state })}>
+			<Header back={!!query} backLabel="返回探索" onBack={() => setParams({}, { replace: true, state })}>
 				{query ? "搜尋" : "探索"}
 			</Header>
 			<form

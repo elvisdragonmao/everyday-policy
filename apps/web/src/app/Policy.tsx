@@ -1,6 +1,6 @@
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BookmarkSimpleIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { useNavigate } from "./motion";
@@ -134,6 +134,61 @@ function Timeline({ scheme, popup = false }: { scheme: Models["Scheme"]; popup?:
 				</li>
 			))}
 		</ol>
+	);
+}
+
+function Disclosure({ title, children, initiallyOpen = false, surface = false }: { title: ReactNode; children: ReactNode; initiallyOpen?: boolean; surface?: boolean }) {
+	const details = useRef<HTMLDetailsElement>(null);
+	const panel = useRef<HTMLDivElement>(null);
+	const running = useRef<Animation>(null);
+	const expanded = useRef(initiallyOpen);
+	useEffect(() => () => running.current?.cancel(), []);
+
+	function toggle() {
+		const node = details.current;
+		const body = panel.current;
+		if (!node || !body) return;
+		const from = node.open ? body.getBoundingClientRect().height : 0;
+		const opacity = node.open ? getComputedStyle(body).opacity : "0";
+		const opening = !expanded.current;
+		expanded.current = opening;
+		running.current?.cancel();
+		node.dataset.expanded = String(opening);
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			node.open = opening;
+			return;
+		}
+		node.open = true;
+		const animation = body.animate(
+			[
+				{ height: from + "px", opacity },
+				{ height: (opening ? body.getBoundingClientRect().height : 0) + "px", opacity: opening ? 1 : 0 }
+			],
+			{ duration: opening ? 280 : 230, easing: "cubic-bezier(0.25, 0.8, 0.25, 1)", fill: "both" }
+		);
+		running.current = animation;
+		animation.onfinish = () => {
+			node.open = opening;
+			animation.cancel();
+			running.current = null;
+		};
+	}
+
+	return (
+		<details ref={details} className={surface ? "surface disclosure" : "disclosure"} open={initiallyOpen} data-expanded={initiallyOpen}>
+			<summary
+				onClick={event => {
+					event.preventDefault();
+					toggle();
+				}}
+			>
+				<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
+				{title}
+			</summary>
+			<div className="disclosure-clip" ref={panel}>
+				<div className="disclosure-body">{children}</div>
+			</div>
+		</details>
 	);
 }
 
@@ -307,36 +362,37 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 				<section className="policy-chapter" id="schemes">
 					<h3>法規現狀</h3>
 					{page.schemes.map((scheme, index) => (
-						<details className="surface disclosure" key={scheme.title} open={index === 0 ? true : undefined}>
-							<summary>
-								<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
+						<Disclosure
+							surface
+							key={scheme.title}
+							initiallyOpen={index === 0}
+							title={
 								<span>
 									<span className="metadata">{scheme.state}</span>
 									<strong>{scheme.title}</strong>
 								</span>
-							</summary>
-							<div className="disclosure-body">
-								{scheme.description && <p>{scheme.description}</p>}
-								{scheme.steps.length > 0 && (
-									<>
-										<Timeline scheme={scheme} />
-										{scheme.milestone && <p className="metadata">{scheme.milestone}</p>}
-										<button
-											type="button"
-											className="procedure-link"
-											onClick={() => {
-												setActiveScheme(scheme);
-												procedure.current?.showModal();
-											}}
-										>
-											了解法案通過程序
-											<ArrowRightIcon size={16} aria-hidden="true" />
-										</button>
-									</>
-								)}
-								<SourceLinks ids={scheme.sourceIds} references={references} />
-							</div>
-						</details>
+							}
+						>
+							{scheme.description && <p>{scheme.description}</p>}
+							{scheme.steps.length > 0 && (
+								<>
+									<Timeline scheme={scheme} />
+									{scheme.milestone && <p className="metadata">{scheme.milestone}</p>}
+									<button
+										type="button"
+										className="procedure-link"
+										onClick={() => {
+											setActiveScheme(scheme);
+											procedure.current?.showModal();
+										}}
+									>
+										了解法案通過程序
+										<ArrowRightIcon size={16} aria-hidden="true" />
+									</button>
+								</>
+							)}
+							<SourceLinks ids={scheme.sourceIds} references={references} />
+						</Disclosure>
 					))}
 				</section>
 
@@ -382,22 +438,16 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						<Timeline scheme={activeScheme} popup />
 						{activeScheme.milestone && <p className="metadata">目前：{activeScheme.milestone.split(" · ").at(-1)}</p>}
 						{activeScheme.steps.map(step => (
-							<details key={step.title} className="disclosure" open={step.current}>
-								<summary>
-									<CaretRightIcon size={16} className="disclosure-arrow" aria-hidden="true" />
-									<strong>{step.title}</strong>
-								</summary>
-								<div className="disclosure-body">
-									{step.detail && <p>{step.detail}</p>}
-									{step.action && (
-										<>
-											<h4>我可以做什麼</h4>
-											<p>{step.action}</p>
-										</>
-									)}
-									{step.current && <SourceLinks ids={activeScheme.sourceIds} references={references} />}
-								</div>
-							</details>
+							<Disclosure key={step.title} initiallyOpen={step.current} title={<strong>{step.title}</strong>}>
+								{step.detail && <p>{step.detail}</p>}
+								{step.action && (
+									<>
+										<h4>我可以做什麼</h4>
+										<p>{step.action}</p>
+									</>
+								)}
+								{step.current && <SourceLinks ids={activeScheme.sourceIds} references={references} />}
+							</Disclosure>
 						))}
 					</>
 				)}

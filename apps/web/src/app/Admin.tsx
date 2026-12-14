@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { api, type Models } from "./api";
 import { Header } from "./parts";
@@ -116,9 +116,33 @@ function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus
 	);
 }
 
-function ModelSettings() {
+const serviceIds = ["claude", "codex"] as const;
+const effortNames: Record<Models["ThinkingEffort"], string> = {
+	none: "關閉",
+	minimal: "極低",
+	low: "低",
+	medium: "中",
+	high: "高",
+	xhigh: "超高",
+	max: "最高"
+};
+
+function ModelSettings({ providers }: { providers: Models["ProviderStatus"][] }) {
 	const cache = useQueryClient();
-	const models = useQuery({
+	const connected = providers.filter(item => item.state === "connected").map(item => item.provider);
+	const catalogs = useQueries({
+		queries: serviceIds.map(provider => ({
+			queryKey: ["admin", "catalog", provider],
+			enabled: connected.includes(provider),
+			staleTime: 30_000,
+			queryFn: async ({ signal }: { signal: AbortSignal }) => {
+				const response = await api.GET("/api/admin/providers/{provider}/models", { params: { path: { provider } }, signal });
+				if (!response.data) throw new Error(response.error?.message ?? "暫時無法取得模型清單");
+				return response.data;
+			}
+		}))
+	});
+	const modelQuery = useQuery({
 		queryKey: ["admin", "models"],
 		queryFn: async ({ signal }) => {
 			const { data, error } = await api.GET("/api/admin/models", { signal });
@@ -128,42 +152,127 @@ function ModelSettings() {
 	});
 	const [draft, setDraft] = useState<Setting[]>([]);
 	useEffect(() => {
-		if (models.data) setDraft(models.data);
-	}, [models.data]);
+		if (modelQuery.data) setDraft(modelQuery.data);
+	}, [modelQuery.data]);
+
 	const save = useMutation({
-		mutationFn: async () => {
-			const body = draft.map(({ task, provider, model }) => ({ task, provider, ...(model?.trim() ? { model: model.trim() } : {}) }));
+		mutationFn: async (body: Setting[]) => {
 			const { data, error } = await api.PUT("/api/admin/models", { body });
 			if (!data) throw new Error(error?.message ?? "無法儲存");
 			cache.setQueryData(["admin", "models"], data);
 		}
 	});
-	const update = (task: Setting["task"], change: Partial<Setting>) => setDraft(previous => previous.map(item => (item.task === task ? { ...item, ...change } : item)));
-	if (!draft.length) return null;
+	const modelsFor = (provider: Provider) => catalogs[serviceIds.indexOf(provider)]!;
+	function choice(setting: Setting) {
+		const models = modelsFor(setting.provider).data ?? [];
+		return setting.model ? (models.find(item => !item.isDefault && item.id === setting.model) ?? models.find(item => item.id === setting.model)) : models.find(item => item.isDefault);
+	}
+	function usable(setting: Setting) {
+		return (
+			connected.includes(setting.provider) &&
+			modelsFor(setting.provider).isSuccess &&
+			(!setting.model || Boolean(choice(setting))) &&
+			(!setting.effort || Boolean(choice(setting)?.efforts.includes(setting.effort)))
+		);
+	}
+	const edited = draft.filter(item => {
+		const previous = modelQuery.data?.find(value => value.task === item.task);
+		return previous && (previous.provider !== item.provider || previous.model !== item.model || previous.effort !== item.effort);
+	});
+	const update = (task: Setting["task"], change: Partial<Setting>) => {
+		save.reset();
+		setDraft(previous => previous.map(item => (item.task === task ? { ...item, ...change } : item)));
+	};
 	return (
 		<section className="surface admin-models">
 			<h2>AI 任務</h2>
-			<p className="metadata">所有 AI 任務都使用上方登入的帳號。模型留空則用該服務的預設模型。</p>
-			{draft.map(setting => (
-				<label key={setting.task}>
-					<strong>{tasks[setting.task].label}</strong>
-					<span className="metadata">{tasks[setting.task].hint}</span>
-					<span className="row">
-						<select value={setting.provider} onChange={event => update(setting.task, { provider: event.target.value as Provider })} aria-label={tasks[setting.task].label + "：服務"}>
-							<option value="claude">Claude</option>
-							<option value="codex">Codex</option>
-						</select>
-						<input
-							value={setting.model ?? ""}
-							onChange={event => update(setting.task, { model: event.target.value })}
-							aria-label={tasks[setting.task].label + "：模型"}
-							placeholder="模型，例如 sonnet"
-							pattern="[A-Za-z0-9_.:\-]{1,64}"
-						/>
-					</span>
-				</label>
-			))}
-			<button className="primary wide" type="button" disabled={save.isPending} onClick={() => save.mutate()}>
+			{!connected.length && <p className="metadata">請先登入上方任一 AI 服務。</p>}
+			{modelQuery.error && (
+				<p className="form-error" role="alert">
+					{modelQuery.error.message}
+				</p>
+			)}
+			{draft.map(setting => {
+				const query = modelsFor(setting.provider);
+				const selected = connected.includes(setting.provider);
+				const models = selected ? (query.data ?? []) : [];
+				const currentModel = choice(setting);
+				const defaultModel = models.find(model => model.isDefault && model.id !== "default");
+				const label = tasks[setting.task].label;
+				return (
+					<div className="admin-task" key={setting.task}>
+						<strong>{label}</strong>
+						<div className="row admin-task-controls">
+							<select
+								value={setting.provider}
+								disabled={!connected.length}
+								onChange={event => update(setting.task, { provider: event.target.value as Provider, model: undefined, effort: undefined })}
+								aria-label={label + "：服務"}
+							>
+								{serviceIds.map(provider => (
+									<option key={provider} value={provider} disabled={!connected.includes(provider)}>
+										{names[provider]}
+									</option>
+								))}
+							</select>
+							<select
+								value={setting.model ?? ""}
+								disabled={!selected || !query.isSuccess}
+								onChange={event => update(setting.task, { model: event.target.value || undefined, effort: undefined })}
+								aria-label={label + "：模型"}
+							>
+								<option value="">使用預設模型{defaultModel ? `（${defaultModel.name}）` : ""}</option>
+								{setting.model && !models.some(model => model.id === setting.model) && (
+									<option value={setting.model} disabled>
+										{setting.model}
+									</option>
+								)}
+								{models
+									.filter(model => model.id !== "default" || model.id === setting.model)
+									.map(model => (
+										<option key={model.id} value={model.id}>
+											{model.name}
+										</option>
+									))}
+							</select>
+							<select
+								value={setting.effort ?? ""}
+								disabled={!selected || !currentModel?.efforts.length}
+								onChange={event => update(setting.task, { effort: (event.target.value || undefined) as Setting["effort"] })}
+								aria-label={label + "：Thinking"}
+							>
+								<option value="">Thinking 預設</option>
+								{setting.effort && !currentModel?.efforts.includes(setting.effort) && (
+									<option value={setting.effort} disabled>
+										{effortNames[setting.effort]}
+									</option>
+								)}
+								{currentModel?.efforts.map(effort => (
+									<option key={effort} value={effort}>
+										Thinking：{effortNames[effort]}
+									</option>
+								))}
+							</select>
+						</div>
+						{selected && query.isPending && (
+							<p className="metadata" role="status">
+								正在取得模型清單⋯
+							</p>
+						)}
+						{selected && query.error && (
+							<p role="alert">
+								{query.error.message}{" "}
+								<button type="button" className="secondary" onClick={() => void query.refetch()}>
+									重試
+								</button>
+							</p>
+						)}
+						{selected && query.isSuccess && setting.model && !currentModel && <p className="metadata">原設定的模型已不在清單中，請重新選擇。</p>}
+						<ModelTest key={JSON.stringify(setting)} setting={setting} enabled={usable(setting)} />
+					</div>
+				);
+			})}
+			<button className="primary wide" type="button" disabled={!edited.length || edited.some(item => !usable(item)) || save.isPending} onClick={() => save.mutate(edited)}>
 				{save.isSuccess && !save.isPending ? "已儲存" : "儲存"}
 			</button>
 			{save.error && (
@@ -172,6 +281,33 @@ function ModelSettings() {
 				</p>
 			)}
 		</section>
+	);
+}
+
+function ModelTest({ setting, enabled }: { setting: Setting; enabled: boolean }) {
+	const test = useMutation({
+		mutationFn: async () => {
+			const { data, error } = await api.POST("/api/admin/models/test", { body: setting });
+			if (!data) throw new Error(error?.message ?? "測試失敗");
+			return data;
+		}
+	});
+	return (
+		<div className="model-test">
+			<button type="button" className="secondary" aria-label={tasks[setting.task].label + "：測試回覆"} disabled={!enabled || test.isPending} onClick={() => test.mutate()}>
+				{test.isPending ? "測試中⋯" : "測試回覆"}
+			</button>
+			{test.data && (
+				<p role="status">
+					{test.data.reply}（{(test.data.elapsedMs / 1000).toFixed(1)} 秒）
+				</p>
+			)}
+			{test.error && (
+				<p className="form-error" role="alert">
+					{test.error.message}
+				</p>
+			)}
+		</div>
 	);
 }
 
@@ -187,7 +323,10 @@ export function Admin() {
 		},
 		refetchInterval: query => (query.state.data?.some(provider => provider.state === "authorizing") ? 2000 : false)
 	});
-	const refresh = () => cache.invalidateQueries({ queryKey: ["admin", "providers"] });
+	const refresh = async () => {
+		await cache.invalidateQueries({ queryKey: ["admin", "providers"] });
+		await cache.invalidateQueries({ queryKey: ["admin", "catalog"] });
+	};
 	const unlock = useMutation({
 		mutationFn: async (password: string) => {
 			const { response, error } = await api.POST("/api/admin/session", { body: { password } });
@@ -233,7 +372,7 @@ export function Admin() {
 					{providers.data.map(provider => (
 						<ProviderCard key={provider.provider} provider={provider} onChange={refresh} />
 					))}
-					<ModelSettings />
+					<ModelSettings providers={providers.data} />
 					<button className="secondary wide" type="button" disabled={lock.isPending} onClick={() => lock.mutate()}>
 						登出管理頁
 					</button>

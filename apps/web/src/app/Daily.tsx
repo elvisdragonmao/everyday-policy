@@ -1,6 +1,6 @@
 import { ArrowClockwiseIcon, ArrowRightIcon, CardsIcon, ClockCounterClockwiseIcon, QuestionIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { api, type Models } from "./api";
 import { DailyArt } from "./DailyArt";
@@ -171,9 +171,10 @@ function ReadAnalysis({ id }: { id?: string }) {
 	) : null;
 }
 
-function PackArt({ miniature = false }: { miniature?: boolean }) {
+function PackArt({ miniature = false, seal }: { miniature?: boolean; seal?: Ref<HTMLSpanElement> }) {
 	return (
 		<span className={miniature ? "pack-art pack-art-small" : "pack-art"} aria-hidden="true">
+			<span className="pack-seal" ref={seal} />
 			<span className="pack-masthead">DAILY POLICY / DESTINY</span>
 			<strong>人生慘局卡</strong>
 			<span className="pack-question">?</span>
@@ -184,6 +185,9 @@ function PackArt({ miniature = false }: { miniature?: boolean }) {
 
 function Crisis({ card }: { card: Models["CrisisCard"] }) {
 	const [stage, setStage] = useState<"sealed" | "opening" | "front" | "back">("sealed");
+	const pack = useRef<HTMLButtonElement>(null);
+	const seal = useRef<HTMLSpanElement>(null);
+	const drawnCard = useRef<HTMLDivElement>(null);
 	const flipped = stage === "back";
 	const frontHeading = useRef<HTMLHeadingElement>(null);
 	const backHeading = useRef<HTMLHeadingElement>(null);
@@ -191,75 +195,141 @@ function Crisis({ card }: { card: Models["CrisisCard"] }) {
 		setStage(side);
 		requestAnimationFrame(() => (side === "back" ? backHeading : frontHeading).current?.focus({ preventScroll: true }));
 	};
+	useLayoutEffect(() => {
+		const pocket = pack.current;
+		const strip = seal.current;
+		const drawn = drawnCard.current;
+		if (stage !== "opening" || !pocket || !strip || !drawn) return;
+
+		const packet = pocket.getBoundingClientRect();
+		const full = drawn.getBoundingClientRect();
+		const scale = Math.min((packet.width * 0.73) / full.width, (packet.height * 0.55) / full.height);
+		const x = packet.left + (packet.width - full.width * scale) / 2 - full.left;
+		const tuckedY = packet.top + 13 - full.top;
+		const drop = 55;
+		const liftedY = packet.top + drop - full.height * scale - 5 - full.top;
+		const small = (y: number) => `translate(${x}px, ${y}px) scale(${scale})`;
+		const animations: Animation[] = [];
+		let cancelled = false;
+		function move(element: Element, frames: Keyframe[], duration: number, easing: string) {
+			const animation = element.animate(frames, { duration, easing, fill: "forwards" });
+			animations.push(animation);
+			return animation.finished;
+		}
+
+		const reveal = async () => {
+			await move(
+				strip,
+				[
+					{ transform: "none", opacity: 1 },
+					{ transform: "translate(8px, -11px) rotate(-9deg)", opacity: 1, offset: 0.4 },
+					{ transform: "translate(68px, -58px) rotate(-20deg)", opacity: 0 }
+				],
+				275,
+				"cubic-bezier(.25,.72,.22,1)"
+			);
+
+			drawn.style.visibility = "visible";
+			await Promise.all([
+				move(pocket, [{ transform: "none" }, { transform: `translateY(${drop}px)` }], 380, "cubic-bezier(.26,.72,.25,1)"),
+				move(drawn, [{ transform: small(tuckedY) }, { transform: small(liftedY) }], 380, "cubic-bezier(.24,.8,.28,1)")
+			]);
+
+			drawn.style.zIndex = "3";
+			await Promise.all([
+				move(
+					pocket,
+					[
+						{ transform: `translateY(${drop}px)`, opacity: 1 },
+						{ transform: `translateY(${drop + 31}px)`, opacity: 0 }
+					],
+					340,
+					"ease-out"
+				),
+				move(drawn, [{ transform: small(liftedY) }, { transform: "none" }], 340, "cubic-bezier(.22,1,.36,1)")
+			]);
+			if (!cancelled) {
+				setStage("front");
+				requestAnimationFrame(() => frontHeading.current?.focus({ preventScroll: true }));
+			}
+		};
+
+		void reveal().catch(() => {
+			if (!cancelled) setStage("front");
+		});
+		return () => {
+			cancelled = true;
+			for (const animation of animations) animation.cancel();
+			drawn.style.removeProperty("visibility");
+			drawn.style.removeProperty("z-index");
+		};
+	}, [stage]);
+
 	const open = () => {
-		if (matchMedia("(prefers-reduced-motion: reduce)").matches) setStage("front");
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) turn("front");
 		else setStage("opening");
 	};
-	if (stage === "sealed" || stage === "opening")
-		return (
-			<section className="daily-unseal">
-				<h2>本日抽卡</h2>
-				<p aria-live="polite">{stage === "opening" ? "正在拆開封口⋯" : "點擊卡包，拆開封口"}</p>
-				<button
-					className="daily-pack"
-					type="button"
-					aria-label="拆開今日卡包"
-					disabled={stage === "opening"}
-					data-opening={stage === "opening"}
-					onClick={open}
-					onAnimationEnd={event => {
-						if (event.target === event.currentTarget) turn("front");
-					}}
-				>
-					<PackArt />
-				</button>
-				<p className="metadata">今日隨機卡 / 尚未拆封</p>
-			</section>
-		);
-
+	const showingPack = stage === "sealed" || stage === "opening";
 	return (
-		<div className="collectible" data-flipped={flipped}>
-			<div className="collectible-turn">
-				<article className="surface daily-story collectible-face" data-side="front" inert={flipped}>
-					<p className="metadata">BAD ENDING / {card.category.crisisTypeLabel}</p>
-					<div className="collectible-body">
-						<h2 ref={frontHeading} tabIndex={-1}>
-							{card.front.title}
-						</h2>
-						<DailyArt picture={card.front.illustration} kind="incident" />
-						<p>{card.front.scenario}</p>
-						<p>{card.front.coreProblem}</p>
-						<div className="source-links">
-							<SourceLink source={{ url: card.news.url, publisher: card.news.publisher, title: card.news.title }} />
-						</div>
+		<div className="daily-draw" data-stage={stage}>
+			{showingPack && (
+				<section className="daily-unseal">
+					<h2>本日抽卡</h2>
+					<p aria-live="polite">{stage === "opening" ? "正在拆封抽卡⋯" : "點擊卡包，拆開封口"}</p>
+					<button ref={pack} className="daily-pack" type="button" aria-label="拆開今日卡包" disabled={stage === "opening"} onClick={open}>
+						<PackArt seal={seal} />
+					</button>
+					<p className="metadata">今日隨機卡</p>
+				</section>
+			)}
+			{stage !== "sealed" && (
+				<div ref={drawnCard} className="collectible" data-flipped={flipped} inert={stage === "opening"}>
+					<div className="collectible-turn">
+						<article className="surface daily-story collectible-face" data-side="front" inert={flipped}>
+							<p className="metadata">BAD ENDING / {card.category.crisisTypeLabel}</p>
+							<div className="collectible-body">
+								<h2 ref={frontHeading} tabIndex={-1}>
+									{card.front.title}
+								</h2>
+								<DailyArt picture={card.front.illustration} kind="incident" />
+								<p>{card.front.scenario}</p>
+								<p>{card.front.coreProblem}</p>
+								<div className="source-links">
+									<SourceLink source={{ url: card.news.url, publisher: card.news.publisher, title: card.news.title }} />
+									<time className="metadata" dateTime={card.news.publishedDate}>
+										{card.news.publishedDate}
+									</time>
+								</div>
+							</div>
+							<Button onClick={() => turn("back")}>{card.front.cta}</Button>
+						</article>
+						<article className="surface daily-story collectible-face" data-side="back" inert={!flipped}>
+							<p className="metadata">RESCUE / {card.category.crisisTypeLabel}</p>
+							<div className="collectible-body">
+								<h2 ref={backHeading} tabIndex={-1}>
+									{card.back.title}
+								</h2>
+								<DailyArt picture={card.back.illustration} kind="rescue" />
+								{card.back.solutions.map(solution => (
+									<section className="daily-part" key={solution.policy.id + solution.problem}>
+										<h3>{solution.policy.name}</h3>
+										<p>{solution.action}</p>
+										<p>{solution.eligibility}</p>
+										<p>{solution.limitations}</p>
+										<References sources={solution.sources} />
+									</section>
+								))}
+							</div>
+							<div className="daily-action-row">
+								<ReadAnalysis id={card.analysisPageId} />
+								<Button variant="secondary" onClick={() => turn("front")}>
+									回到故事
+								</Button>
+							</div>
+						</article>
 					</div>
-					<Button onClick={() => turn("back")}>{card.front.cta}</Button>
-				</article>
-				<article className="surface daily-story collectible-face" data-side="back" inert={!flipped}>
-					<p className="metadata">RESCUE / {card.category.crisisTypeLabel}</p>
-					<div className="collectible-body">
-						<h2 ref={backHeading} tabIndex={-1}>
-							{card.back.title}
-						</h2>
-						<DailyArt picture={card.back.illustration} kind="rescue" />
-						{card.back.solutions.map(solution => (
-							<section className="daily-part" key={solution.policy.id + solution.problem}>
-								<h3>{solution.policy.name}</h3>
-								<p>{solution.action}</p>
-								<p>{solution.eligibility}</p>
-								<p>{solution.limitations}</p>
-								<References sources={solution.sources} />
-							</section>
-						))}
-					</div>
-					<div className="daily-action-row">
-						<ReadAnalysis id={card.analysisPageId} />
-						<Button variant="secondary" onClick={() => turn("front")}>
-							回到故事
-						</Button>
-					</div>
-				</article>
-			</div>
+				</div>
+			)}
 		</div>
 	);
 }
@@ -311,7 +381,7 @@ function Quiz({ question }: { question: Models["QuizQuestion"] }) {
 					</div>
 					<div className="daily-action-row">
 						<ReadAnalysis id={question.analysisPageId} />
-						<Button variant="secondary" onClick={() => transitionContent(() => setEditing(true))}>
+						<Button variant="secondary" onClick={() => transitionContent(() => setEditing(true), ".daily-feedback")}>
 							回到選項
 						</Button>
 					</div>

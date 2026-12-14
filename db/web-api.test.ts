@@ -7,7 +7,7 @@ import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
-const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false };
+const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false, CODEX_HOME: undefined, ADMIN_MASTER_PASSWORD: "local-web-api-test-password" };
 const db = new Pool({ host: config.PGHOST, port: config.PGPORT, user: "everyday_policy", database: "everyday_policy", password: config.POSTGRES_PASSWORD });
 const unique = randomUUID();
 const email = `review-${unique}@example.test`;
@@ -201,5 +201,22 @@ test("quiz votes count once per browser, can be changed, and share the question'
 	} finally {
 		await db.query("DELETE FROM question_page WHERE publication_key=$1", [key]);
 		await db.query("DELETE FROM quiz_question WHERE id=$1", [id]);
+	}
+});
+
+test("a disconnected AI provider cannot be selected, tested or asked for models", async () => {
+	const unlock = await app.inject({ method: "POST", url: "/api/admin/session", payload: { password: config.ADMIN_MASTER_PASSWORD } });
+	expect(unlock.statusCode).toBe(204);
+	const session = unlock.cookies[0]!;
+	const headers = { cookie: session.name + "=" + session.value };
+	const setting = { task: "analysis", provider: "codex", model: "gpt-6-luna", effort: "low" };
+	try {
+		const before = await app.inject({ url: "/api/admin/models", headers });
+		expect((await app.inject({ url: "/api/admin/providers/codex/models", headers })).statusCode).toBe(409);
+		expect((await app.inject({ method: "PUT", url: "/api/admin/models", payload: [setting], headers })).statusCode).toBe(409);
+		expect((await app.inject({ method: "POST", url: "/api/admin/models/test", payload: setting, headers })).statusCode).toBe(409);
+		expect((await app.inject({ url: "/api/admin/models", headers })).json()).toEqual(before.json());
+	} finally {
+		await app.inject({ method: "DELETE", url: "/api/admin/session", headers });
 	}
 });

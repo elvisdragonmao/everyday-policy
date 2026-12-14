@@ -4,6 +4,8 @@ import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { sessionOptions } from "../accounts/routes.js";
 import { ClaudeLogin, isClaudeAuthorizationCode } from "../ai/claude-login.js";
+import { modelOption, nativeModels } from "../ai/model-catalog.js";
+import { providerSchema, runNative } from "../ai/native.js";
 import { readSettings, writeSettings } from "../ai/settings.js";
 import { CodexLogin } from "./codex.js";
 
@@ -11,10 +13,44 @@ const adminCookie = "policy_admin";
 const ttl = 60 * 60;
 const prefix = "/api/admin";
 
+class ModelSelectionError extends Error {
+	constructor(
+		readonly status: 400 | 409 | 503,
+		message: string
+	) {
+		super(message);
+	}
+}
+
 export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { secure: boolean; master?: string; codexHome?: string }) {
 	const master = config.master;
 	const codex = new CodexLogin(config.codexHome);
 	const claude = new ClaudeLogin();
+	const catalog = new Map<ApiModels["Provider"], { expires: number; pending: Promise<ApiModels["AiModelOption"][]> }>();
+
+	async function availableModels(provider: ApiModels["Provider"], owner: string) {
+		const status = await (provider === "codex" ? codex : claude).status(owner);
+		if (status.state !== "connected") throw new ModelSelectionError(409, "請先登入選用的 AI 服務。");
+		let cached = catalog.get(provider);
+		if (!cached || cached.expires <= Date.now()) {
+			cached = { expires: Date.now() + 30_000, pending: nativeModels(provider) };
+			catalog.set(provider, cached);
+		}
+		try {
+			return await cached.pending;
+		} catch {
+			if (catalog.get(provider) === cached) catalog.delete(provider);
+			throw new ModelSelectionError(503, "暫時無法取得此帳號的模型清單，請重試。");
+		}
+	}
+
+	async function validateSetting(setting: ApiModels["AiTaskSetting"], owner: string) {
+		const models = await availableModels(setting.provider, owner);
+		const model = modelOption(models, setting.model);
+		if (setting.model && !model) throw new ModelSelectionError(400, "請從目前帳號的模型清單選擇模型。");
+		if (setting.effort && !model?.efforts.includes(setting.effort)) throw new ModelSelectionError(400, "這個模型未提供所選的 Thinking 程度。");
+	}
+
 	const options = sessionOptions(config.secure, ttl);
 	const hash = (token: string) =>
 		createHmac("sha256", master ?? "")
@@ -150,10 +186,66 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 		return reply.send(await readSettings(db));
 	});
 
+	app.get<{ Params: { provider: string } }>(prefix + "/providers/:provider/models", async (request, reply) => {
+		const owner = await admin(request);
+		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+		const provider = providerSchema.safeParse(request.params.provider);
+		if (!provider.success) return problem(reply, 400, "provider_missing", "找不到這個服務");
+		try {
+			return await availableModels(provider.data, owner);
+		} catch (error) {
+			if (error instanceof ModelSelectionError) return problem(reply, error.status, "models_unavailable", error.message);
+			throw error;
+		}
+	});
+
 	app.put(prefix + "/models", async (request, reply) => {
-		if (!(await admin(request))) return problem(reply, 401, "admin_required", "請先登入管理頁");
-		const settings = Array.isArray(request.body) ? request.body.map(item => readModel("AiTaskSetting", item)) : [];
-		if (!settings.length || settings.some(item => !item)) return problem(reply, 400, "models", "設定有誤");
-		return reply.send(await writeSettings(db, settings as ApiModels["AiTaskSetting"][]));
+		const owner = await admin(request);
+		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+		const settings = Array.isArray(request.body) ? request.body.flatMap(item => readModel("AiTaskSetting", item) ?? []) : [];
+		if (!settings.length || settings.length !== (request.body as unknown[]).length || new Set(settings.map(item => item.task)).size !== settings.length) {
+			return problem(reply, 400, "models", "設定有誤");
+		}
+		try {
+			await Promise.all(settings.map(setting => validateSetting(setting, owner)));
+		} catch (error) {
+			if (error instanceof ModelSelectionError) return problem(reply, error.status, "model_selection", error.message);
+			throw error;
+		}
+		return reply.send(await writeSettings(db, settings));
+	});
+
+	app.post(prefix + "/models/test", { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (request, reply) => {
+		const owner = await admin(request);
+		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+		const setting = readModel("AiTaskSetting", request.body);
+		if (!setting) return problem(reply, 400, "models", "請選擇要測試的設定。");
+		try {
+			await validateSetting(setting, owner);
+		} catch (error) {
+			if (error instanceof ModelSelectionError) return problem(reply, error.status, "model_selection", error.message);
+			throw error;
+		}
+
+		const started = performance.now();
+		const controller = new AbortController();
+		const abort = () => controller.abort();
+		reply.raw.once("close", abort);
+		try {
+			const answer = await runNative(setting.provider, 'Reply with JSON containing a single field "reply" and the value "AI 連線正常".', {
+				model: setting.model,
+				effort: setting.effort,
+				schema: { type: "object", properties: { reply: { type: "string" } }, required: ["reply"], additionalProperties: false },
+				timeoutMs: 45_000,
+				signal: controller.signal
+			});
+			const result = readModel("AiTestResult", { reply: (answer as { reply?: unknown } | null)?.reply, elapsedMs: Math.round(performance.now() - started) });
+			if (result?.reply.trim()) return result;
+			return problem(reply, 503, "model_test_empty", "模型沒有傳回可用的測試回覆。");
+		} catch {
+			return problem(reply, 503, "model_test_unavailable", "模型未能在測試時間內回覆。請確認登入狀態與模型設定，再試一次。");
+		} finally {
+			reply.raw.off("close", abort);
+		}
 	});
 }

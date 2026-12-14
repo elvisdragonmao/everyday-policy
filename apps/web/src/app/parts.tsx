@@ -15,20 +15,20 @@ export function Button({ variant = "primary", className, type = "button", ...pro
 	return <button type={type} className={[variant, className].filter(Boolean).join(" ")} {...props} />;
 }
 
-export function BackButton({ fallback = "/", onBack }: { fallback?: string; onBack?: () => void }) {
-	const goBack = useBack(fallback);
+export function BackButton({ fallback = "/", onBack, label }: { fallback?: string; onBack?: () => void; label?: string }) {
+	const back = useBack(fallback);
 	return (
-		<button type="button" className="back-button" onClick={onBack ?? goBack}>
+		<button type="button" className="back-button" onClick={onBack ?? back.goBack}>
 			<ArrowLeftIcon size={19} aria-hidden="true" />
-			<span>返回上一頁</span>
+			<span>{label ?? back.label}</span>
 		</button>
 	);
 }
 
-export function Header({ children, back, brand, onBack }: PropsWithChildren<{ back?: boolean; brand?: boolean; onBack?: () => void }>) {
+export function Header({ children, back, brand, onBack, backLabel }: PropsWithChildren<{ back?: boolean; brand?: boolean; onBack?: () => void; backLabel?: string }>) {
 	return (
 		<header className={back ? "screen-top compact" : brand ? "screen-top site-heading" : "screen-top"}>
-			{back && <BackButton onBack={onBack} />}
+			{back && <BackButton onBack={onBack} label={backLabel} />}
 			<h1>{children}</h1>
 		</header>
 	);
@@ -95,9 +95,9 @@ export function cardPath(id: string) {
 	return id.startsWith("page-") ? `/pages/${encodeURIComponent(id.slice(5))}` : `/policies/${encodeURIComponent(id)}`;
 }
 
-export function PolicyLink({ policy }: { policy: Models["PolicyCard"] }) {
+export function PolicyLink({ policy, conversation, onClick }: { policy: Models["PolicyCard"]; conversation?: boolean; onClick?: (event: React.MouseEvent<HTMLAnchorElement>) => void }) {
 	return (
-		<Link className="surface policy-link" to={cardPath(policy.id)}>
+		<Link className="surface policy-link" to={cardPath(policy.id)} state={conversation ? { backConversation: true } : undefined} onClick={onClick}>
 			<div>
 				<strong>{policy.title}</strong>
 				{(policy.state || policy.example) && <p className="policy-state">{[policy.example ? "示範資料" : "", policy.state].filter(Boolean).join(" · ")}</p>}

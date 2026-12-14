@@ -17,7 +17,7 @@ import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
 import { runNative } from "../ai/native.js";
 import { readPrompt, readPromptJson } from "../ai/prompts.js";
-import { choiceFor } from "../ai/settings.js";
+import { choiceFor, type AiChoice } from "../ai/settings.js";
 import { revisionFeedback, type Audit } from "../audit/audit.js";
 import { citable, punctuateAll } from "../pages/assemble.js";
 import { jsonSchema } from "../pages/schema.js";
@@ -117,6 +117,7 @@ export async function screenStories(db: Pool, options: { since?: string; limit: 
 		try {
 			const output = await runNative(choice.provider, prompt.text + "\n\n## 這則新聞\n" + JSON.stringify(input), {
 				model: choice.model,
+				effort: choice.effort,
 				schema: jsonSchema(screeningSchema),
 				timeoutMs: 3 * 60_000,
 				trace: "crisis-screen"
@@ -227,7 +228,7 @@ export async function generateCards(db: Pool, options: { limit: number; ids?: st
 	return results;
 }
 
-type Shared = { settings: CardSettings; prompt: { text: string; version: string }; choice: { provider: "claude" | "codex"; model?: string }; catalog: RemedyRow[] };
+type Shared = { settings: CardSettings; prompt: { text: string; version: string }; choice: AiChoice; catalog: RemedyRow[] };
 
 async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Promise<GenerateResult> {
 	const { settings, prompt, choice, catalog } = shared;
@@ -248,6 +249,7 @@ async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Prom
 	for (let attempt = 1; attempt <= 2; attempt++) {
 		const output = await runNative(choice.provider, prompt.text + "\n\n## 這張卡片的資料\n" + JSON.stringify(input) + feedback, {
 			model: choice.model,
+			effort: choice.effort,
 			schema: jsonSchema(cardOutputSchema),
 			tools: true,
 			timeoutMs: 8 * 60_000,
