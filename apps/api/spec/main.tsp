@@ -461,6 +461,70 @@ namespace Quiz {
   @get @route("/{id}") op get(@path id: string): QuizQuestion | NotFound | Unavailable;
 }
 
+/** 政策時光機: when a law event happened. Each is a date the law's history or a cited document states; null when none does. */
+model TimelineDates {
+  /** 立法院通過 (rarely in the sources). */
+  passed: plainDate | null;
+  /** 總統公布. */
+  promulgated: plainDate | null;
+  /** 施行. */
+  effective: plainDate | null;
+  /** Where each date comes from. */
+  note: string;
+}
+
+model TimelineEvent {
+  name: string;
+  type: "制定" | "修正" | "廢止" | "施行";
+  dates: TimelineDates;
+}
+
+model TimelineSection {
+  text: string;
+  @minItems(1) sources: Citation[];
+}
+
+model TimelinePolicy {
+  id: string;
+  name: string;
+  agency?: string;
+  url?: url;
+  hasPage: boolean;
+  status: "現行" | "已修正" | "已廢止" | "已通過未施行";
+  statusAsOf: plainDate;
+  statusNote: string;
+  statusSources: Citation[];
+}
+
+model TimelineRelatedPolicy {
+  id: string;
+  name: string;
+  relation: "取代" | "延續" | "依據" | "相關";
+  hasPage: boolean;
+}
+
+/** 政策時光機: a reviewed card about one dated event in a law's history, told as before / the change / now. */
+model TimelineCard {
+  schemaVersion: 1;
+  id: string;
+  asOf: plainDate;
+  category: { lifeDomain: string; secondaryTags: string[] };
+  event: TimelineEvent;
+  home: { title: string; summary: string; illustration: QuizIllustration };
+  story: { eventTitle: string; before: TimelineSection; change: TimelineSection; now: TimelineSection };
+  policy: TimelinePolicy;
+  relatedPolicies: TimelineRelatedPolicy[];
+}
+
+@tag("政策時光機")
+@route("/timeline")
+namespace Timeline {
+  /** Today's card, one of the approved cards in turn (the day changes at midnight Taiwan time). */
+  @get @route("/today") op today(): TimelineCard | NotFound | Unavailable;
+  /** An approved card by ID (timeline-<n>). */
+  @get @route("/{id}") op get(@path id: string): TimelineCard | NotFound | Unavailable;
+}
+
 enum Provider { codex, claude }
 model AdminCredentials { @minLength(1) @maxLength(256) password: string; }
 model ProviderStatus {

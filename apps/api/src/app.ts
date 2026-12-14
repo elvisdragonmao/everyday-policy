@@ -12,6 +12,7 @@ import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPageRoutes } from "./features/pages/routes.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
 import { registerQuizRoutes } from "./features/quiz/routes.js";
+import { registerTimelineRoutes } from "./features/timeline/routes.js";
 import { loadProxy } from "./proxy.js";
 import { jsonError, problem } from "./validation.js";
 
@@ -55,6 +56,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	registerPageRoutes(app, database);
 	registerCardRoutes(app, database);
 	registerQuizRoutes(app, database);
+	registerTimelineRoutes(app, database);
 	registerCrawlerRoutes(app);
 
 	if (config.WEB_ROOT) {

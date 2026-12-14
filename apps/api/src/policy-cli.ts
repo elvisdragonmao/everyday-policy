@@ -20,6 +20,10 @@ import { auditQuestions } from "./features/quiz/audit.js";
 import { generateQuestions, listQuestions, readQuizSettings, reviewQuestion, selectPolicies, showQuestion } from "./features/quiz/pipeline.js";
 import { quizStatuses, type QuizStatus } from "./features/quiz/schema.js";
 import { exportQuestion, importQuestion, quizDirectory, quizFileName } from "./features/quiz/transfer.js";
+import { auditCards as auditTimelineCards } from "./features/timeline/audit.js";
+import * as timeline from "./features/timeline/pipeline.js";
+import { cardStatuses as timelineStatuses, type TimelineCardStatus } from "./features/timeline/schema.js";
+import { exportCard as exportTimelineCard, importCard as importTimelineCard, timelineDirectory, timelineFileName } from "./features/timeline/transfer.js";
 
 const usage = `Usage:
   policy-cli seed
@@ -49,7 +53,16 @@ const usage = `Usage:
   policy-cli quiz approve <question>                                     put a question waiting for review into 每日一政策
   policy-cli quiz reject <question> "<reason>"                           turn a question down
   policy-cli quiz export <question>... [--dir D]                         save written questions as files (default apps/api/data/quiz)
-  policy-cli quiz import [file or folder]                                put question files into this database, IDs matched by name and URL`;
+  policy-cli quiz import [file or folder]                                put question files into this database, IDs matched by name and URL
+  policy-cli timeline select [--limit N] [--policy ID]... [--dry-run]     政策時光機: pick remedies whose law has a history (no model; default 3)
+  policy-cli timeline generate [--limit N] [--id CARD]...                write cards from the law's history (default 3)
+  policy-cli timeline audit [--id CARD]... [--limit N]                   independent audit of written cards (timeline-audit.md)
+  policy-cli timeline list [--status S]                                  cards by status: ${timelineStatuses.join(" | ")}
+  policy-cli timeline show <card>                                        the selection, card, checks and audit as JSON
+  policy-cli timeline approve <card>                                     put a card waiting for review into 政策時光機
+  policy-cli timeline reject <card> "<reason>"                           turn a card down
+  policy-cli timeline export <card>... [--dir D]                         save written cards as files (default apps/api/data/timeline)
+  policy-cli timeline import [file or folder]                            put card files into this database`;
 
 const pageCommands = new Set(["analyze", "page", "pages", "eval-analysis"]);
 const [command, value, mode = "mock", model] = process.argv.slice(2);
@@ -59,6 +72,8 @@ if (command && pageCommands.has(command)) {
 	process.exitCode = await runCardCommand();
 } else if (command === "quiz") {
 	process.exitCode = await runQuizCommand();
+} else if (command === "timeline") {
+	process.exitCode = await runTimelineCommand();
 } else if (command === "smoke") {
 	const provider = providerSchema.parse(value);
 	const result = (await runNative(provider, 'Reply only with the exact JSON object {"ok":true}. Do not use any tools.')) as { ok?: boolean } | null;
@@ -386,4 +401,102 @@ async function evaluate(db: ReturnType<typeof createPool>, file: string) {
 	}
 	console.info(`\n${passed}/${cases.length} 符合預期`);
 	return passed === cases.length ? 0 : 1;
+}
+
+/** The 政策時光機 commands (features/timeline/pipeline.ts), using the generation model chosen on the admin page. */
+async function runTimelineCommand(): Promise<number> {
+	const { values, positionals } = parseArgs({
+		args: process.argv.slice(3),
+		allowPositionals: true,
+		options: {
+			limit: { type: "string" },
+			status: { type: "string" },
+			id: { type: "string", multiple: true },
+			policy: { type: "string", multiple: true },
+			"dry-run": { type: "boolean" },
+			dir: { type: "string" }
+		}
+	});
+	const [name, card, ...rest] = positionals;
+	const limit = (fallback: number) => {
+		const value = values.limit === undefined ? fallback : Number(values.limit);
+		if (!Number.isInteger(value) || value < 1) throw new Error("--limit must be a positive integer");
+		return value;
+	};
+	if (values.status !== undefined && !timelineStatuses.includes(values.status as TimelineCardStatus)) throw new Error(`--status must be one of ${timelineStatuses.join(", ")}`);
+	if (values.policy?.some(id => !isPolicyId(id))) throw new Error("--policy takes a numeric policy ID");
+	const cardId = (value: string | undefined) => {
+		const id = value?.replace(/^timeline-/, "");
+		if (!id || !/^[1-9]\d{0,18}$/.test(id)) throw new Error(usage);
+		return id;
+	};
+	const db = createPool(readConfig());
+	const report = (message: string) => console.error(message);
+	const count = (results: { status: string }[], status: string) => results.filter(result => result.status === status).length;
+	try {
+		if (name === "select") {
+			const picked = await timeline.selectPolicies(db, { limit: limit(values.policy?.length ?? 3), policyIds: values.policy, dryRun: values["dry-run"] });
+			for (const item of picked) console.info(`${item.policyId} ${item.name}（${item.law}）`);
+			console.info(`\n${values["dry-run"] ? "可選" : "已選入候選"} ${picked.length} 項`);
+		} else if (name === "generate") {
+			const ids = values.id?.map(cardId);
+			const results = await timeline.generateCards(db, { limit: limit(ids?.length ?? 3), ids, report });
+			for (const result of results) for (const issue of result.issues ?? []) console.info(`  卡片 ${result.id}：${issue}`);
+			console.info(`\n待審核 ${count(results, "pending_review")}，退回 ${count(results, "rejected")}，失敗 ${count(results, "error")}`);
+			return count(results, "error") ? 1 : 0;
+		} else if (name === "audit") {
+			const ids = values.id?.map(cardId);
+			const results = await auditTimelineCards(db, { ids, limit: limit(ids?.length ?? 10), report });
+			console.info(
+				`\napproved ${count(results, "approved")}，revision_required ${count(results, "revision_required")}，pending_review ${count(results, "pending_review")}，rejected ${count(results, "rejected")}，失敗 ${count(results, "error")}`
+			);
+			return count(results, "error") ? 1 : 0;
+		} else if (name === "list") {
+			for (const row of await timeline.listCards(db, values.status as TimelineCardStatus | undefined)) {
+				const note = row.issues.length ? `｜${row.issues.join("；")}` : row.reason ? `｜${row.reason}` : "";
+				const audit = row.auditStatus ? ` [查核 ${row.auditStatus}]` : "";
+				console.info(`timeline-${row.id} ${row.status}${audit} ${row.policy}（${row.law}）${row.title ? `：${row.title}` : ""}${note}`);
+			}
+		} else if (name === "show") {
+			const found = await timeline.showCard(db, cardId(card));
+			if (!found) throw new Error("No such card");
+			console.info(JSON.stringify(found, null, 2));
+		} else if (name === "approve") {
+			if (!(await timeline.reviewCard(db, cardId(card), { approve: true }))) throw new Error("Only a card waiting for review (pending_review) can be approved");
+			console.info("已核准，會出現在政策時光機");
+		} else if (name === "reject") {
+			const reason = rest.join(" ").trim();
+			if (!reason) throw new Error('Give a reason: timeline reject <card> "<reason>"');
+			if (!(await timeline.reviewCard(db, cardId(card), { approve: false, reason }))) throw new Error("Only a written card can be turned down");
+			console.info("已退回");
+		} else if (name === "export") {
+			const ids = [card, ...rest].filter(Boolean).map(cardId);
+			if (!ids.length) throw new Error(usage);
+			const directory = values.dir ?? timelineDirectory;
+			await mkdir(directory, { recursive: true });
+			for (const id of ids) {
+				const file = await exportTimelineCard(db, id);
+				const path = join(directory, timelineFileName(file));
+				await writeFile(path, JSON.stringify(file, null, "\t") + "\n");
+				console.info(`timeline-${id} → ${path}`);
+			}
+		} else if (name === "import") {
+			const target = card ?? timelineDirectory;
+			const files = target.endsWith(".json") ? [target] : (await readdir(target)).filter(file => file.endsWith(".json")).map(file => join(target, file));
+			let refused = 0;
+			for (const file of files) {
+				const result = await importTimelineCard(db, JSON.parse(await readFile(file, "utf8")), file);
+				if (result.missing) {
+					refused++;
+					console.info(`✗ ${file}：資料庫缺少 ${result.missing.join("、")}`);
+				} else console.info(`✓ ${file} → timeline-${result.id}${result.created ? "（新增）" : "（更新）"}`);
+			}
+			return refused ? 1 : 0;
+		} else {
+			throw new Error(usage);
+		}
+		return 0;
+	} finally {
+		await db.end();
+	}
 }

@@ -19,14 +19,15 @@
 | 問題分析與分析頁                | `pnpm policy analyze / page / pages`                                                     | `apps/api/prompts/README.md`、`docs/prompt-tuning-setup.md` |
 | 人生慘局卡                      | 新聞 → 篩選 → 寫卡 → 查核 → 人工核准，`pnpm policy cards …`                              | `apps/api/prompts/README.md`「人生慘局卡」                  |
 | 每日一政策（選擇題）            | 政策 → 挑選 → 出題 → 查核 → 人工核准，`pnpm policy quiz …`                               | `apps/api/prompts/README.md`「每日一政策」                  |
+| 政策時光機                      | 法規沿革中的一個歷史事件 → 寫卡 → 查核 → 人工核准，`pnpm policy timeline …`              | `apps/api/prompts/README.md`「政策時光機」                  |
 | 資料表                          | 各表欄位與狀態的意義                                                                     | `docs/db-schema.md`                                         |
 
 操作規則：
 
 - **核准只能由人決定。** `cards approve`、`quiz approve` 要使用者明確同意後才執行；查核結果 `approved` 只代表可以考慮核准。
 - **模型呼叫會花用使用者的額度**（篩選、寫卡、出題、查核、`smoke`）。先說明數量與大約費用，經使用者同意再跑。
-- **事實只能來自官方來源。** 卡片與題目引用的依據必須是現行法條或官方文件；新聞只能當情境來源，不能當政策事實的依據。人工修正內容時（直接改 `content_json`），要把修改記在 `issues`，清空 `audit_status`，再跑一次 `cards audit` 或 `quiz audit`。
-- **已核准的卡片與題目要匯出成檔案**（`cards export`、`quiz export`，存在 `apps/api/data/`），換資料庫時用 `import` 匯回，不必再呼叫模型。檔案不得包含新聞全文。
+- **事實只能來自官方來源。** 卡片與題目引用的依據必須是現行法條或官方文件；新聞只能當情境來源，不能當政策事實的依據。人工修正內容時（直接改 `content_json`），要把修改記在 `issues`，清空 `audit_status`，再跑一次 `cards audit`、`quiz audit` 或 `timeline audit`。
+- **已核准的卡片與題目要匯出成檔案**（`cards export`、`quiz export`、`timeline export`，存在 `apps/api/data/`），換資料庫時用 `import` 匯回，不必再呼叫模型。檔案不得包含新聞全文。
 - **爬蟲要有禮貌。** 遵守 robots.txt，每個網站至少間隔一秒；新聞爬蟲遇到 429 或 403 會立刻停止，不要重跑硬抓，稍後再試。Yahoo 奇摩新聞的 robots.txt 禁止 AI 與爬蟲，不爬。
 
 本機環境的已知陷阱：

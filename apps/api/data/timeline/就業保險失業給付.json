@@ -1,0 +1,104 @@
+{
+	"format": "timeline-card@1",
+	"status": "approved",
+	"policyName": "就業保險失業給付",
+	"lawPcode": "N0050021",
+	"selection": {
+		"law": "就業保險法",
+		"name": "就業保險失業給付"
+	},
+	"card": {
+		"id": "timeline-2",
+		"asOf": "2026-12-14",
+		"home": {
+			"title": "失業給付有專法，是哪一年開始施行？",
+			"summary": "就業保險法於2002年5月15日制定公布全文44條，並自2003年1月1日施行，讓失業給付等就業保險給付有了專法依據。",
+			"illustration": {
+				"key": "scroll",
+				"label": "卷軸",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted ochre, slate blue and cream white, like an old document. No gradients, shadows, textures, people or text. Object: a rolled paper scroll."
+			}
+		},
+		"event": {
+			"name": "就業保險法制定公布，自2003年1月1日施行",
+			"type": "制定",
+			"dates": {
+				"note": "公布日見沿革第1筆（總統令91年5月15日）；施行日為行政院91年8月2日令發布定自92年1月1日施行；三讀日期無官方文件，留空",
+				"passed": null,
+				"effective": "2003-01-01",
+				"promulgated": "2002-05-15"
+			}
+		},
+		"story": {
+			"now": {
+				"text": "依現行條文，非自願離職、退保前三年內年資滿一年等條件者，可申請失業給付；按退保前六個月平均月投保薪資六成發給，最長六個月，年滿45歲或領有身心障礙證明者最長九個月。須於離職退保後二年內親自到公立就業服務機構辦理。請領還須具工作能力及繼續工作意願，且自求職登記之日起十四日內仍無法推介就業或安排職業訓練；經濟不景氣致大量失業時，主管機關得依第16條延長給付期間。",
+				"sources": [
+					{
+						"id": "law-903",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0050021",
+						"date": "2022-01-12",
+						"kind": "official",
+						"title": "就業保險法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"before": {
+				"text": "2002年5月15日制定公布之前，沒有就業保險法這部專法；以這部專法為依據的失業給付，自2003年1月1日施行起才開始。",
+				"sources": [
+					{
+						"id": "law-903",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0050021",
+						"date": "2022-01-12",
+						"kind": "official",
+						"title": "就業保險法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"change": {
+				"text": "2002年5月15日總統令制定公布全文44條，行政院再於同年8月2日發布定自2003年1月1日施行。公布與施行是兩個不同日期，制度實際上路是在2003年。",
+				"sources": [
+					{
+						"id": "law-903",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0050021",
+						"date": "2022-01-12",
+						"kind": "official",
+						"title": "就業保險法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"eventTitle": "就業保險法制定公布，2003年起施行"
+		},
+		"policy": {
+			"id": "871",
+			"url": "https://www.bli.gov.tw/",
+			"name": "就業保險失業給付",
+			"agency": "勞動部勞工保險局",
+			"status": "現行",
+			"hasPage": false,
+			"statusAsOf": "2026-12-14",
+			"statusNote": "就業保險法現行有效，最近一次修正公布日為2022年1月12日；失業給付請領條件與給付期間見現行第11、16條。",
+			"statusSources": [
+				{
+					"id": "law-903",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0050021",
+					"date": "2022-01-12",
+					"kind": "official",
+					"title": "就業保險法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"category": {
+			"lifeDomain": "職場勞動",
+			"secondaryTags": ["失業給付", "就業保險", "非自願離職"]
+		},
+		"schemaVersion": 1,
+		"relatedPolicies": []
+	},
+	"issues": ["人工修正：標題改為失業給付專法；以前的生活不再暗示制定前沒有任何失業保障；補上第11條條件與第16條延長給付", "人工修正：事件名稱改用沿革用語"],
+	"model": "claude:sonnet",
+	"prompt": "timeline-card@25b2b566cb"
+}

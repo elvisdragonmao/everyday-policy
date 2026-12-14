@@ -220,6 +220,10 @@ A daily scenario question about one policy, with its own feedback card for each 
 | `model`, `prompt`                | which model and prompt version wrote it                                                                                              |
 | `audit`, `audit_status` (`0024`) | the independent audit's findings and verdict, as for `crisis_card` (`0023`); cleared when the question is written again              |
 
+## 政策時光機 (`0025_timeline_card.sql`)
+
+- `timeline_card` — one card about one dated event in a law's history, for one policy (a partial unique index keeps one card in play per policy). Columns as for `quiz_question` (`status`, `selection`, `content_json` as `TimelineCard`, `cited_ids`, `policy_ids`, `issues`, `rejection_reason`, `model`, `prompt`) and the audit columns as for `crisis_card`, plus `law_id`, the law whose history the card tells. The history itself is not copied: it is read from the law's `raw_document` (`LawHistories`).
+
 ## How tables map to the workflow
 
 | Workflow stage ([workflow.md](workflow.md)) | Tables written / read |

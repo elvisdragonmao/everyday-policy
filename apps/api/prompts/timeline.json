@@ -1,0 +1,24 @@
+{
+	"recentDays": 30,
+	"illustrations": {
+		"style": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted ochre, slate blue and cream white, like an old document. No gradients, shadows, textures, people or text.",
+		"items": [
+			{ "key": "old-calendar", "label": "舊日曆", "object": "a tear-off wall calendar" },
+			{ "key": "official-seal", "label": "官印", "object": "a square official seal stamp" },
+			{ "key": "scroll", "label": "卷軸", "object": "a rolled paper scroll" },
+			{ "key": "hourglass", "label": "沙漏", "object": "an hourglass" },
+			{ "key": "pocket-watch", "label": "懷錶", "object": "an open pocket watch" },
+			{ "key": "receipt-stack", "label": "一疊收據", "object": "a small stack of receipts" },
+			{ "key": "piggy-bank", "label": "存錢筒", "object": "a piggy bank" },
+			{ "key": "shopping-bag", "label": "購物袋", "object": "a paper shopping bag" },
+			{ "key": "hard-hat", "label": "安全帽", "object": "a worker's hard hat" },
+			{ "key": "time-card", "label": "打卡卡", "object": "a punch time card" },
+			{ "key": "house-key", "label": "房屋鑰匙", "object": "a house key" },
+			{ "key": "stethoscope", "label": "聽診器", "object": "a stethoscope" },
+			{ "key": "car-wheel", "label": "車輪", "object": "a car wheel" },
+			{ "key": "envelope", "label": "信封", "object": "a sealed envelope" },
+			{ "key": "scales", "label": "天秤", "object": "a balance scale" },
+			{ "key": "umbrella", "label": "雨傘", "object": "an open umbrella" }
+		]
+	}
+}

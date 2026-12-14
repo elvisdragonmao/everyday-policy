@@ -1,0 +1,103 @@
+{
+	"format": "timeline-card@1",
+	"status": "approved",
+	"policyName": "汽車交通事故特別補償基金",
+	"lawPcode": "G0390060",
+	"selection": {
+		"law": "強制汽車責任保險法",
+		"name": "汽車交通事故特別補償基金"
+	},
+	"card": {
+		"id": "timeline-3",
+		"asOf": "2026-12-14",
+		"home": {
+			"title": "汽車強制險，是哪一年開始施行的？",
+			"summary": "1996年12月27日強制汽車責任保險法公布，1998年1月1日起施行；機車所有人投保則另定於1999年1月1日施行。",
+			"illustration": {
+				"key": "car-wheel",
+				"label": "車輪",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted ochre, slate blue and cream white, like an old document. No gradients, shadows, textures, people or text. Object: a car wheel."
+			}
+		},
+		"event": {
+			"name": "強制汽車責任保險法制定公布，自1998年1月1日施行",
+			"type": "制定",
+			"dates": {
+				"note": "公布日 1996-12-27 見沿革第 1 筆；行政院 1997-10-22 令發布自 1998-01-01 施行；機車所有人投保另定於 1999-01-01 施行；三讀日期無官方文件記載，留空。",
+				"passed": null,
+				"effective": "1998-01-01",
+				"promulgated": "1996-12-27"
+			}
+		},
+		"story": {
+			"now": {
+				"text": "現行法第40條規定，事故汽車無法查究、未保險等情形，請求權人無法向保險人請求時，可在保險金額範圍內向特別補償基金請求補償。本法最近一次修正公布為2022年6月15日。",
+				"sources": [
+					{
+						"id": "law-404",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+						"date": "2022-06-15",
+						"kind": "official",
+						"title": "強制汽車責任保險法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"before": {
+				"text": "本法於1996年12月27日公布前，沒有強制汽車責任保險法這部專法。",
+				"sources": [
+					{
+						"id": "law-404",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+						"date": "2022-06-15",
+						"kind": "official",
+						"title": "強制汽車責任保險法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"change": {
+				"text": "1996年12月27日總統令制定公布全文50條；行政院於1997年10月22日令發布自1998年1月1日施行。機車所有人投保強制汽車責任保險，則定於1999年1月1日施行。",
+				"sources": [
+					{
+						"id": "law-404",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+						"date": "2022-06-15",
+						"kind": "official",
+						"title": "強制汽車責任保險法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"eventTitle": "強制汽車責任保險法制定公布"
+		},
+		"policy": {
+			"id": "875",
+			"name": "汽車交通事故特別補償基金",
+			"agency": "財團法人汽車交通事故特別補償基金",
+			"status": "現行",
+			"hasPage": false,
+			"statusAsOf": "2026-12-14",
+			"statusNote": "強制汽車責任保險法為現行法規，特別補償基金請求補償的依據為現行第40條，最近修正日為2022-06-15。",
+			"statusSources": [
+				{
+					"id": "law-404",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+					"date": "2022-06-15",
+					"kind": "official",
+					"title": "強制汽車責任保險法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"category": {
+			"lifeDomain": "交通運輸",
+			"secondaryTags": ["強制險", "車禍", "機車"]
+		},
+		"schemaVersion": 1,
+		"relatedPolicies": []
+	},
+	"issues": ["人工修正：以前的生活只保留沿革可證實的內容", "人工修正：事件名稱改用沿革用語"],
+	"model": "claude:sonnet",
+	"prompt": "timeline-card@25b2b566cb"
+}

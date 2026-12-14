@@ -14,6 +14,9 @@ Every prompt and tuning number used by the AI steps is in this folder. You can t
 | `crisis-card.md`             | 人生慘局卡: matches remedies through the policy tools and writes the front and back                             | same                                  |
 | `crisis-audit.md`            | 人生慘局卡: independent audit of a written card against the story and the official evidence                     | `src/features/cards/audit.ts`         |
 | `quiz-audit.md`              | 每日一政策: independent audit of a written question against the official evidence                               | `src/features/quiz/audit.ts`          |
+| `timeline-card.md`           | 政策時光機: writes a card about one dated event in a law's history                                              | `src/features/timeline/pipeline.ts`   |
+| `timeline-audit.md`          | 政策時光機: independent audit of a written card against the law's history and articles                          | `src/features/timeline/audit.ts`      |
+| `timeline.json`              | 政策時光機: the 「近期卡片」 window and the illustration library                                                | same                                  |
 | `crisis-card.json`           | 人生慘局卡: the keyword prefilter, the 「近期卡片」 window and the illustration library                         | same                                  |
 | `quiz-question.md`           | 每日一政策: turns one policy and its evidence into a scenario question with a feedback card per option          | `src/features/quiz/pipeline.ts`       |
 | `quiz.json`                  | 每日一政策: which policies may be selected, the 「近期題目」 window, banned titles and the illustration library | same                                  |
@@ -170,3 +173,26 @@ What the server checks, whatever the prompt says (`src/features/quiz/checks.ts`)
 **Fixing by hand.** A finding that names one wrong word or a missing exception is often quicker to fix in place than to rewrite: change `content_json` (only with facts the cited law or document states), append a note to `issues`, set `audit_status` to NULL, check the result still matches the `QuizQuestion` (or `CrisisCard`) schema, and audit it again. The audit can be wrong too — check its claim against the article before changing anything (a first audit once insisted on 「申訴之日起」; 消費者保護法施行細則 §36 says the 15 days run from 「接獲申訴之日」).
 
 Import matches policies by name, laws by 全國法規資料庫 pcode and sources by URL, and refuses a question (writing nothing) when one is missing.
+
+## 政策時光機
+
+A card about one dated event in a law's history (制定, 修正, 廢止 or 施行), told as 以前的生活 / 歷史上的改變 / 與現在的關係, with the policy's status today. Like the other two features it is written offline, audited, and served only once a person approves it (`GET /api/timeline/today`, `GET /api/timeline/timeline-<n>`).
+
+```sh
+pnpm policy timeline select --dry-run --limit 10   # remedies whose law has a history (no model, nothing written)
+pnpm policy timeline select --policy 864           # pick chosen policies; default: one per law, unused laws first
+pnpm policy timeline generate --limit 3            # the generation model writes cards (timeline-card.md)
+pnpm policy timeline audit                         # independent audit (timeline-audit.md)
+pnpm policy timeline list --status pending_review
+pnpm policy timeline show timeline-3
+pnpm policy timeline approve timeline-3            # or: pnpm policy timeline reject timeline-3 "<理由>"
+pnpm policy timeline export timeline-3             # save to apps/api/data/timeline/<policy name>.json
+pnpm policy timeline import                        # put every file in that folder into this database
+```
+
+**The history.** Every law's 全國法規資料庫 record (kept in `raw_document`) has `LawHistories`: numbered entries with the 公布 date and often the 施行 date (「並自公布日施行」, 「發布定自九十二年一月一日施行」), in 民國 years written in Chinese numerals. `src/features/timeline/history.ts` splits the entries and turns every date into an ISO date. The history has **no 三讀 dates**, so `passed` is empty unless an official document the card cites states one.
+
+What the server checks (`src/features/timeline/checks.ts`):
+
+- **Errors:** a 通過, 公布 or 施行 date that is neither in the law's history nor in a cited official document; neither a 公布 nor a 施行 date; a history entry that does not exist; an abolished law marked 現行; a section (以前的生活 / 歷史上的改變 / 與現在的關係) with no citable official source; an illustration outside the library.
+- **Warnings:** a 公布 date from another history entry than the event's; 通過 and 公布 on the same day; a 廢止 event on a law still in force; a summary outside 40–70 characters or a title outside 8–20; a status with no citable source; a repeat of a recent card.
