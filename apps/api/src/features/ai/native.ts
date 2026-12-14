@@ -47,7 +47,7 @@ function toolServer(envFile: string) {
 
 async function signedIn(provider: NativeProvider, cwd: string, env: NodeJS.ProcessEnv) {
 	if (provider === "claude" && env.CLAUDE_CODE_OAUTH_TOKEN) return true;
-	const [command, args] = provider === "codex" ? ["codex", ["login", "status"]] : ["claude", ["auth", "status", "--json"]];
+	const [command, args] = provider === "codex" ? ["codex", ["-c", 'cli_auth_credentials_store="file"', "login", "status"]] : ["claude", ["auth", "status", "--json"]];
 	const { code, stdout, stderr } = await collect(command, args, { cwd, env, timeoutMs: 8000 });
 	if (provider === "codex") return /Logged in using ChatGPT/i.test(stdout + stderr);
 	if (code !== 0) return false;
@@ -145,6 +145,8 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 						"never",
 						"-c",
 						'web_search="disabled"',
+						"-c",
+						'cli_auth_credentials_store="file"',
 						...(server ? ["-c", `mcp_servers.policy.command=${JSON.stringify(server.command)}`, "-c", `mcp_servers.policy.args=${JSON.stringify(server.args)}`] : []),
 						"--disable",
 						"shell_tool",

@@ -111,7 +111,7 @@ packages/
 
 以 HTTPS 開啟 `/admin`。管理密碼可由 Dokploy 的 `ADMIN_MASTER_PASSWORD` 提供，或從唯讀的 `admin_secret` volume 載入。密碼至少 16 字元。公開註冊帳號與管理登入各自使用獨立的工作階段。
 
-管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
+正式環境預設使用 Codex，可在管理頁為分析和生成分別選擇服務。管理員可從後台啟動容器中原版 Codex CLI 的裝置授權。ChatGPT 帳號或工作空間需先開啟裝置碼登入。授權在 OpenAI 網站完成，登入狀態存在容器的 `codex_home` volume。這個部署使用一個 app replica 來處理裝置授權。 [Codex 裝置登入](https://learn.chatgpt.com/docs/auth?surface=cli#login-on-headless-devices)
 
 Claude 也可從後台登入。伺服器在容器中執行 `claude setup-token`，管理頁顯示 Anthropic 的授權連結。管理員授權後把頁面上的授權碼貼回管理頁。取得的長效權杖以 0600 權限存在 `claude_home` volume（`CLAUDE_CONFIG_DIR`）。 [Claude Code 認證說明](https://code.claude.com/docs/en/authentication)
 

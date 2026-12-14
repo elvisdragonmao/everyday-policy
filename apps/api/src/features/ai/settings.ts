@@ -17,7 +17,7 @@ export async function readSettings(db: Pool): Promise<ApiModels["AiTaskSetting"]
 	const saved = new Map(rows.map(row => [row.task, row]));
 	return aiTasks.map(task => {
 		const row = saved.get(task);
-		const provider = row?.provider ?? "claude";
+		const provider = row?.provider ?? (process.env.DEFAULT_AI_PROVIDER === "codex" ? "codex" : "claude");
 		const model = row ? (row.model ?? undefined) : defaults[provider][task];
 		return { task, provider, ...(model ? { model } : {}) };
 	});
