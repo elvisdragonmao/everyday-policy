@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
-import { DailyEntries } from "./Daily";
+import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
 import { cardPath, Header, Icon, PolicyLink } from "./parts";
 
@@ -181,6 +181,7 @@ function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: ()
 					</li>
 				))}
 			</ol>
+			{!state.error && <WaitingInsight />}
 			{state.error && (
 				<>
 					<p className="form-error" role="alert">
@@ -235,6 +236,7 @@ function AnalysisConversation() {
 	const [pending, setPending] = useState<Turn>();
 	const [started, setStarted] = useState(false);
 	const [error, setError] = useState("");
+	const [analysisNotice, setAnalysisNotice] = useState("");
 	const [voice, setVoice] = useState(params.has("voice"));
 	const [recording, setRecording] = useState(false);
 	const [transcript, setTranscript] = useState("");
@@ -422,6 +424,7 @@ function AnalysisConversation() {
 				return;
 			}
 			const result = response.data;
+			setAnalysisNotice((attached ?? previousImage) && response.response.headers.get("x-policy-analysis-source") === "catalog" ? "這次已依文字搜尋政策。圖片分析暫時無法使用。" : "");
 			setTurns(previous => [...previous, { ...turn, result }]);
 			if (!choice) {
 				setDescription("");
@@ -480,6 +483,7 @@ function AnalysisConversation() {
 		<>
 			<Header back>{pending || (generation && !generation.error) ? "分析中" : "新的分析"}</Header>
 			<div className={started ? "conversation" : "conversation conversation-empty"} role="log" aria-live="polite">
+				{analysisNotice && <p className="metadata">{analysisNotice}</p>}
 				{messages.map(({ text, image, result }, index) => (
 					<div className="conversation-turn" key={index}>
 						<div className="surface conversation-user">

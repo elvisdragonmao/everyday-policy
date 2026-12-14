@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import type { ApiModels } from "../../validation.js";
 import { claudeToken } from "./claude-login.js";
 import { writeTrace } from "./prompts.js";
 
@@ -17,6 +18,7 @@ export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
 export type NativeEvent = { kind: "tool"; name: string } | { kind: "writing" };
 
 export type RunOptions = {
+	image?: ApiModels["AnalysisImage"];
 	model?: string;
 	/** JSON Schema of the answer; the CLI enforces it. */
 	schema?: object;
@@ -101,7 +103,7 @@ export async function runNative(provider: NativeProvider, prompt: string, option
 }
 
 async function runOnce(provider: NativeProvider, prompt: string, options: RunOptions): Promise<unknown> {
-	const { model, schema, tools = false, timeoutMs = 120_000, signal, onEvent } = options;
+	const { model, schema, tools = false, timeoutMs = 120_000, signal, onEvent, image } = options;
 	if (model !== undefined) modelSchema.parse(model);
 	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
 	const token = provider === "claude" ? await claudeToken() : undefined;
@@ -122,6 +124,12 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		const schemaFile = join(cwd, "schema.json");
 		const lastMessage = join(cwd, "last-message.txt");
 		const envFile = join(cwd, "tools.env");
+		let imagePath: string | undefined;
+		if (provider === "codex" && image) {
+			const extension = { "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp" }[image.contentType];
+			imagePath = join(cwd, "attachment." + extension);
+			await writeFile(imagePath, Buffer.from(image.base64, "base64"), { mode: 0o600 });
+		}
 		if (schema) await writeFile(schemaFile, JSON.stringify(schema));
 		if (tools) {
 			await writeFile(envFile, toolEnvironment(), { mode: 0o600 });
@@ -156,11 +164,13 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 						"--skip-git-repo-check",
 						"--sandbox",
 						"read-only",
+						...(imagePath ? ["--image=" + imagePath, "--"] : []),
 						"-"
 					]
 				: [
 						...(model ? ["--model", model] : []),
 						"--print",
+						...(image ? ["--input-format", "stream-json"] : []),
 						"--output-format",
 						"stream-json",
 						"--verbose",
@@ -181,7 +191,21 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		const stop = () => child.kill("SIGTERM");
 		const timer = setTimeout(stop, timeoutMs);
 		signal?.addEventListener("abort", stop, { once: true });
-		child.stdin.on("error", () => {}).end(prompt);
+		const input =
+			provider === "claude" && image
+				? JSON.stringify({
+						type: "user",
+						message: {
+							role: "user",
+							content: [
+								{ type: "text", text: prompt },
+								{ type: "image", source: { type: "base64", media_type: image.contentType, data: image.base64 } }
+							]
+						},
+						parent_tool_use_id: null
+					}) + "\n"
+				: prompt;
+		child.stdin.on("error", () => {}).end(input);
 		let stderr = "";
 		child.stderr.on("data", chunk => (stderr = (stderr + chunk).slice(-4000)));
 

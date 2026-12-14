@@ -1,7 +1,7 @@
 import { ArrowClockwiseIcon, ArrowRightIcon, CardsIcon, ClockCounterClockwiseIcon, QuestionIcon } from "@phosphor-icons/react";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { api, type Models } from "./api";
 import { Button, cardPath, Header } from "./parts";
 
@@ -39,18 +39,64 @@ function useDaily(feature: Feature, id = "today") {
 function DailyEntry({ feature }: { feature: Feature }) {
 	const content = useDaily(feature).data;
 	const { action, icon: Icon, title } = experiences[feature];
-	const headline = content?.feature === "cards" ? content.data.front.title : content?.feature === "timeline" ? content.data.home.title : content?.data.question;
+	const to = `/daily/${feature}${content ? "/" + content.data.id : ""}`;
+	if (content?.feature === "quiz") {
+		return (
+			<article className="surface daily-edition daily-edition-quiz">
+				<p className="metadata">
+					{title} · {content.data.category.lifeDomain}
+				</p>
+				<Link to={to} aria-label={`${title}：${content.data.question}`}>
+					<h2>{content.data.question}</h2>
+				</Link>
+				<p>{content.data.scenario}</p>
+				<div className="daily-options" aria-label="選擇回答">
+					{content.data.options.map(option => (
+						<Link className="secondary" key={option.optionId} to={`${to}?answer=${encodeURIComponent(option.optionId)}`}>
+							<span>{option.optionId}</span> {option.text}
+						</Link>
+					))}
+				</div>
+			</article>
+		);
+	}
+	if (content?.feature === "timeline") {
+		const date = content.data.event.dates.effective ?? content.data.event.dates.promulgated;
+		return (
+			<article className="surface daily-edition">
+				<p className="metadata">{title}</p>
+				{date && <time dateTime={date}>{date.replaceAll("-", ".")}</time>}
+				<h2>{content.data.home.title}</h2>
+				<p>{content.data.home.summary}</p>
+				<Link className="daily-more" to={to} aria-label={`${title}：${action}`}>
+					{action} <ArrowRightIcon size={18} aria-hidden="true" />
+				</Link>
+			</article>
+		);
+	}
 	return (
-		<Link className="surface daily-entry" to={`/daily/${feature}${content ? "/" + content.data.id : ""}`}>
+		<Link className={`surface daily-entry${feature === "cards" ? " daily-entry-crisis" : ""}`} to={to} aria-label={`${title}：${action}`}>
+			<span>
+				<span className="metadata">{title}</span>
+				<strong>{feature === "cards" ? "本日抽卡" : action}</strong>
+				{feature === "cards" && <span>抽開卡包，看看有哪些解方。</span>}
+			</span>
 			<span className="daily-icon" aria-hidden="true">
 				<Icon size={26} weight="duotone" />
 			</span>
-			<span>
-				<strong>{title}</strong>
-				<span>{headline ?? action}</span>
-			</span>
-			<ArrowRightIcon size={18} aria-hidden="true" />
 		</Link>
+	);
+}
+
+export function WaitingInsight() {
+	const content = useDaily("timeline").data;
+	if (content?.feature !== "timeline") return null;
+	return (
+		<aside className="surface daily-edition" aria-label="等待時的政策小知識">
+			<p className="metadata">政策時光機</p>
+			<h3>{content.data.home.title}</h3>
+			<p>{content.data.home.summary}</p>
+		</aside>
 	);
 }
 
@@ -133,7 +179,8 @@ function Crisis({ card }: { card: Models["CrisisCard"] }) {
 }
 
 function Quiz({ question }: { question: Models["QuizQuestion"] }) {
-	const [choice, setChoice] = useState<string>();
+	const [params, setParams] = useSearchParams();
+	const choice = params.get("answer");
 	const option = question.options.find(item => item.optionId === choice);
 	return (
 		<>
@@ -145,7 +192,7 @@ function Quiz({ question }: { question: Models["QuizQuestion"] }) {
 				<p>{question.scenario}</p>
 				<div className="daily-options" role="group" aria-label="選擇回答">
 					{question.options.map(item => (
-						<Button key={item.optionId} variant="secondary" aria-pressed={item.optionId === choice} onClick={() => setChoice(item.optionId)}>
+						<Button key={item.optionId} variant="secondary" aria-pressed={item.optionId === choice} onClick={() => setParams({ answer: item.optionId }, { replace: true })}>
 							<span>{item.optionId}</span> {item.text}
 						</Button>
 					))}

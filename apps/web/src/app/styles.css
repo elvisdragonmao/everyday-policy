@@ -1258,3 +1258,58 @@ a.metadata {
 	min-height: 280px;
 	align-content: center;
 }
+
+.daily-edition {
+	display: grid;
+	align-content: start;
+	gap: 10px;
+}
+.daily-edition-quiz {
+	background: var(--soft-hover);
+}
+.daily-edition h2,
+.daily-entry strong,
+.daily-edition time {
+	font-size: 1.25rem;
+	font-weight: 720;
+}
+.daily-edition time {
+	font-variant-numeric: tabular-nums;
+}
+.daily-entry-crisis {
+	grid-template-columns: 1fr auto;
+	border-color: var(--danger);
+}
+.daily-options :is(a, button),
+.daily-more {
+	display: flex;
+	align-items: baseline;
+	gap: 10px;
+	text-align: start;
+}
+.daily-options a {
+	background: var(--white);
+}
+.daily-more {
+	color: var(--green);
+	align-items: center;
+	font-weight: 700;
+}
+@media (min-width: 760px) {
+	.daily-section {
+		grid-template-columns: 1.5fr 1fr;
+		align-items: stretch;
+	}
+	.daily-edition-quiz {
+		grid-row: span 2;
+	}
+}
+
+.site-heading::after,
+.home-brand::after {
+	content: "";
+	display: block;
+	height: 2px;
+	margin-top: 10px;
+	background: var(--danger);
+}

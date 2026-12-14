@@ -23,7 +23,12 @@ type References = Map<string, { number: number; doc: Page["documents"][number] }
 
 /** Number each cited document once, in the order the page first cites it, so a document cited in several places keeps one number. */
 function numberReferences(page: Page): References {
-	const cited = [...page.background.flatMap(item => item.sourceIds), ...page.backgroundCharts.flatMap(chart => chart.sourceIds), ...page.schemes.flatMap(scheme => scheme.sourceIds)];
+	const cited = [
+		...page.summary.flatMap(item => item.sourceIds),
+		...page.background.flatMap(item => item.sourceIds),
+		...page.backgroundCharts.flatMap(chart => chart.sourceIds),
+		...page.schemes.flatMap(scheme => scheme.sourceIds)
+	];
 	const references: References = new Map();
 	for (const id of cited) {
 		const doc = page.documents.find(item => item.id === id);
@@ -205,7 +210,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 				</div>
 				<p className="metadata">
 					{policy.example && "示範資料 · "}
-					{questionPage && "AI 依官方資料整理 · "}
+					{questionPage && "依官方資料整理 · "}
 					{page.followerCount === undefined ? "" : `更新：${page.followerCount.toLocaleString("zh-TW")} 人追蹤 · `}
 					{page.asOf.replaceAll("-", ".")} 更新
 				</p>
@@ -215,7 +220,10 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						<h3>TL;DR</h3>
 						<ul>
 							{page.summary.map(item => (
-								<li key={item.text}>{item.text}</li>
+								<li key={item.text}>
+									{item.text}
+									<SourceLinks ids={item.sourceIds} references={references} />
+								</li>
 							))}
 						</ul>
 					</section>

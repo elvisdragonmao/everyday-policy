@@ -71,7 +71,7 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		const body = readModel("AnalysisRequest", request.body);
 		if (!body || (!body.description.trim() && !body.image)) return problem(reply, 400, "description", "請先輸入內容");
 		if (body.image && !validImage(body.image)) return problem(reply, 400, "image", "請上傳 JPG、PNG 或 WebP 圖片");
-		// The AI reads text only, so a picture needs words with it (the demo catalog can still offer choices).
+		// A description narrows the policy search when someone attaches a picture.
 		if (body.image && !demo && !body.description.trim()) return problem(reply, 400, "image_description", "請用文字或語音補充圖片中想了解的內容");
 		if (body.answers?.some(answer => !answer.trim() || answer.length > 160)) return problem(reply, 400, "answer", "聚焦選項有誤");
 		const input = { ...body, description: body.description.trim() };
