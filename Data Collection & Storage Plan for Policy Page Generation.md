@@ -208,7 +208,7 @@ Week 1 gets the pilot policies and all central laws into the database, week 2 cr
 
 &#91;embedded content: three-week schedule · 3 workstreams, 3 weekly checkpoints\]
 
-Each checkpoint is a test: the pilot records exist and are correct, the right 3 policies come back for the interview situations, and the prototype flow from 05 to 07 runs on real data.
+Each checkpoint is a test: the pilot records exist and are correct, the right 3 policies come back for the interview situations, and the design flow from 05 to 07 runs on real data.
 
 **What the first round produces for analysis:** a coverage report straight from SQL. It shows policies per agency and per source, the share of policies with at least one linked law, the share with at least one statistic, and parse failures or blocked requests per source. The team reads it before deciding what to crawl next.
 
@@ -287,4 +287,4 @@ docker compose up -d db python -m db.migrate python -m crawler.run <source> pyte
 
 ## Open questions
 
-- [ ] Update the prototype to 新竹市 to match the scope: screens 05 and 06 still show 已取得位置：臺北市 and a 臺北市 subsidy link.
+- [ ] Update the design to 新竹市 to match the scope: screens 05 and 06 still show 已取得位置：臺北市 and a 臺北市 subsidy link.

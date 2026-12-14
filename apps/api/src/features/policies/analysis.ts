@@ -1,4 +1,6 @@
+import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
+import { questionPage, searchQuestionPages } from "../pages/store.js";
 import type { Card, Catalog, Published } from "./catalog.js";
 import { focusQuestion } from "./demo.js";
 
@@ -31,15 +33,22 @@ function choices(cards: Card[]): Question {
 }
 
 /** Keyword analysis over published pages: used when no AI account is signed in or the model fails. */
-export async function analyze(catalog: Catalog, input: Input): Promise<Result> {
+export async function analyze(catalog: Catalog, input: Input, db?: Pool): Promise<Result> {
 	const records: Published[] = [];
 	for await (const entry of catalog.scan()) records.push(entry);
 	const published = new Map(records.map(({ page }) => [page.policy.id, page.policy]));
 	const answers = input.answers ?? [];
-	const chosen = answers.map(answer => published.get(answer)).filter(card => card !== undefined);
+	const chosen = await Promise.all(
+		answers.map(async answer => {
+			const policy = published.get(answer);
+			if (policy || !db || !/^page-[1-9]\d{0,17}$/.test(answer)) return policy;
+			return (await questionPage(db, answer))?.policy;
+		})
+	);
+	const selected = chosen.filter(card => card !== undefined);
 	const query = [input.description, ...answers, ...(input.context ?? []).filter(turn => turn.role === "user").map(turn => turn.text)].join(" ").trim();
 	const direct = ranked(records, query).map(entry => entry.card);
-	if (chosen.length) return { state: "results", policies: [...new Set(chosen)] };
+	if (selected.length) return { state: "results", policies: [...new Map(selected.map(card => [card.id, card])).values()] };
 	const demoMatches = records.filter(entry => entry.demoKey);
 	const healthExample = query.includes("健保") && demoMatches.some(entry => entry.demoKey === "senior-health");
 	if (healthExample && !answers.length && !/修法進度|目前有哪些健保費補助/.test(input.description)) {
@@ -56,6 +65,10 @@ export async function analyze(catalog: Catalog, input: Input): Promise<Result> {
 			const policy = published.get(id);
 			return policy ? [policy] : [];
 		});
+	}
+	if (db && query && !matches.length) {
+		const pages = await searchQuestionPages(db, query, 4);
+		matches = pages.map(page => page.card);
 	}
 	if (matches.length === 1) return { state: "results", policies: matches };
 	if (matches.length > 1) return { state: "clarify", question: choices(matches), policies: [] };

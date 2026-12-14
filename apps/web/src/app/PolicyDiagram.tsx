@@ -8,12 +8,9 @@ import type { Models } from "./api";
 use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, SVGRenderer]);
 
 type DiagramOption = ComposeOption<BarSeriesOption | LineSeriesOption | PieSeriesOption | GridComponentOption | TooltipComponentOption>;
-const ink = "#184d3d";
-const rule = "#d7e0d5";
-const text = "#52665b";
 const number = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
 
-function options(data: Models["Chart"], colors: string[]): DiagramOption {
+function options(data: Models["Chart"], colors: string[], { ink, rule, text, paper }: { ink: string; rule: string; text: string; paper: string }): DiagramOption {
 	const labels = data.points.map(point => point.label);
 	const values = data.points.map(point => point.value);
 	const common: DiagramOption = {
@@ -41,7 +38,7 @@ function options(data: Models["Chart"], colors: string[]): DiagramOption {
 				{
 					type: "pie",
 					radius: ["49%", "83%"],
-					itemStyle: { borderColor: "#fffefa", borderWidth: 2 },
+					itemStyle: { borderColor: paper, borderWidth: 2 },
 					label: { show: false },
 					data: data.points.map((point, index) => ({ name: point.label, value: Math.max(0, useShare ? (point.share ?? 0) : point.value), itemStyle: { color: colors[index % colors.length] } }))
 				}
@@ -94,7 +91,15 @@ export default function PolicyDiagram({ data, colors }: { data: Models["Chart"];
 		const node = plot.current;
 		if (!node) return;
 		const chart = init(node, undefined, { renderer: "svg" });
-		chart.setOption(options(data, colors));
+		const style = getComputedStyle(node);
+		const get = (token: string) => style.getPropertyValue(token).trim();
+		chart.setOption(
+			options(
+				data,
+				colors.map(color => get(color.slice(4, -1))),
+				{ ink: get("--ink"), rule: get("--line"), text: get("--muted"), paper: get("--white") }
+			)
+		);
 		const resize = new ResizeObserver(() => chart.resize());
 		resize.observe(node);
 		return () => {

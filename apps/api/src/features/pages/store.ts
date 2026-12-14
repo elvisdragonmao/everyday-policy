@@ -1,4 +1,5 @@
-import type { Pool } from "pg";
+import { createHash } from "node:crypto";
+import type { Pool, PoolClient } from "pg";
 import { readModel, type ApiModels } from "../../validation.js";
 
 type Card = ApiModels["PolicyCard"];
@@ -62,7 +63,28 @@ export async function listQuestionPages(db: Pool, query = "", category = "", lim
 	return rows.flatMap(row => readPage(row)?.policy ?? []);
 }
 
+export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "question" | "aspect" | "intent">) {
+	const normalize = (text: string) =>
+		text
+			.normalize("NFKC")
+			.toLowerCase()
+			.replace(/[\s\p{P}]+/gu, "");
+	const identity = [normalize(plan.question), normalize(plan.aspect ?? ""), plan.intent];
+	return "question:" + createHash("sha256").update(JSON.stringify(identity)).digest("hex");
+}
+
+export async function publishedQuestionId(db: Pool | PoolClient, key: string) {
+	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM question_page WHERE publication_key = $1", [key]);
+	return rows[0]?.id;
+}
+
+export async function withDailyAnalysis<T extends { id: string }>(db: Pool, content: T): Promise<T & { analysisPageId?: string }> {
+	const id = await publishedQuestionId(db, "daily:" + content.id);
+	return id ? { ...content, analysisPageId: pageKey(id) } : content;
+}
+
 export type NewPage = {
+	publicationKey?: string;
 	title: string;
 	question: string;
 	aspect?: string;
@@ -77,15 +99,33 @@ export type NewPage = {
 };
 
 /** Reserve the ID first, so the page can carry its own card ID, then store it. */
-export async function saveQuestionPage(db: Pool, page: NewPage) {
+export async function saveQuestionPage(db: Pool | PoolClient, page: NewPage) {
 	const { rows } = await db.query<{ id: string }>("SELECT nextval(pg_get_serial_sequence('question_page', 'id'))::text AS id");
 	const id = rows[0]!.id;
 	const content = await page.build(id);
 	const searchText = [content.policy.title, page.question, page.aspect, page.category, ...content.summary.map(item => item.text)].filter(Boolean).join("\n");
-	await db.query(
-		`INSERT INTO question_page (id, title, question, aspect, intent, category, policy_ids, content_json, search_text, model, prompt_version, created_by)
-		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7::bigint[], $8, $9, $10, $11, $12)`,
-		[id, content.policy.title, page.question, page.aspect ?? null, page.intent, page.category, page.policyIds, content, searchText, page.model, page.promptVersion, page.createdBy]
+	const inserted = await db.query(
+		`INSERT INTO question_page (id, title, question, aspect, intent, category, policy_ids, content_json, search_text, model, prompt_version, created_by, publication_key)
+		OVERRIDING SYSTEM VALUE VALUES ($1, $2, $3, $4, $5, $6, $7::bigint[], $8, $9, $10, $11, $12, $13)
+		ON CONFLICT (publication_key) DO NOTHING`,
+		[
+			id,
+			content.policy.title,
+			page.question,
+			page.aspect ?? null,
+			page.intent,
+			page.category,
+			page.policyIds,
+			content,
+			searchText,
+			page.model,
+			page.promptVersion,
+			page.createdBy,
+			page.publicationKey ?? null
+		]
 	);
-	return id;
+	if (inserted.rowCount) return id;
+	const existing = await publishedQuestionId(db, page.publicationKey!);
+	if (!existing) throw new Error("The existing analysis page could not be loaded");
+	return existing;
 }

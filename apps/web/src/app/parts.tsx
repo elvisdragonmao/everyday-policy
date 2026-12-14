@@ -1,5 +1,5 @@
 import { FileTextIcon } from "@phosphor-icons/react";
-import type { PropsWithChildren } from "react";
+import type { ComponentPropsWithoutRef, PropsWithChildren } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { Models } from "./api";
 
@@ -7,6 +7,10 @@ const icons = import.meta.glob<string>("./icons/*.svg", { query: "?inline", impo
 
 export function Icon({ name }: { name: string }) {
 	return <img className="icon" src={icons[`./icons/${name}.svg`]} alt="" aria-hidden="true" />;
+}
+
+export function Button({ variant = "primary", className, type = "button", ...props }: ComponentPropsWithoutRef<"button"> & { variant?: "primary" | "secondary" }) {
+	return <button type={type} className={[variant, className].filter(Boolean).join(" ")} {...props} />;
 }
 
 export function Header({ children, back, brand }: PropsWithChildren<{ back?: boolean; brand?: boolean }>) {

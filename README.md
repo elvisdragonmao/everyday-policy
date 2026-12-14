@@ -14,8 +14,8 @@
 
 | 區塊 | 使用者可以看到什麼 |
 | --- | --- |
-| 議題背景 | 用文字說明政策要處理的問題與相關背景，整理研究結果、人口分布等資料，並用適合的圖表呈現。Hi-Fi 原型以臺灣戶籍人口年齡分布和補助經費估算為例。 |
-| 方案現狀 | 瞭解有哪些現行或研議中的方案、適用對象及目前進度。涉及修法時，可以點「了解法律通過程序」開啟彈窗，查看提案、各讀會、委員會審查、公布與施行等階段的說明。原型中這個區塊標為「法規現狀」。 |
+| 議題背景 | 用文字說明政策要處理的問題與相關背景，整理研究結果、人口分布等資料，並用適合的圖表呈現。介面設計以臺灣戶籍人口年齡分布和補助經費估算為例。 |
+| 方案現狀 | 瞭解有哪些現行或研議中的方案、適用對象及目前進度。涉及修法時，可以點「了解法律通過程序」開啟彈窗，查看提案、各讀會、委員會審查、公布與施行等階段的說明。介面中這個區塊標為「法規現狀」。 |
 | 大家看法 | 整理不同政府部門、政黨或團體的主張與理由，並連到原始資料。可搭配研究分析、官方統計或記名表決等資料與圖表，標明數字代表的人或事件。例如，立法院的贊成與反對票數代表該次表決結果。 |
 | 相關文件 | 開啟與政策直接相關的法規、修法進度、會議紀錄、政府說明或新聞報導，回到來源查閱全文。 |
 | 相關公共政策 | 頁尾連到同一主題下的其他具體政策，例如「臺北市老人健保費自付額補助」或「中低收入戶健保費補助」。議題提供理解政策的背景，每張相關政策卡片則連到可單獨閱讀的政策。 |
@@ -101,7 +101,7 @@ packages/
 - **每日一政策**：以一項政策出情境選擇題，每個選項有自己的政策知識回饋。`GET /api/quiz/today`。
 - **政策時光機**：從全國法規資料庫的法規沿革挑出一個歷史事件，說明以前的生活、當時的改變與現在的關係，日期一律以沿革為準。`GET /api/timeline/today`。
 
-已核准的內容存在 `apps/api/data/`，用 `pnpm policy cards import`、`pnpm policy quiz import`、`pnpm policy timeline import` 匯入。完整操作見 [apps/api/prompts/README.md](apps/api/prompts/README.md)，給 agent 的操作規則見 [AGENTS.md](AGENTS.md)。
+已核准的內容存在 `apps/api/data/`，用 `pnpm policy cards import`、`pnpm policy quiz import`、`pnpm policy timeline import` 匯入。匯入完成後，執行 `pnpm policy publish-daily-pages`，從已核准的內容發布相連的分析頁。完整操作見 [apps/api/prompts/README.md](apps/api/prompts/README.md)，給 agent 的操作規則見 [AGENTS.md](AGENTS.md)。
 
 ### 政策封面
 
@@ -122,7 +122,7 @@ Claude 也可從後台登入。伺服器在容器中執行 `claude setup-token`�
 - 使用者登入後，分析服務把文字、語音轉寫及最近對話交給管理員設定的分析模型，連同資料庫找到的政策與既有分析頁候選。模型依 `page-generation.md` 的範圍估計，判斷要追問、顯示既有頁面，還是生成新頁。模型無法使用時，由資料庫的標題、關鍵詞和 BM25 接手。圖片目前不送給模型。
 - 需要生成時，生成模型透過唯讀的 MCP 工具（`dist/mcp-server.js`）查詢政策、官方文件、法條及統計，寫成一頁分析頁。伺服器檢查每筆引用都是官方來源或現行法條後，才存入 `question_page` 並開放在 `/pages/<id>`。生成時頁面以串流回報進度。社群來源不用於生成。
 - 可設定 `EMBED_URL` 指向 embed 服務，讓工具在 BM25 之外加入向量搜尋。
-- 使用 `pnpm policy seed`（Docker 為 `docker compose exec app node dist/policy-cli.js seed`）載入可重跑的示範政策。Compose 預設顯示已匯入的示範資料。要隱藏，可設 `DEMO_DATA=false`。
+- 使用 `pnpm policy seed`（Docker 為 `docker compose exec app node dist/policy-cli.js seed`）載入可重跑的示範政策。Compose 預設使用正式資料。開發測試需要展示資料時，設 `DEMO_DATA=true`。
 - 操作人員可在自己的終端機執行 `pnpm policy smoke codex` 或 `pnpm policy smoke claude`，確認目前 CLI 登入可以取得模型回應。
 - `pnpm policy generate <政策 ID> codex` 和 `pnpm policy generate <政策 ID> claude` 會使用操作人員登入的原版 CLI，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。
 - `pnpm policy generate <政策 ID> mock` 使用資料庫的來源及統計生成測試頁面。`pnpm policy publish <檔案.json>` 可直接發布 `{ "policyId": "...", "page": { ... } }`。

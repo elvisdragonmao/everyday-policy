@@ -368,6 +368,7 @@ model CrisisCategory {
 model CrisisCard {
   schemaVersion: 1;
   id: string;
+  analysisPageId?: string;
   asOf: plainDate;
   category: CrisisCategory;
   news: CrisisNews;
@@ -440,6 +441,7 @@ model QuizCategory {
 model QuizQuestion {
   schemaVersion: 1;
   id: string;
+  analysisPageId?: string;
   asOf: plainDate;
   policy: QuizPolicy;
   category: QuizCategory;
@@ -507,6 +509,7 @@ model TimelineRelatedPolicy {
 model TimelineCard {
   schemaVersion: 1;
   id: string;
+  analysisPageId?: string;
   asOf: plainDate;
   category: { lifeDomain: string; secondaryTags: string[] };
   event: TimelineEvent;

@@ -6,7 +6,7 @@ import { readPrompt, readPromptJson } from "../ai/prompts.js";
 import { choiceFor } from "../ai/settings.js";
 import { assemblePage } from "./assemble.js";
 import { generatedPageSchema, jsonSchema } from "./schema.js";
-import { saveQuestionPage } from "./store.js";
+import { publishedQuestionId, questionPublicationKey, saveQuestionPage } from "./store.js";
 
 type Plan = ApiModels["PagePlan"];
 type Event = ApiModels["GenerationEvent"];
@@ -40,6 +40,9 @@ function progressReporter(report: (event: Event) => void) {
  */
 export async function generateQuestionPage(db: Pool, plan: Plan, accountId: string | null, options: { signal?: AbortSignal; report?: (event: Event) => void } = {}) {
 	const { signal } = options;
+	const publicationKey = questionPublicationKey(plan);
+	const existing = await publishedQuestionId(db, publicationKey);
+	if (existing) return existing;
 	const report = options.report ?? (() => {});
 	const [choice, prompt] = await Promise.all([choiceFor(db, "generation"), questionPagePrompt()]);
 	report({ type: "progress", stage: "policies", percent: 5, message: "找到相關政策" });
@@ -74,6 +77,7 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 	report({ type: "progress", stage: "checking", percent: 92, message: "檢查引用與數據" });
 	let built: Awaited<ReturnType<typeof assemblePage>> | undefined;
 	const id = await saveQuestionPage(db, {
+		publicationKey,
 		title: parsed.data.title,
 		question: plan.question,
 		aspect: plan.aspect,

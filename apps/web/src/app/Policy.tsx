@@ -7,7 +7,7 @@ import { EditorialPolicyCard, Icon } from "./parts";
 
 type Page = Models["PolicyPage"];
 const PolicyDiagram = lazy(() => import("./PolicyDiagram"));
-const chartColors = ["#23634f", "#6b9270", "#ad672f", "#547c97", "#9b677e", "#868e48"];
+const chartColors = Array.from({ length: 6 }, (_, i) => `var(--chart-${i + 1})`);
 const reactions = [
 	{ value: "care", label: "在乎", Arrow: ArrowUpIcon },
 	{ value: "indifferent", label: "不在乎", Arrow: ArrowDownIcon }

@@ -87,7 +87,7 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 			reply.raw.off("close", abort);
 		}
 		reply.header("x-policy-analysis-source", result ? "model" : "catalog");
-		result ??= await analyze(catalog, input);
+		result ??= await analyze(catalog, input, db);
 		const first = result.policies[0];
 		const page = first?.id.startsWith("page-") ? pageId(first.id) : undefined;
 		const newAnalysis = !body.answers?.length && !body.context?.length;

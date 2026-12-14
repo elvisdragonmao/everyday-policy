@@ -63,7 +63,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 		app.register(fastifyStatic, { root: config.WEB_ROOT, index: false });
 		app.get("/api-docs", async (_request, reply) => reply.redirect("/api-docs/"));
 		app.get("/api-docs/", async (_request, reply) => reply.sendFile("api-docs/index.html", { cacheControl: false }));
-		for (const route of ["/", "/analysis", "/explore", "/policies/:id", "/pages/:id", "/following", "/me", "/login", "/register", "/admin"]) {
+		for (const route of ["/", "/analysis", "/explore", "/daily/:feature", "/daily/:feature/:id", "/policies/:id", "/pages/:id", "/following", "/me", "/login", "/register", "/admin"]) {
 			app.get(route, async (_request, reply) => reply.sendFile("index.html", { cacheControl: false }));
 		}
 	}

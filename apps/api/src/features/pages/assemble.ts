@@ -74,10 +74,10 @@ async function chartAllowed(db: Pool, chart: Chart) {
  * (or may not be cited) are removed, and so are entries left without any; charts whose values are not
  * recorded statistics are removed; related policies must have a page. Throws if nothing usable is left.
  */
-export async function assemblePage(db: Pool, id: string, generated: GeneratedPage, options: { asOf: string; state: string }): Promise<{ page: Page; removed: Removed }> {
+export async function assemblePage(db: Pool, id: string, generated: GeneratedPage, options: { asOf: string; state: string; historical?: boolean }): Promise<{ page: Page; removed: Removed }> {
 	const output = punctuateAll(generated);
 	const cited = [output.summary, output.background, output.backgroundCharts, output.schemes].flat().flatMap(entry => entry.sourceIds);
-	const documents = await citable(db, [...new Set(cited)]);
+	const documents = await citable(db, [...new Set(cited)], { abandoned: options.historical });
 	const removed: Removed = { citations: [...new Set(cited.filter(source => !documents.has(source)))], entries: 0, charts: [], relatedPolicies: [] };
 
 	function keep<T extends { sourceIds: string[] }>(entries: T[]): T[] {

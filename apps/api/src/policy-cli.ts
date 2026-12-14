@@ -10,6 +10,7 @@ import { auditCards } from "./features/cards/audit.js";
 import { generateCards, listCards, prefilter, readCardSettings, reviewCard, screenStories, showCard } from "./features/cards/pipeline.js";
 import { cardStatuses, type CardStatus } from "./features/cards/schema.js";
 import { cardDirectory, cardFileName, exportCard, importCard } from "./features/cards/transfer.js";
+import { publishDailyPages } from "./features/pages/daily.js";
 import { analyzeConversation, analyzeFixed, pageFromQuestion, type EvalCase, type Turn } from "./features/pages/pipeline.js";
 import { isPolicyId } from "./features/policies/catalog.js";
 import { importCover } from "./features/policies/covers.js";
@@ -27,6 +28,7 @@ import { exportCard as exportTimelineCard, importCard as importTimelineCard, tim
 
 const usage = `Usage:
   policy-cli seed
+  policy-cli publish-daily-pages
   policy-cli cover <policy ID> < cover.json
   policy-cli generate <policy ID> [mock|codex|claude] [model]
   policy-cli publish <file.json>
@@ -84,6 +86,8 @@ if (command && pageCommands.has(command)) {
 	try {
 		if (command === "seed") {
 			console.info(await seedDemo(db));
+		} else if (command === "publish-daily-pages") {
+			console.info(await publishDailyPages(db));
 		} else if (command === "cover" && value && isPolicyId(value)) {
 			console.info(await importCover(db, value, process.stdin));
 		} else if (command === "generate" && value) {

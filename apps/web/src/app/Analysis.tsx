@@ -3,6 +3,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
+import { DailyEntries } from "./Daily";
+import wordmark from "./icons/wordmark.svg";
 import { cardPath, Header, Icon, PolicyLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
@@ -20,10 +22,15 @@ export function Home() {
 	});
 	return (
 		<>
-			<Header brand>日常政策所</Header>
+			<header className="home-brand">
+				<h1>
+					<img src={wordmark} width={129} height={43} alt="日常政策所" />
+				</h1>
+			</header>
 			<section className="surface capture">
 				<Link to="/analysis" className="input-start">
-					{inputLabel}
+					<strong>今天，遇到了什麼事？</strong>
+					<span>說說你的困擾，不用知道政策名稱⋯</span>
 				</Link>
 				<div className="capture-actions">
 					<Link className="round-button" to="/analysis?voice=1" aria-label="語音輸入">
@@ -62,6 +69,7 @@ export function Home() {
 					</Link>
 				))}
 			</div>
+			<DailyEntries />
 			{history.data?.length ? (
 				<section className="section-gap">
 					<h2>過去對話</h2>

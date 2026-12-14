@@ -10,7 +10,7 @@ services:
     init: true
     environment:
       PGHOST: db
-      DEMO_DATA: ${DEMO_DATA:-true}
+      DEMO_DATA: ${DEMO_DATA:-false}
       ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}
       ADMIN_MASTER_PASSWORD_FILE: /run/everyday-policy-admin/password
       # Optional: an embedding service for vector search in the page tools (BM25 works without it).
