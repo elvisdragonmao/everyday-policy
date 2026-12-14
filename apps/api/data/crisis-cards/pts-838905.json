@@ -1,0 +1,201 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "職場勞動",
+	"crisisType": "D",
+	"screening": {
+		"cause": "公司不認列外籍機師部分聘僱期間的年資，雙方先前調解不成立。",
+		"event": "長榮航空拒絕承認多名外籍機師的部分年資，桃園市機師職業工會到勞動部抗議，要求停止核發後續外籍機師聘僱許可。",
+		"losses": ["退休金權益受影響（工會指稱）", "晉升等權益受影響（工會指稱）"],
+		"affected": "在長榮航空任職的外籍機師（約50名）",
+		"suitable": true,
+		"crisisType": "D",
+		"lifeDomain": "職場勞動",
+		"coreProblem": "公司不認列外籍機師的部分年資，退休金與晉升受影響",
+		"remedyNeeds": ["年資認定爭議", "勞資爭議調解", "退休金年資計算"],
+		"consequences": ["年資不被承認，影響未來退休金計算與晉升", "勞資爭議懸而未決，僱用關係持續不明確"],
+		"droppedFacts": [],
+		"rightsIssues": ["服務年資認定", "退休金權益", "晉升等勞動條件", "勞保投保與聘僱許可所載雇主的一致性"],
+		"secondaryTags": ["B"],
+		"verifiedFacts": [
+			{
+				"fact": "長榮航空拒絕承認多名外籍機師的部分年資",
+				"quote": "長榮航空拒絕承認多名外籍機師部分年資"
+			},
+			{
+				"fact": "勞動部官員表示，機師的勞保由長榮航空投保",
+				"quote": "其勞保均由長榮航空進行投保"
+			},
+			{
+				"fact": "勞動部官員表示，聘僱許可登載的雇主身分為長榮航空",
+				"quote": "其聘僱許可所登載雇主的身分均為長榮航空"
+			},
+			{
+				"fact": "工會與長榮曾進行調解，但調解不成",
+				"quote": "日前有跟長榮進行調解不成"
+			},
+			{
+				"fact": "勞動部派員接下陳情書，並表示會督促長榮進行勞資協調",
+				"quote": "強調會督促長榮進行勞資協調"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": [
+			"工會指稱約50名外籍機師因年資不被承認而損失退休金、晉升等權益",
+			"工會指稱長榮的做法保守估計省下約1.5億元成本，屬違法行為",
+			"外籍機師表示已在長榮工作10多年，認為自己是長榮的一員（當事人說法）",
+			"工會表示若長榮持續不認列年資，勞動部應停止核發後續外籍機師聘僱許可，並可能向國際民航組織申報（工會主張，尚未實施）"
+		]
+	},
+	"card": {
+		"id": "card-150",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看勞資爭議調解與訴訟扶助規定",
+			"title": "年資被打折，還有調解與訴訟扶助可問",
+			"itemName": "年資爭議的調解桌",
+			"solutions": [
+				{
+					"action": "年資認定屬權利事項爭議，可向勞務提供地的直轄市或縣(市)主管機關提出調解申請書；也可撥 1955 勞動法令諮詢。",
+					"policy": {
+						"id": "868",
+						"url": "https://www.mol.gov.tw/",
+						"name": "勞資爭議調解",
+						"agency": "勞動部",
+						"channel": "向工作所在地的直轄市或縣（市）政府勞工主管機關提出調解申請書。勞動部 1955 專線提供勞動法令諮詢。",
+						"hasPage": false
+					},
+					"problem": "我還沒申請過調解，可以怎麼處理？",
+					"sources": [
+						{
+							"id": "law-769",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+							"date": "2021-04-28",
+							"kind": "official",
+							"title": "勞資爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "勞務提供地直轄市或縣(市)勞工主管機關；勞動部 1955 專線",
+					"eligibility": "與雇主發生權利事項的勞資爭議。勞方有二人以上時，各勞務提供地的主管機關都有管轄權。",
+					"limitations": "本案工會與公司已調解不成；已調解過者能否再申請，需先向主管機關或 1955 確認。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "權利事項爭議的勞方提起訴訟或仲裁時，可以向中央主管機關詢問並申請適當扶助。",
+					"policy": {
+						"id": "868",
+						"url": "https://www.mol.gov.tw/",
+						"name": "勞資爭議調解",
+						"agency": "勞動部",
+						"channel": "向工作所在地的直轄市或縣（市）政府勞工主管機關提出調解申請書。勞動部 1955 專線提供勞動法令諮詢。",
+						"hasPage": false
+					},
+					"problem": "調解不成，要走訴訟或仲裁有協助嗎？",
+					"sources": [
+						{
+							"id": "law-769",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+							"date": "2021-04-28",
+							"kind": "official",
+							"title": "勞資爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "勞動部(中央主管機關，可委託民間團體辦理)",
+					"eligibility": "權利事項的勞資爭議，且勞方當事人要提起訴訟或依仲裁法提起仲裁。",
+					"limitations": "是否給予扶助、範圍與審核方式依中央主管機關辦法，需向勞動部確認，不保證一定獲得。",
+					"solutionType": "支持型"
+				},
+				{
+					"action": "可向法律扶助基金會各地分會申請律師諮詢；言詞法律諮詢無須審查資力，其他扶助可確認是否符合資格。",
+					"policy": {
+						"id": "877",
+						"url": "https://www.laf.org.tw/",
+						"name": "法律扶助",
+						"agency": "財團法人法律扶助基金會",
+						"channel": "向財團法人法律扶助基金會各地分會申請。",
+						"hasPage": false
+					},
+					"problem": "想先諮詢律師，看年資怎麼主張？",
+					"sources": [
+						{
+							"id": "law-936",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=A0030157",
+							"date": "2015-07-01",
+							"kind": "official",
+							"title": "法律扶助法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "財團法人法律扶助基金會各地分會",
+					"eligibility": "無資力或因其他原因無法受到法律適當保護者可申請；言詞法律諮詢不審查資力。",
+					"limitations": "代理訴訟等扶助須符合資格並經審查；外籍身分是否適用，需向基金會確認。",
+					"solutionType": "支持型"
+				}
+			],
+			"illustration": {
+				"key": "handshake-table",
+				"label": "調解桌",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a round table with two chairs facing each other."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838905",
+			"title": "長榮拒認外籍機師部分年資 桃園機師工會赴勞動部抗議",
+			"newsId": "838905",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-07",
+			"verifiedFacts": [
+				"長榮航空拒絕承認多名外籍機師的部分年資",
+				"勞動部官員表示，機師的勞保由長榮航空投保",
+				"勞動部官員表示，聘僱許可登載的雇主身分為長榮航空",
+				"工會與長榮曾進行調解，但調解不成",
+				"勞動部派員接下陳情書，並表示會督促長榮進行勞資協調"
+			],
+			"unverifiedClaims": [
+				"工會指稱約50名外籍機師因年資不被承認而損失退休金、晉升等權益",
+				"工會指稱長榮的做法保守估計省下約1.5億元成本，屬違法行為",
+				"外籍機師表示已在長榮工作10多年，認為自己是長榮的一員（當事人說法）",
+				"工會表示若長榮持續不認列年資，勞動部應停止核發後續外籍機師聘僱許可，並可能向國際民航組織申報（工會主張，尚未實施）"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "外籍機師長年任職，公司只認一部分年資",
+			"scenario": "你是外籍機師，任職多年，勞保與聘僱許可上的雇主都是航空公司。公司卻不認列你部分聘僱期間的年資，工會與公司調解不成。工會指稱退休金與晉升等權益受影響，年資如何認定仍懸而未決。",
+			"coreProblem": "公司不認列外籍機師的部分年資，退休金與晉升受影響",
+			"consequences": ["年資不被認列，退休金計算與晉升可能受影響(工會指稱)", "工會與公司調解不成，爭議懸而未決"],
+			"illustration": {
+				"key": "torn-contract",
+				"label": "撕破的契約",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a contract sheet torn in half."
+			},
+			"adaptedDetails": ["任職多年(當事人自述為十多年，未經查證，故不寫具體年數)", "以「你」作為外籍機師的第一人稱視角"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "D",
+			"lifeDomain": "職場勞動",
+			"secondaryTags": ["B"],
+			"solutionTypes": ["補救型", "支持型"],
+			"crisisTypeLabel": "有人拿著權力欺負我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": ["正反面插圖組合和近期的卡片重複"],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838905",
+		"title": "長榮拒認外籍機師部分年資 桃園機師工會赴勞動部抗議",
+		"newsId": "838905",
+		"section": "社福人權",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-07"
+	}
+}

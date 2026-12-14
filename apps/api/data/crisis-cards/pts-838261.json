@@ -1,0 +1,190 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "職場勞動",
+	"crisisType": "D",
+	"screening": {
+		"cause": "醫療人力短缺下，工會指稱院方以獎金與年終考核形成差別待遇（尚未經查證）",
+		"event": "高醫工會聯合30多個工會約300名會員到院外抗議，指控院方長期強制國定假日上班，並以獎金與年終考核施壓不配合者",
+		"losses": ["長期超時工作，員工描述門診到晚上八、九點仍有可能（單方說法）", "國定假日被要求出勤（工會指稱）"],
+		"affected": "醫院醫護員工（工會指稱受影響的對象）",
+		"suitable": true,
+		"crisisType": "D",
+		"lifeDomain": "職場勞動",
+		"coreProblem": "醫護被強制國定假日上班，加班與獎金考核遭施壓",
+		"remedyNeeds": ["國定假日出勤加班費", "勞資爭議調解", "勞工局申訴查處"],
+		"consequences": ["醫護過勞可能影響醫療照護品質與病人就醫權（新聞評論）", "勞資協商未果，爭議可能持續拖延"],
+		"droppedFacts": [],
+		"rightsIssues": ["國定假日出勤與加班費給付", "獎金與考核是否構成不利對待", "工會協商與團結權", "勞資爭議的主管機關查處"],
+		"secondaryTags": ["醫療健康", "B"],
+		"verifiedFacts": [
+			{
+				"fact": "工會號召近300名會員到醫院急診室外抗議",
+				"quote": "近300位來自30多個工會的會員，2日上午齊聚在高醫急診室外的十字路口怒吼"
+			},
+			{
+				"fact": "工會提出包括國定假日不出勤、追認加班費在內的7大訴求",
+				"quote": "高醫工會提出7大訴求，包括國定假日不出勤、追認5年加班費、門診不限號、抗議低底薪等"
+			},
+			{
+				"fact": "院方表示持續與工會溝通，但工會未接受其協商方案",
+				"quote": "高醫院方表示，向來持續和工會溝通，展現最大誠意解決醫護人力問題，奈何工會無法接受院方的協商方案"
+			},
+			{
+				"fact": "院方副院長表示醫學中心需持續24小時運作",
+				"quote": "醫學中心承擔了急重症照護及24小時運作"
+			},
+			{
+				"fact": "高雄市勞工局將依法定程序辦理，並呼籲院方說明工會疑義",
+				"quote": "勞工局亦將依法定程序來辦理，以期獲取共識"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": [
+			"工會指稱院方長期強制員工在國定假日上班",
+			"工會指稱院方以獎金與年終考核打壓不配合員工，形成院內差別待遇",
+			"工會理事長稱院方多項改善承諾只是口頭，未有書面協議（單方說法）",
+			"工會指稱院長違反勞動法與工會法，要求撤換（單方說法）"
+		]
+	},
+	"card": {
+		"id": "card-185",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看假日工資與勞資爭議處理",
+			"title": "假日被叫進班，工資與申訴有路可走",
+			"itemName": "假日出勤工資放大鏡",
+			"solutions": [
+				{
+					"action": "先對照薪資單與出勤紀錄，再撥打勞動部1955專線諮詢或檢舉，請主管機關查處；接獲申訴後，機關應於60日內書面通知處理情形。",
+					"policy": {
+						"id": "745",
+						"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/b2cf7469-d464-47bc-8239-b84e002785bf",
+						"name": "落實勞工「週休二日」 國定假日全國一致",
+						"agency": "行政院",
+						"hasPage": false
+					},
+					"problem": "國定假日上班，工資該怎麼算？",
+					"sources": [
+						{
+							"id": "947",
+							"url": "https://www.ey.gov.tw/Page/5A8A0CB5B41DA11E/b2cf7469-d464-47bc-8239-b84e002785bf",
+							"kind": "official",
+							"title": "落實勞工「週休二日」 國定假日全國一致",
+							"publisher": "行政院"
+						},
+						{
+							"id": "law-770",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0030001",
+							"date": "2024-07-31",
+							"kind": "official",
+							"title": "勞動基準法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "勞動部1955專線、地方勞工主管機關",
+					"eligibility": "適用勞動基準法的受僱勞工。經勞工同意於休假日工作者，工資應加倍發給。",
+					"limitations": "是否違法需由主管機關查證；個別職務是否適用其他規定，需向勞工主管機關確認。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "備妥工資單、排班與出勤紀錄，向工作所在地的直轄市或縣(市)勞工主管機關提出調解申請書。",
+					"policy": {
+						"id": "868",
+						"url": "https://www.mol.gov.tw/",
+						"name": "勞資爭議調解",
+						"agency": "勞動部",
+						"channel": "向工作所在地的直轄市或縣（市）政府勞工主管機關提出調解申請書。勞動部 1955 專線提供勞動法令諮詢。",
+						"hasPage": false
+					},
+					"problem": "和院方談不攏，能請誰協調？",
+					"sources": [
+						{
+							"id": "law-769",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=N0020007",
+							"date": "2021-04-28",
+							"kind": "official",
+							"title": "勞資爭議處理法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "高雄市政府勞工局(工作所在地勞工主管機關)",
+					"eligibility": "因工資、加班費等權利事項與雇主發生的勞資爭議。",
+					"limitations": "調解不保證成立或達成共識；調解不成後的程序，需向主管機關確認。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "scales",
+				"label": "天秤",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a balance scale."
+			},
+			"relatedPolicies": [
+				{
+					"id": "877",
+					"url": "https://www.laf.org.tw/",
+					"name": "法律扶助",
+					"agency": "財團法人法律扶助基金會",
+					"channel": "向財團法人法律扶助基金會各地分會申請。",
+					"hasPage": false
+				}
+			]
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838261",
+			"title": "工會控高醫利用獎金、考核施壓 長期強制醫護人員國定假日上班",
+			"newsId": "838261",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-02",
+			"verifiedFacts": [
+				"工會號召近300名會員到醫院急診室外抗議",
+				"工會提出包括國定假日不出勤、追認加班費在內的7大訴求",
+				"院方表示持續與工會溝通，但工會未接受其協商方案",
+				"院方副院長表示醫學中心需持續24小時運作",
+				"高雄市勞工局將依法定程序辦理，並呼籲院方說明工會疑義"
+			],
+			"unverifiedClaims": [
+				"工會指稱院方長期強制員工在國定假日上班",
+				"工會指稱院方以獎金與年終考核打壓不配合員工，形成院內差別待遇",
+				"工會理事長稱院方多項改善承諾只是口頭，未有書面協議（單方說法）",
+				"工會指稱院長違反勞動法與工會法，要求撤換（單方說法）"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "國定假日被要求上班，加班費怎麼算",
+			"scenario": "你在大型醫院工作，人力吃緊，國定假日也常被要求出勤。工會指稱不配合的人，獎金與年終考核會受影響。近300名會員到急診室外抗議，訴求包括追認5年加班費，協商卻沒有結果，你不知道自己的假日工資能不能討回。",
+			"coreProblem": "醫護被強制國定假日上班，加班與獎金考核遭施壓",
+			"consequences": ["國定假日出勤，加班費是否足額給付不明", "獎金與考核可能被拿來施壓", "勞資協商拖延，爭議持續"],
+			"illustration": {
+				"key": "stopped-clock",
+				"label": "停止的時鐘",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a wall clock with its hands stopped."
+			},
+			"adaptedDetails": ["你是院內醫護員工", "你不確定自己的假日工資是否足額"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "D",
+			"lifeDomain": "職場勞動",
+			"secondaryTags": ["醫療健康", "B"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "有人拿著權力欺負我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838261",
+		"title": "工會控高醫利用獎金、考核施壓 長期強制醫護人員國定假日上班",
+		"newsId": "838261",
+		"section": "社福人權",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-02"
+	}
+}

@@ -1,0 +1,191 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "消費購物",
+	"crisisType": "A",
+	"screening": {
+		"cause": "不法業者以AI低成本複製他人臉部與聲音，搭配誇大療效話術與民眾支持在地農產的善心來誘騙下單",
+		"event": "不法業者用AI合成南投果農與藝人影像，推銷假枇杷乾，已有民眾買到來路不明的商品",
+		"losses": ["已有民眾付款後收到來路不明的商品，與廣告所示不符", "果農每天接到詢問販賣枇杷乾的電話，需一再解釋"],
+		"affected": "看到AI假廣告下單的網購消費者；肖像與聲音被盜用的南投枇杷農",
+		"suitable": true,
+		"crisisType": "A",
+		"lifeDomain": "消費購物",
+		"coreProblem": "看到AI假廣告下單，花了錢卻拿到來路不明的商品",
+		"remedyNeeds": ["網購詐騙報案與追查", "網購退款與契約解除", "盜用肖像或聲音的救濟"],
+		"consequences": ["受騙者難以找到真正的出貨方，錢可能追不回來", "AI假影片越來越難辨識，類似受害者可能持續增加", "在地農民的商譽可能受損"],
+		"droppedFacts": [],
+		"rightsIssues": ["網購廣告內容與實際收到的商品不符，消費者權益受損", "他人肖像與聲音遭AI盜用製作假廣告", "受騙後的報案與求償管道是否順暢"],
+		"secondaryTags": ["F", "數位網路"],
+		"verifiedFacts": [
+			{
+				"fact": "不法業者盜用南投縣國姓鄉果農的肖像和聲音，製作AI假影片販售枇杷乾",
+				"quote": "有不肖業者盜用南投縣國姓鄉果農的肖像和聲音"
+			},
+			{
+				"fact": "已有民眾受騙買到來路不明的商品",
+				"quote": "已有民眾受騙買到來路不明的商品"
+			},
+			{
+				"fact": "果農因假廣告常接到詢問販賣枇杷乾的電話",
+				"quote": "果農因此常接到詢問販賣枇杷乾的電話"
+			},
+			{
+				"fact": "果農已針對AI假廣告向派出所報案",
+				"quote": "針對AI假廣告已經向派出所報案"
+			},
+			{
+				"fact": "詐騙集團只需幾秒公開畫面即可複製他人臉部與聲音",
+				"quote": "詐騙集團只要抓幾秒鐘的公開畫面，就能複製果農或者是藝人的臉部跟聲音"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": ["呂先生指稱收到的不是廣告所示的枇杷乾，而是大陸來的商品", "果農指稱目前不是枇杷產季，且自己從未販售枇杷乾", "假廣告宣稱枇杷乾具潤喉、潤痰等功效，此說法未經證實"]
+	},
+	"card": {
+		"id": "card-132",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看網購解約與不實廣告救濟",
+			"title": "廣告是假的，付出去的錢不一定只能認賠",
+			"itemName": "網購反悔放大鏡",
+			"solutions": [
+				{
+					"action": "確認是否為網路通訊交易，在收到商品後七日內退回商品或以書面通知業者解除契約，並保留廣告、訂單與付款紀錄。",
+					"policy": {
+						"id": "865",
+						"url": "https://appeal.cpc.ey.gov.tw/",
+						"name": "網購與訪問交易七日內解除契約",
+						"agency": "行政院消費者保護處",
+						"channel": "在收到商品或接受服務後七日內，退回商品或以書面通知業者解除契約；業者不處理時，再循消費爭議申訴管道處理。",
+						"hasPage": false
+					},
+					"problem": "收到的商品和廣告不符，能退嗎？",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "業者；消費爭議可向消保官或消費者服務專線1950申訴",
+					"eligibility": "透過網路等通訊交易購買商品，且在收受商品後七日內行使；不需說明理由。",
+					"limitations": "通訊交易有合理例外情事者不適用；若找不到業者，退貨與退款可能難以執行。業者收到通知後應於十五日內返還對價。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "先向業者或消費者服務中心申訴；未獲妥適處理，可向縣市政府消保官申訴，或申請消費爭議調解。",
+					"policy": {
+						"id": "864",
+						"url": "https://appeal.cpc.ey.gov.tw/",
+						"name": "消費爭議申訴與調解",
+						"agency": "行政院消費者保護處",
+						"channel": "先向業者申訴（業者應於 15 日內處理）；未獲妥適處理，可向直轄市或縣（市）政府消保官申訴，或向消費爭議調解委員會申請調解。可使用行政院消費者服務專線 1950 或線上申訴系統。",
+						"hasPage": false
+					},
+					"problem": "業者不處理，還能向誰申訴？",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "直轄市或縣(市)政府消費者保護官、消費爭議調解委員會",
+					"eligibility": "與企業經營者因商品或服務發生消費爭議的消費者。",
+					"limitations": "業者須有可聯絡的身分才能處理；小額爭議額度需向主管機關確認。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "可向公平交易委員會檢舉不實廣告；受有損害者可以確認是否能依公平交易法向法院請求損害賠償。",
+					"policy": {
+						"id": "1400",
+						"url": "https://www.ftc.gov.tw/",
+						"name": "不實廣告的檢舉與損害賠償",
+						"agency": "公平交易委員會",
+						"channel": "向公平交易委員會檢舉不實廣告；受有損害者可以依公平交易法向法院請求損害賠償。",
+						"hasPage": false
+					},
+					"problem": "假廣告誇大不實，可以檢舉或求償嗎？",
+					"sources": [
+						{
+							"id": "law-609",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0150002",
+							"date": "2017-06-14",
+							"kind": "official",
+							"title": "公平交易法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "公平交易委員會；法院",
+					"eligibility": "事業對商品內容等足以影響交易決定的事項為虛偽不實或引人錯誤的表示，並侵害他人權益。",
+					"limitations": "需能認定責任事業；故意行為的賠償由法院酌定，最高可達已證明損害額三倍，不保證獲賠。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "magnifier",
+				"label": "放大鏡",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a magnifying glass."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/839414",
+			"title": "南投果農肖像遭盜用 合成AI影片賣假枇杷乾",
+			"newsId": "839414",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-10",
+			"verifiedFacts": [
+				"不法業者盜用南投縣國姓鄉果農的肖像和聲音，製作AI假影片販售枇杷乾",
+				"已有民眾受騙買到來路不明的商品",
+				"果農因假廣告常接到詢問販賣枇杷乾的電話",
+				"果農已針對AI假廣告向派出所報案",
+				"詐騙集團只需幾秒公開畫面即可複製他人臉部與聲音"
+			],
+			"unverifiedClaims": ["呂先生指稱收到的不是廣告所示的枇杷乾，而是大陸來的商品", "果農指稱目前不是枇杷產季，且自己從未販售枇杷乾", "假廣告宣稱枇杷乾具潤喉、潤痰等功效，此說法未經證實"]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "AI果農廣告下單，收到來路不明商品",
+			"scenario": "你滑到一支影片，熟悉的南投果農開口推薦枇杷乾，呼籲大家支持在地農產。你下單付款，收到的卻是來路不明、和廣告不符的商品。真正的果農每天接到詢問電話，賣家卻聯絡不上，錢不知道能不能追回。",
+			"coreProblem": "看到AI假廣告下單，花了錢卻拿到來路不明的商品",
+			"consequences": ["找不到真正的出貨方，付出去的錢可能追不回來", "AI假影片越來越難辨識，受害者可能持續增加", "在地農民的商譽可能受損"],
+			"illustration": {
+				"key": "cracked-phone",
+				"label": "裂開的手機",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a smartphone with a cracked screen."
+			},
+			"adaptedDetails": ["在影片中看到推薦後下單付款", "賣家聯絡不上"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "A",
+			"lifeDomain": "消費購物",
+			"secondaryTags": ["F", "數位網路"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "花了錢，卻什麼都沒得到"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/839414",
+		"title": "南投果農肖像遭盜用 合成AI影片賣假枇杷乾",
+		"newsId": "839414",
+		"section": "社會",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-10"
+	}
+}

@@ -1,0 +1,49 @@
+{
+	"selection": {
+		"minOwnChars": 1200,
+		"excludeNames": ["施政計畫", "成果", "回顧與展望"]
+	},
+	"recentDays": 30,
+	"bannedTitles": ["原來，這也是政策議題！", "每個選項都有不同考量。", "你的選擇與政策息息相關。", "沒有標準答案", "每個選擇都有道理", "你的選擇很重要", "這是一個好問題"],
+	"illustrations": {
+		"items": [
+			{ "key": "alarm-clock", "label": "鬧鐘", "object": "an alarm clock" },
+			{ "key": "phone-message", "label": "手機訊息", "object": "a smartphone showing a single blank message bubble" },
+			{ "key": "id-badge", "label": "工作證", "object": "a staff ID badge on a lanyard" },
+			{ "key": "pay-envelope", "label": "薪資袋", "object": "a closed pay envelope" },
+			{ "key": "house-key", "label": "鑰匙", "object": "a house key" },
+			{ "key": "house", "label": "小房子", "object": "a small simple house" },
+			{ "key": "shopping-bag", "label": "購物袋", "object": "a shopping bag" },
+			{ "key": "parcel", "label": "包裹", "object": "a cardboard parcel box" },
+			{ "key": "receipt", "label": "收據", "object": "a short paper receipt" },
+			{ "key": "medicine-bottle", "label": "藥瓶", "object": "a medicine bottle" },
+			{ "key": "stethoscope", "label": "聽診器", "object": "a stethoscope" },
+			{ "key": "health-card", "label": "健保卡", "object": "a plain health insurance card" },
+			{ "key": "school-bag", "label": "書包", "object": "a school backpack" },
+			{ "key": "open-book", "label": "翻開的書", "object": "an open book" },
+			{ "key": "bus", "label": "公車", "object": "a city bus seen from the side" },
+			{ "key": "bicycle", "label": "腳踏車", "object": "a bicycle" },
+			{ "key": "traffic-light", "label": "紅綠燈", "object": "a traffic light" },
+			{ "key": "crosswalk", "label": "斑馬線", "object": "a zebra crossing" },
+			{ "key": "stroller", "label": "嬰兒車", "object": "a baby stroller" },
+			{ "key": "wheelchair", "label": "輪椅", "object": "a wheelchair" },
+			{ "key": "laptop", "label": "筆電", "object": "an open laptop" },
+			{ "key": "padlock", "label": "鎖頭", "object": "a padlock" },
+			{ "key": "recycling-bin", "label": "回收桶", "object": "a recycling bin" },
+			{ "key": "leaf", "label": "葉子", "object": "a single leaf" },
+			{ "key": "water-drop", "label": "水滴", "object": "a water drop" },
+			{ "key": "scales", "label": "天秤", "object": "a balance scale" },
+			{ "key": "shield", "label": "盾牌", "object": "a simple shield" },
+			{ "key": "suitcase", "label": "行李箱", "object": "a travel suitcase" },
+			{ "key": "tent", "label": "帳篷", "object": "a camping tent" },
+			{ "key": "town-hall", "label": "公所", "object": "a small public building with columns" },
+			{ "key": "ballot-box", "label": "投票箱", "object": "a ballot box" },
+			{ "key": "coins", "label": "硬幣", "object": "a small stack of coins" },
+			{ "key": "calendar", "label": "月曆", "object": "a wall calendar page" },
+			{ "key": "magnifier", "label": "放大鏡", "object": "a magnifying glass" },
+			{ "key": "signpost", "label": "路標", "object": "a signpost with two arrows" },
+			{ "key": "helping-hand", "label": "伸出的手", "object": "an open helping hand" }
+		],
+		"style": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text."
+	}
+}

@@ -1,0 +1,132 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "汽車交通事故特別補償基金",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "汽車交通事故特別補償基金",
+		"remedy": true,
+		"domains": ["交通運輸"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-45",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "875",
+			"name": "汽車交通事故特別補償基金",
+			"agency": "財團法人汽車交通事故特別補償基金",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "對方跑了，只能自認倒楣。",
+				"feedback": {
+					"title": "肇事車找不到，仍可向特別補償基金請求",
+					"sources": [
+						{
+							"id": "law-404",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+							"date": "2022-06-15",
+							"kind": "official",
+							"title": "強制汽車責任保險法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "helping-hand",
+						"label": "伸出的手",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: an open helping hand."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "撞了就跑不代表受害人完全沒有保障，醫療等損失仍可能有一道基本的補償管道。",
+					"policyExplanation": "依強制汽車責任保險法第40條，事故汽車無法查究，導致無法向保險公司請求時，可在強制險保險金額範圍內向特別補償基金請求補償。",
+					"suggestedActionOrTradeoff": "先報警並保留就醫資料，再向財團法人汽車交通事故特別補償基金詢問申請方式；實際條件請向基金確認。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "等警方找到肇事者，再談賠償。",
+				"feedback": {
+					"title": "不必等抓到人，基金可先補償再向保險人求償",
+					"sources": [
+						{
+							"id": "law-404",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+							"date": "2022-06-15",
+							"kind": "official",
+							"title": "強制汽車責任保險法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "calendar",
+						"label": "月曆",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a wall calendar page."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "補償與追查肇事者可以同時進行，不必讓醫藥費壓力拖到案件偵破。",
+					"policyExplanation": "第40條規定，基金依「無法查究」補償後，若事後查明事故汽車是被保險汽車，可向其保險人請求返還；保險人返還後，視為已依本法向請求權人給付保險金。",
+					"suggestedActionOrTradeoff": "報案取得資料後即可評估申請補償；若之後找到肇事者，請向基金或主管機關確認後續處理。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "查查有沒有專門的補償管道。",
+				"feedback": {
+					"title": "補償有上限，且醫療費用不含健保給付部分",
+					"sources": [
+						{
+							"id": "law-404",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+							"date": "2022-06-15",
+							"kind": "official",
+							"title": "強制汽車責任保險法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "magnifier",
+						"label": "放大鏡",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a magnifying glass."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "它是基本保障，不一定涵蓋所有損失；超出部分仍須另行處理。",
+					"policyExplanation": "補償限於強制險保險金額範圍內。申請者準用第27條補償傷害醫療費用時，不包括全民健康保險的給付金額。事故汽車未保險、未經被保險人同意使用等情形，也可能適用。",
+					"suggestedActionOrTradeoff": "向基金確認可請求的項目與文件，並保留診斷證明、收據等資料。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "交通運輸",
+			"questionType": "A",
+			"secondaryDomains": ["醫療健康"],
+			"questionTypeLabel": "日常困境型"
+		},
+		"question": "肇事車輛逃逸，你會怎麼辦？",
+		"scenario": "你晚上騎機車被後方汽車擦撞倒地受傷，對方沒停車就開走，也沒看清車牌。醫藥費和休養都讓你很煩惱。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依強制汽車責任保險法第40條(全國法規資料庫，2022-06-15最近修正)，該法現行有效。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-404",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=G0390060",
+					"date": "2022-06-15",
+					"kind": "official",
+					"title": "強制汽車責任保險法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"hasCorrectAnswer": false
+	},
+	"issues": [],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

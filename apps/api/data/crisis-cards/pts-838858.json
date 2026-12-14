@@ -1,0 +1,140 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "環境生活",
+	"crisisType": "B",
+	"screening": {
+		"cause": "宮廟施放大型煙火，疑似煙火威力過大，震波震碎鄰近民宅玻璃；當晚消防局未接獲施放申請。",
+		"event": "雲林四湖鄉參天宮因友宮贊香施放大型煙火，爆炸震波使附近3戶民宅的玻璃破裂。廟方表示會全額賠償。",
+		"losses": ["3戶民宅落地窗上方玻璃破損，有的全破、有的碎成蜘蛛網狀", "居民需自行清理滿地碎玻璃"],
+		"affected": "宮廟附近的民宅住戶（3戶）",
+		"suitable": true,
+		"crisisType": "B",
+		"lifeDomain": "環境生活",
+		"coreProblem": "鄰近宮廟施放煙火震破家中玻璃，賠償落實與責任歸屬需要確定",
+		"remedyNeeds": ["財產損害賠償", "違規施放煙火通報", "損害責任認定"],
+		"consequences": ["若賠償未落實，住戶需自行負擔玻璃修復費用", "煙火施放未經申請，可能影響後續同類活動的安全風險"],
+		"droppedFacts": [],
+		"rightsIssues": ["鄰近財物損害的賠償責任", "施放煙火是否符合相關規定與申請程序", "違規施放爆竹煙火的通報與公共安全"],
+		"secondaryTags": ["公共服務"],
+		"verifiedFacts": [
+			{
+				"fact": "5日晚間參天宮因友宮贊香施放煙火",
+				"quote": "5日晚間，雲林縣四湖鄉參天宮，因友宮贊香活動施放煙火"
+			},
+			{
+				"fact": "附近3戶民宅玻璃破損",
+				"quote": "一共有3戶民宅玻璃都因此破損，有的玻璃全破"
+			},
+			{
+				"fact": "廟方事後承諾全額賠償",
+				"quote": "廟方事後承諾全額賠償"
+			},
+			{
+				"fact": "消防局表示當晚未接獲施放申請",
+				"quote": "雲林縣消防局則表示，當晚並未接獲宮廟申請施放煙火"
+			},
+			{
+				"fact": "居民需自行清理碎玻璃",
+				"quote": "事後還得自行清理滿地碎玻璃"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": [
+			"煙火威力過大為震碎玻璃的原因，報導以「疑似」表述，尚未確認",
+			"廟方承諾的全額賠償是否已實際支付，新聞未說明",
+			"施放行為是否違反相關規定，消防局僅表示未接獲申請，尚待主管機關認定"
+		]
+	},
+	"card": {
+		"id": "card-155",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看鄉鎮市區調解如何聲請",
+			"title": "賠償談不攏，可以先請公所調解",
+			"itemName": "鄉公所的調解桌",
+			"solutions": [
+				{
+					"action": "可向所在地鄉、鎮、市、區公所的調解委員會，以書面或言詞聲請調解，不必先打官司；書面聲請須表明調解事由與爭議情形。",
+					"policy": {
+						"id": "878",
+						"name": "鄉鎮市區調解委員會調解",
+						"agency": "內政部",
+						"channel": "向鄉、鎮、市、區公所調解委員會聲請調解。",
+						"hasPage": false
+					},
+					"problem": "廟方說會賠，內容與金額怎麼談？",
+					"sources": [
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "鄉、鎮、市、區公所調解委員會(本案為四湖鄉公所)",
+					"eligibility": "民事事件可聲請調解；財物損害賠償屬民事爭議，可向公所確認是否受理。",
+					"limitations": "書面聲請須按他造人數提出繕本；事件已在第一審法院辯論終結者不得聲請。調解結果依雙方協議，條文未載可強制對方，細節需向公所確認。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "scales",
+				"label": "天秤",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a balance scale."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838858",
+			"title": "疑煙火威力過猛震碎3民宅玻璃 雲林參天宮允全額賠償",
+			"newsId": "838858",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-06",
+			"verifiedFacts": ["5日晚間參天宮因友宮贊香施放煙火", "附近3戶民宅玻璃破損", "廟方事後承諾全額賠償", "消防局表示當晚未接獲施放申請", "居民需自行清理碎玻璃"],
+			"unverifiedClaims": [
+				"煙火威力過大為震碎玻璃的原因，報導以「疑似」表述，尚未確認",
+				"廟方承諾的全額賠償是否已實際支付，新聞未說明",
+				"施放行為是否違反相關規定，消防局僅表示未接獲申請，尚待主管機關認定"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "宮廟煙火疑震碎玻璃，賠償怎麼談",
+			"scenario": "5日晚間，附近宮廟施放煙火，一聲巨響後，你家落地窗上方玻璃破裂。報導指疑似煙火威力過大所致。你得自己清掃滿地碎玻璃，廟方承諾全額賠償，但賠償內容與金額怎麼確認，你還沒個底。",
+			"coreProblem": "鄰近宮廟施放煙火震破家中玻璃，賠償落實與責任歸屬需要確定",
+			"consequences": ["碎玻璃得自行清理", "賠償內容與金額尚待確認"],
+			"illustration": {
+				"key": "megaphone-noise",
+				"label": "吵鬧的喇叭",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: a loudspeaker with sound waves."
+			},
+			"adaptedDetails": ["你是3戶受影響住戶之一", "賠償內容與金額怎麼確認，你心裡沒底"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "B",
+			"lifeDomain": "環境生活",
+			"secondaryTags": ["公共服務"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "明明沒做錯，倒楣的卻是我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838858",
+		"title": "疑煙火威力過猛震碎3民宅玻璃 雲林參天宮允全額賠償",
+		"newsId": "838858",
+		"section": "生活",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-06"
+	}
+}

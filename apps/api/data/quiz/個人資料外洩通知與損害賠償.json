@@ -1,0 +1,133 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "個人資料外洩通知與損害賠償",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "個人資料外洩通知與損害賠償",
+		"remedy": true,
+		"domains": ["數位網路", "消費購物"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-56",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "882",
+			"url": "https://www.pdpc.gov.tw/",
+			"name": "個人資料外洩通知與損害賠償",
+			"agency": "個人資料保護委員會",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "先等業者通知，沒收到就當沒事。",
+				"feedback": {
+					"title": "業者一知悉外洩，法律就要求通知當事人",
+					"sources": [
+						{
+							"id": "law-533",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050021",
+							"date": "2025-11-11",
+							"kind": "official",
+							"title": "個人資料保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "phone-message",
+						"label": "手機訊息",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a smartphone showing a single blank message bubble."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "你不必只靠新聞或陌生來電才知道資料出事；業者知悉後本來就有通知你的義務。",
+					"policyExplanation": "個資法第12條規定，公務機關或非公務機關知悉所保有的個資被竊取、竄改、毀損、滅失或洩漏時，應通知當事人。通知的內容、方式與時限，由主管機關訂定辦法規範。",
+					"suggestedActionOrTradeoff": "若遲遲沒收到通知又有異狀，可主動向業者查詢，或向個人資料保護委員會、業者的目的事業主管機關反映。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "主動向業者查詢外洩範圍並要求處理。",
+				"feedback": {
+					"title": "業者除了通知，還得即時應變並留下紀錄備查",
+					"sources": [
+						{
+							"id": "law-533",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050021",
+							"date": "2025-11-11",
+							"kind": "official",
+							"title": "個人資料保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "magnifier",
+						"label": "放大鏡",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a magnifying glass."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "你可以向業者查詢外洩了哪些資料、做了什麼補救；依第 12 條，業者本來就須通知、採取應變措施並留下紀錄。",
+					"policyExplanation": "依個資法第12條，發生外洩時，業者應採取即時有效的應變措施防止事故擴大，並記載相關事實、影響與已採取的因應措施，保存紀錄供主管機關查驗。符合一定通報範圍者，非公務機關還須向主管機關通報。",
+					"suggestedActionOrTradeoff": "以書面或客服紀錄留下詢問內容；業者回應不清，可向個人資料保護委員會或該行業主管機關反映。實際通報範圍請向主管機關確認。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "認為自己受損，想請業者賠償。",
+				"feedback": {
+					"title": "求償時，業者得自己證明「沒有故意或過失」",
+					"sources": [
+						{
+							"id": "law-533",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050021",
+							"date": "2025-11-11",
+							"kind": "official",
+							"title": "個人資料保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "scales",
+						"label": "天秤",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a balance scale."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "外洩後你不必先證明業者有過失，但仍須說明個資遭違法處理或權利受侵害。",
+					"policyExplanation": "個資法第29條規定，非公務機關違法致個資遭不法蒐集、處理、利用或侵害當事人權利者，負損害賠償責任；但能證明其無故意或過失者，不在此限。也就是由業者舉證自己無過失。",
+					"suggestedActionOrTradeoff": "先保留訂單、通知、來電紀錄等證據；是否成立賠償依個案判斷，可向主管機關反映或諮詢專業人士。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "數位網路",
+			"questionType": "A",
+			"secondaryDomains": ["消費購物"],
+			"questionTypeLabel": "日常困境型"
+		},
+		"question": "你會怎麼做？",
+		"scenario": "你常用的購物網站被報導資料庫遭駭，之後你開始接到陌生來電，對方還說得出你的訂單內容，你擔心個資外洩。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依全國法規資料庫，個人資料保護法最近修正日為 2025-11-11，現行有效。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-533",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050021",
+					"date": "2025-11-11",
+					"kind": "official",
+					"title": "個人資料保護法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"hasCorrectAnswer": false
+	},
+	"issues": ["人工修正：選項 B 不再說查詢本身有法律依據"],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

@@ -1,0 +1,174 @@
+{
+	"format": "crisis-card@1",
+	"status": "approved",
+	"lifeDomain": "旅遊休閒",
+	"crisisType": "B",
+	"screening": {
+		"cause": "山莊餐飲由外包廠商營運，供餐流程與衛生管理疑有缺失，業者初步指出肉排可能是原因，尚待檢驗確認。",
+		"event": "南投能高越嶺天池山莊早餐後，多名登山客疑似食物中毒，12人出現腹瀉症狀，多數隔天好轉，部分人下山就醫。",
+		"losses": ["12人出現腹瀉症狀", "部分人下山就醫"],
+		"affected": "在天池山莊用早餐的登山客",
+		"suitable": true,
+		"crisisType": "B",
+		"lifeDomain": "旅遊休閒",
+		"coreProblem": "山莊早餐疑似食物中毒，腹瀉與就醫費用的理賠需自行保存證據",
+		"remedyNeeds": ["食物中毒理賠", "就醫單據與證據保全", "業者退費與賠償確認"],
+		"consequences": ["就醫費用與身體不適可能需要自行負擔，直到理賠程序確認", "食物中毒是否成立尚待檢驗與就醫資料，責任歸屬可能拖延", "若未保存單據與證據，後續理賠可能困難"],
+		"droppedFacts": [],
+		"rightsIssues": ["餐飲食品安全與業者衛生管理責任", "就醫與理賠所需單據、證據的保存", "外包廠商與主辦單位之間的責任劃分"],
+		"secondaryTags": ["醫療健康", "消費購物"],
+		"verifiedFacts": [
+			{
+				"fact": "林保署南投分署表示，當天共50人在山莊吃早餐，其中12人出現腹瀉症狀",
+				"quote": "當天共50人在山莊吃早餐，其中12人出現腹瀉症狀"
+			},
+			{
+				"fact": "林保署南投分署已要求委外廠商全面清消並全額退費",
+				"quote": "要求委外廠商全面清消並全額退費"
+			},
+			{
+				"fact": "林保署表示，要保存單據與證據，可協助理賠",
+				"quote": "如果那天有產生腹瀉的狀況的山友們，要保存相關一些單據跟證據，我們會協助做理賠"
+			},
+			{
+				"fact": "天池山莊餐飲由外包廠商營運",
+				"quote": "由於天池山莊餐飲是由外包廠商營運"
+			},
+			{
+				"fact": "南投縣衛生局表示尚未接獲醫院正式通報的食品中毒案件",
+				"quote": "目前尚未接獲醫院正式通報的食品中毒案件"
+			}
+		],
+		"rejectionReason": "",
+		"unverifiedClaims": [
+			"山友指稱，當天早餐有問題，同行友人先不舒服，之後自己也腹瀉",
+			"山友指稱，活動期間找不到工作人員協助，只能靠其他山友提供胃藥自救",
+			"業者初步將肉排列為可能原因，尚待第三方檢驗報告確認",
+			"食物中毒是否成立、飲用水與食材是否違反規定，尚待檢驗與衛生局調查結果"
+		]
+	},
+	"card": {
+		"id": "card-181",
+		"asOf": "2026-12-14",
+		"back": {
+			"cta": "查看消費爭議申訴與調解的步驟",
+			"title": "單據留好，求償與申訴都有路可走",
+			"itemName": "消費爭議急救箱",
+			"solutions": [
+				{
+					"action": "保存就醫單據與證據，林保署表示會協助理賠；也可向業者申訴，業者應於15日內妥適處理，未獲處理可向縣市消保官申訴。",
+					"policy": {
+						"id": "864",
+						"url": "https://appeal.cpc.ey.gov.tw/",
+						"name": "消費爭議申訴與調解",
+						"agency": "行政院消費者保護處",
+						"channel": "先向業者申訴（業者應於 15 日內處理）；未獲妥適處理，可向直轄市或縣（市）政府消保官申訴，或向消費爭議調解委員會申請調解。可使用行政院消費者服務專線 1950 或線上申訴系統。",
+						"hasPage": false
+					},
+					"problem": "就醫費用和不適，可以向誰求償？",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "企業經營者、消費者服務中心、縣市政府消保官、消費爭議調解委員會",
+					"eligibility": "因商品或服務與企業經營者發生消費爭議的消費者；本案食物中毒是否成立，尚待檢驗與調查。",
+					"limitations": "林保署僅表示會協助理賠，結果未定；申訴未獲妥適處理，才能向縣市政府消保官申訴或申請調解。",
+					"solutionType": "補救型"
+				},
+				{
+					"action": "可向公所調解委員會以書面或言詞聲請調解，說明調解事由與爭議情形；書面聲請須按對方人數提出繕本。",
+					"policy": {
+						"id": "878",
+						"name": "鄉鎮市區調解委員會調解",
+						"agency": "內政部",
+						"channel": "向鄉、鎮、市、區公所調解委員會聲請調解。",
+						"hasPage": false
+					},
+					"problem": "申訴沒結果，還有其他調解管道嗎？",
+					"sources": [
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"authority": "鄉、鎮、市、區公所調解委員會",
+					"eligibility": "屬民事事件(例如就醫費用的賠償爭議)，可以聲請調解。",
+					"limitations": "事件已在第一審法院辯論終結者，不得聲請調解。",
+					"solutionType": "補救型"
+				}
+			],
+			"illustration": {
+				"key": "first-aid-kit",
+				"label": "急救箱",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted sage green, deep forest green and cream white. No gradients, shadows, textures, people or text. Object: a first aid box."
+			},
+			"relatedPolicies": []
+		},
+		"news": {
+			"url": "https://news.pts.org.tw/article/838253",
+			"title": "南投天池山莊遭控食安問題 山友12人集體腹瀉",
+			"newsId": "838253",
+			"publisher": "公視新聞網",
+			"publishedDate": "2026-12-02",
+			"verifiedFacts": [
+				"林保署南投分署表示，當天共50人在山莊吃早餐，其中12人出現腹瀉症狀",
+				"林保署南投分署已要求委外廠商全面清消並全額退費",
+				"林保署表示，要保存單據與證據，可協助理賠",
+				"天池山莊餐飲由外包廠商營運",
+				"南投縣衛生局表示尚未接獲醫院正式通報的食品中毒案件"
+			],
+			"unverifiedClaims": [
+				"山友指稱，當天早餐有問題，同行友人先不舒服，之後自己也腹瀉",
+				"山友指稱，活動期間找不到工作人員協助，只能靠其他山友提供胃藥自救",
+				"業者初步將肉排列為可能原因，尚待第三方檢驗報告確認",
+				"食物中毒是否成立、飲用水與食材是否違反規定，尚待檢驗與衛生局調查結果"
+			]
+		},
+		"front": {
+			"cta": "翻面，尋找政策解方",
+			"title": "山莊早餐後腹瀉，就醫單據誰來認",
+			"scenario": "你週末登山，在天池山莊吃完早餐後開始腹瀉，據報共有12人出現同樣症狀。你下山就醫，花了時間和醫藥費。山莊餐飲由外包廠商營運，責任怎麼分、理賠怎麼辦還沒有定論，你也不確定該留哪些單據。",
+			"coreProblem": "山莊早餐疑似食物中毒，腹瀉與就醫費用的理賠需自行保存證據",
+			"consequences": ["就醫費用與身體不適可能先自行負擔", "食物中毒是否成立尚待檢驗，責任歸屬可能拖延", "沒保存單據與證據，後續理賠可能困難"],
+			"illustration": {
+				"key": "hospital-bed",
+				"label": "空病床",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted warm brown, brick red and cream white. No gradients, shadows, textures, people or text. Object: an empty hospital bed."
+			},
+			"adaptedDetails": ["你是週末登山的山友", "你下山就醫並花了醫藥費", "你不確定該留哪些單據"],
+			"adaptationNotice": "根據真實新聞情境改編"
+		},
+		"category": {
+			"crisisType": "B",
+			"lifeDomain": "旅遊休閒",
+			"secondaryTags": ["醫療健康", "消費購物"],
+			"solutionTypes": ["補救型"],
+			"crisisTypeLabel": "明明沒做錯，倒楣的卻是我"
+		},
+		"schemaVersion": 1
+	},
+	"issues": [],
+	"screenModel": "claude:haiku",
+	"screenPrompt": "crisis-screen@de61371bfc",
+	"cardModel": "claude:sonnet",
+	"cardPrompt": "crisis-card@9af7d9b9ee",
+	"news": {
+		"url": "https://news.pts.org.tw/article/838253",
+		"title": "南投天池山莊遭控食安問題 山友12人集體腹瀉",
+		"newsId": "838253",
+		"section": "社會",
+		"publisher": "公視新聞網",
+		"sourceName": "pts",
+		"publishedDate": "2026-12-02"
+	}
+}

@@ -6,10 +6,13 @@ import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { registerAccountRoutes } from "./features/accounts/routes.js";
 import { registerAdminRoutes } from "./features/admin/routes.js";
+import { registerCardRoutes } from "./features/cards/routes.js";
 import { registerCrawlerRoutes } from "./features/crawler/routes.js";
 import { registerHealthRoutes } from "./features/health/routes.js";
 import { registerPageRoutes } from "./features/pages/routes.js";
 import { registerPolicyRoutes } from "./features/policies/routes.js";
+import { registerQuizRoutes } from "./features/quiz/routes.js";
+import { registerTimelineRoutes } from "./features/timeline/routes.js";
 import { loadProxy } from "./proxy.js";
 import { jsonError, problem } from "./validation.js";
 
@@ -51,6 +54,9 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	});
 	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", config.NODE_ENV !== "test");
 	registerPageRoutes(app, database);
+	registerCardRoutes(app, database);
+	registerQuizRoutes(app, database);
+	registerTimelineRoutes(app, database);
 	registerCrawlerRoutes(app);
 
 	if (config.WEB_ROOT) {

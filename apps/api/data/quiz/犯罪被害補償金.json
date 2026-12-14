@@ -1,0 +1,134 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "犯罪被害補償金",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "犯罪被害補償金",
+		"remedy": true,
+		"domains": ["人身與平等權益"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-53",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "876",
+			"url": "https://www.avs.org.tw/",
+			"name": "犯罪被害補償金",
+			"agency": "法務部",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "只有被害人過世，家屬才能申請。",
+				"feedback": {
+					"title": "不只遺屬：重傷者本人也能申請",
+					"sources": [
+						{
+							"id": "law-532",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050005",
+							"date": "2023-02-08",
+							"kind": "official",
+							"title": "犯罪被害人權益保障法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "helping-hand",
+						"label": "伸出的手",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: an open helping hand."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "受重傷不必等到有人過世才有資格，朋友本人就可能是申請人。",
+					"policyExplanation": "依《犯罪被害人權益保障法》第 50 條，致死亡者的遺屬、致重傷者，以及性自主權遭受侵害的人，都可申請補償金。重傷者本人是法定申請對象。",
+					"suggestedActionOrTradeoff": "請朋友向地方檢察署詢問申請方式，也可請犯罪被害人保護協會協助；是否符合重傷認定，請向主管機關確認。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "可以，重傷者本人就能申請。",
+				"feedback": {
+					"title": "答對了：補償金分四種，重傷是其中一種",
+					"sources": [
+						{
+							"id": "law-532",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050005",
+							"date": "2023-02-08",
+							"kind": "official",
+							"title": "犯罪被害人權益保障法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "coins",
+						"label": "硬幣",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a small stack of coins."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "一次領或分期領，可依自己的生活與醫療支出安排，向主管機關提出申請。",
+					"policyExplanation": "第 52 條列出四種：遺屬補償金、重傷補償金、性侵害補償金、境外補償金。重傷補償金支付給因犯罪行為致重傷者，原則一次支付，但可申請分期支付。但依第 50 條，依強制汽車責任保險法得請求給付或補償者（例如車禍），不適用這項補償金。",
+					"suggestedActionOrTradeoff": "向地方檢察署申請，並可請財團法人犯罪被害人保護協會協助；金額與細節請向主管機關確認。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "不行，只能向加害人求償。",
+				"feedback": {
+					"title": "法律設有補償金，不必只靠加害人",
+					"sources": [
+						{
+							"id": "law-532",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050005",
+							"date": "2023-02-08",
+							"kind": "official",
+							"title": "犯罪被害人權益保障法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "scales",
+						"label": "天秤",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a balance scale."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "刀傷這類情形有補償金可申請；若是車禍，可能要先走強制險的給付或補償。",
+					"policyExplanation": "第 50 條規定，致重傷者得申請犯罪被害補償金。但依強制汽車責任保險法得請求給付或補償者，不適用這項補償金。",
+					"suggestedActionOrTradeoff": "先確認事件性質：非強制險可處理的犯罪傷害，洽地方檢察署；車禍則先確認強制險是否可請求。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "人身與平等權益",
+			"questionType": "B",
+			"secondaryDomains": [],
+			"questionTypeLabel": "權益認知型"
+		},
+		"question": "重傷的被害人，能申請犯罪被害補償金嗎？",
+		"scenario": "你的朋友在街頭被人持刀砍傷，醫師診斷為重傷，住院和休養花了不少錢。朋友問你：政府有沒有補償可以申請？",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依全國法規資料庫《犯罪被害人權益保障法》(2023-02-08 最近修正)第 50、52 條，制度現行適用。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-532",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0050005",
+					"date": "2023-02-08",
+					"kind": "official",
+					"title": "犯罪被害人權益保障法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"correctOptionId": "B",
+		"hasCorrectAnswer": true
+	},
+	"issues": ["人工修正：正確答案 B 補上第 50 條但書（強制險可請求者不適用）"],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

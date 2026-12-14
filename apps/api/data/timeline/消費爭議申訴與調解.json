@@ -1,0 +1,117 @@
+{
+	"format": "timeline-card@1",
+	"status": "approved",
+	"policyName": "消費爭議申訴與調解",
+	"lawPcode": "J0170001",
+	"selection": {
+		"law": "消費者保護法",
+		"name": "消費爭議申訴與調解"
+	},
+	"card": {
+		"id": "timeline-1",
+		"asOf": "2026-12-14",
+		"home": {
+			"title": "消費糾紛調解的細節，哪年補進法裡？",
+			"summary": "2003年1月22日公布修正消費者保護法，增訂第45-1至45-5條等條文，補充消費爭議調解的規定。",
+			"illustration": {
+				"key": "scales",
+				"label": "天秤",
+				"prompt": "Flat collectible card illustration: a single centred object on a circular geometric backdrop, minimal flat colour blocks in muted ochre, slate blue and cream white, like an old document. No gradients, shadows, textures, people or text. Object: a balance scale."
+			}
+		},
+		"event": {
+			"name": "消費者保護法增訂第45-1至45-5條",
+			"type": "修正",
+			"dates": {
+				"note": "公布日見沿革第 2 筆（九十二年一月二十二日）；該筆未載施行日，故留空；立法院通過日無官方文件記載，故留空",
+				"passed": null,
+				"effective": null,
+				"promulgated": "2003-01-22"
+			}
+		},
+		"story": {
+			"now": {
+				"text": "現行第43條規定消費者可向企業、消保團體或消費者服務中心申訴，企業應於15日內妥適處理；未獲處理可向消保官申訴，或依第44條申請調解。小額爭議若一方無正當理由未到場，調解委員得提出解決方案，十日內未異議即視為成立調解。",
+				"sources": [
+					{
+						"id": "law-613",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+						"date": "2015-06-17",
+						"kind": "official",
+						"title": "消費者保護法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"before": {
+				"text": "依沿革，2003年1月22日這次修正之前，消費者保護法的條文中沒有第45-1至45-5條。1994年11月16日，行政院消費者保護委員會已訂定發布消費爭議調解辦法，當時全文16條。",
+				"sources": [
+					{
+						"id": "law-613",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+						"date": "2015-06-17",
+						"kind": "official",
+						"title": "消費者保護法",
+						"publisher": "全國法規資料庫"
+					},
+					{
+						"id": "law-5486",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170008",
+						"date": "2013-09-18",
+						"kind": "official",
+						"title": "消費爭議調解辦法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"change": {
+				"text": "2003年1月22日公布的修正，除修正多個條文外，增訂第45-1至45-5條等條文，作為消費爭議調解的補充規定；其中第45-4條於2015年6月17日再修正，現行內容不一定等同2003年的版本。",
+				"sources": [
+					{
+						"id": "law-613",
+						"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+						"date": "2015-06-17",
+						"kind": "official",
+						"title": "消費者保護法",
+						"publisher": "全國法規資料庫"
+					}
+				]
+			},
+			"eventTitle": "消費者保護法修正公布，增訂第45-1至45-5條"
+		},
+		"policy": {
+			"id": "864",
+			"url": "https://appeal.cpc.ey.gov.tw/",
+			"name": "消費爭議申訴與調解",
+			"agency": "行政院消費者保護處",
+			"status": "現行",
+			"hasPage": false,
+			"statusAsOf": "2026-12-14",
+			"statusNote": "消費者保護法現行有效，最近修正為2015年6月17日；第43至45-5條仍規範申訴與調解。",
+			"statusSources": [
+				{
+					"id": "law-613",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+					"date": "2015-06-17",
+					"kind": "official",
+					"title": "消費者保護法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"category": {
+			"lifeDomain": "消費購物",
+			"secondaryTags": ["消費爭議", "調解", "小額爭議"]
+		},
+		"schemaVersion": 1,
+		"relatedPolicies": []
+	},
+	"issues": [
+		"首頁摘要 73 字，規格是 40–70 字",
+		"人工修正：以前的生活只保留沿革可證實的內容；狀態改為第43至45-5條；摘要縮短",
+		"人工修正：以前的生活改依前身法規（全國法規資料庫）的條文與沿革撰寫；核准後內容變動，退回重新審核",
+		"人工修正：改變一段不再以現行條文推論2003年內容；摘要與以前的生活只寫沿革能證實的事"
+	],
+	"model": "claude:sonnet",
+	"prompt": "timeline-card@25b2b566cb"
+}

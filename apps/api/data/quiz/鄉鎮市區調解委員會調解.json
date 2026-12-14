@@ -1,0 +1,132 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "鄉鎮市區調解委員會調解",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "鄉鎮市區調解委員會調解",
+		"remedy": true,
+		"domains": ["居住租屋", "環境生活", "交通運輸", "消費購物"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-55",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "878",
+			"name": "鄉鎮市區調解委員會調解",
+			"agency": "內政部",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "直接去公所，口頭說明狀況請求調解",
+				"feedback": {
+					"title": "不會寫狀紙也沒關係，口頭就能聲請調解",
+					"sources": [
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "town-hall",
+						"label": "公所",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a small public building with columns."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "鄰居漏水這類民事糾紛，屬調解委員會可辦理的民事事件，不必先請律師寫書狀。",
+					"policyExplanation": "依鄉鎮市調解條例第10條，聲請調解可由當事人向調解委員會以書面或言詞為之。言詞聲請者，會製作筆錄。聲請時須表明調解事由及爭議情形。但依第 11 條，民事事件須得對方當事人同意，才能進行調解。",
+					"suggestedActionOrTradeoff": "到公所調解委員會說明漏水經過、受損情形與希望對方怎麼處理。實際受理方式請向公所確認。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "先寫好書面資料，再送到公所聲請",
+				"feedback": {
+					"title": "書面聲請要多備「繕本」，份數看對方人數",
+					"sources": [
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "receipt",
+						"label": "收據",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a short paper receipt."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "漏水若牽涉多位住戶，書面聲請要先確認相對人有幾人，才不會因文件不齊而耽誤。",
+					"policyExplanation": "依第10條，書面聲請者應按他造人數提出繕本，並表明調解事由及爭議情形。例如對方有兩人，就要依人數準備對應份數。",
+					"suggestedActionOrTradeoff": "寫清楚漏水位置、發生時間與已溝通的經過，並按相對人人數備齊繕本；細節可先問公所。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "先提告，等官司快結束再考慮調解",
+				"feedback": {
+					"title": "官司打到一審辯論終結，就不能再聲請調解",
+					"sources": [
+						{
+							"id": "law-514",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+							"date": "2023-01-13",
+							"kind": "official",
+							"title": "鄉鎮市調解條例",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "calendar",
+						"label": "月曆",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a wall calendar page."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "想用調解解決糾紛，太晚才想到可能錯過機會，要在一審辯論終結前提出。",
+					"policyExplanation": "依第10條第3項，得調解的事件若已在第一審法院辯論終結，不得聲請調解。調解與訴訟的時間點有先後之分。",
+					"suggestedActionOrTradeoff": "若希望較不對立地處理，可先嘗試向公所聲請調解；對方不同意時調解無法進行，調解不成仍可考慮其他途徑。已進入訴訟者，請向法院或公所確認可否調解。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "居住租屋",
+			"questionType": "A",
+			"secondaryDomains": ["公共服務"],
+			"questionTypeLabel": "日常困境型"
+		},
+		"question": "你會怎麼做？",
+		"scenario": "樓上住戶的水管漏水，害你家天花板發霉。你多次溝通，對方都不處理，但你不想一開始就打官司。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "依鄉鎮市調解條例(全國法規資料庫，2023-01-13最近修正)，該制度現行有效。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-514",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=I0020003",
+					"date": "2023-01-13",
+					"kind": "official",
+					"title": "鄉鎮市調解條例",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"hasCorrectAnswer": false
+	},
+	"issues": ["人工修正：補上第 11 條調解須得對方同意；選項 C 改為「可嘗試」"],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}

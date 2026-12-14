@@ -1,0 +1,141 @@
+{
+	"format": "quiz-question@1",
+	"status": "approved",
+	"policyName": "消費爭議申訴與調解",
+	"selection": {
+		"own": 0,
+		"laws": 1,
+		"name": "消費爭議申訴與調解",
+		"remedy": true,
+		"domains": ["消費購物", "旅遊休閒", "交通運輸"],
+		"ownChars": 0,
+		"typeHint": "AB"
+	},
+	"question": {
+		"id": "quiz-43",
+		"asOf": "2026-12-14",
+		"policy": {
+			"id": "864",
+			"url": "https://appeal.cpc.ey.gov.tw/",
+			"name": "消費爭議申訴與調解",
+			"agency": "行政院消費者保護處",
+			"hasPage": false
+		},
+		"options": [
+			{
+				"text": "正式向賣家提出申訴，並留下紀錄",
+				"feedback": {
+					"title": "業者接獲申訴之日起，15 日內須妥適處理",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						},
+						{
+							"id": "law-5480",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170002",
+							"date": "2015-12-31",
+							"kind": "official",
+							"title": "消費者保護法施行細則",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "receipt",
+						"label": "收據",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a short paper receipt."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "客服一直說「處理中」不代表業者沒有時限，留下申訴內容與業者收到的時間，才能算出 15 日期限。",
+					"policyExplanation": "依消費者保護法第 43 條，消費者可向企業經營者申訴，企業經營者應於 15 日內妥適處理；依施行細則第 36 條，這 15 日以企業經營者接獲申訴之日起算。何謂「妥適」仍須依個案判斷。",
+					"suggestedActionOrTradeoff": "用書面、電子郵件或平台訊息申訴並保留截圖；超過 15 日仍未妥適處理，再往下一步申訴或調解。"
+				},
+				"optionId": "A"
+			},
+			{
+				"text": "打 1950 或找消保團體幫忙",
+				"feedback": {
+					"title": "不只能找業者，消保團體與服務中心也能受理申訴",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "helping-hand",
+						"label": "伸出的手",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: an open helping hand."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "不確定怎麼跟業者溝通時，可以先諮詢或申訴，不必獨自面對。",
+					"policyExplanation": "依消費者保護法第 43 條，消費者可向企業經營者、消費者保護團體或消費者服務中心或其分中心申訴。行政院消費者服務專線為 1950，也有線上申訴系統。",
+					"suggestedActionOrTradeoff": "撥打 1950 或使用線上申訴系統，準備訂單、對話紀錄與商品照片。實際處理方式請向受理單位確認。"
+				},
+				"optionId": "B"
+			},
+			{
+				"text": "業者都不處理，直接申請調解",
+				"feedback": {
+					"title": "調解有前提：先申訴但未獲妥適處理",
+					"sources": [
+						{
+							"id": "law-613",
+							"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+							"date": "2015-06-17",
+							"kind": "official",
+							"title": "消費者保護法",
+							"publisher": "全國法規資料庫"
+						}
+					],
+					"illustration": {
+						"key": "scales",
+						"label": "天秤",
+						"prompt": "Minimal flat geometric illustration: a single centred object on a circular backdrop, flat colour blocks in muted sage green, deep green and cream white. No complex scene, shadows, gradients, textures or text. Object: a balance scale."
+					},
+					"relatedPolicies": [],
+					"everydayRelevance": "調解是申訴之後的下一步，所以先留下申訴紀錄很重要。",
+					"policyExplanation": "依消費者保護法第 44 條，消費者依第 43 條申訴未能獲得妥適處理時，得向直轄市或縣(市)消費爭議調解委員會申請調解；第 43 條也規定可向縣市政府消保官申訴。",
+					"suggestedActionOrTradeoff": "先正式申訴並保留證據；未獲妥適處理時，向所在縣市的消費爭議調解委員會申請。小額爭議對方無正當理由不到場，調解委員可提出解決方案(額度由行政院訂定，詳情請向主管機關確認)。"
+				},
+				"optionId": "C"
+			}
+		],
+		"category": {
+			"lifeDomain": "消費購物",
+			"questionType": "A",
+			"secondaryDomains": [],
+			"questionTypeLabel": "日常困境型"
+		},
+		"question": "你接下來會怎麼做？",
+		"scenario": "你網購的電暖器收到後無法開機，聯絡賣家客服一週都只回「處理中」，也沒有給解決方案。",
+		"policyStatus": {
+			"asOf": "2026-12-14",
+			"note": "消費者保護法為現行法規，申訴與調解規定目前適用(全國法規資料庫，最近修正 2015-06-17)。",
+			"status": "現行",
+			"sources": [
+				{
+					"id": "law-613",
+					"url": "https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=J0170001",
+					"date": "2015-06-17",
+					"kind": "official",
+					"title": "消費者保護法",
+					"publisher": "全國法規資料庫"
+				}
+			]
+		},
+		"schemaVersion": 1,
+		"hasCorrectAnswer": false
+	},
+	"issues": ["人工修正：標題改為「申訴之日起」起算", "人工修正：依施行細則第 36 條，15 日自業者接獲申訴之日起算"],
+	"model": "claude:sonnet",
+	"prompt": "quiz-question@e2d2556c9e"
+}
