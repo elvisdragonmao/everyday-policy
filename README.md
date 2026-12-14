@@ -93,6 +93,15 @@ packages/
 
 `packages/crawler` 負責資料來源與解析。實際收錄時保留來源網址、擷取時間和原始文件位置。若日後開放網頁觸發實際擷取，由有權限的 API 排入背景工作。
 
+### 人生慘局卡與每日一政策
+
+兩個離線產生、人工核准後才上線的內容功能，都只以官方來源為依據，並經過獨立的模型查核：
+
+- **人生慘局卡**：從三立、公視新聞挑出生活困境，寫成第二人稱故事，背面是可用的救濟管道與條文。`GET /api/cards/today`。
+- **每日一政策**：以一項政策出情境選擇題，每個選項有自己的政策知識回饋。`GET /api/quiz/today`。
+
+已核准的內容存在 `apps/api/data/`，用 `pnpm policy cards import`、`pnpm policy quiz import` 匯入。完整操作見 [apps/api/prompts/README.md](apps/api/prompts/README.md)，給 agent 的操作規則見 [AGENTS.md](AGENTS.md)。
+
 ### 政策封面
 
 `policy_cover` 用 PostgreSQL 的 `bytea` 儲存 WebP 圖檔，並保留替代文字和來源。匯入時透過標準輸入傳入 JSON，其中 `base64` 是 WebP 檔案的 Base64 字串，`alt` 是替代文字，`credit` 與 `creditUrl` 可選填。以 `pnpm policy cover <政策 ID> < cover.json` 新增或更新封面。已發布的政策會透過 `/api/policy-covers/{id}` 提供圖片。
