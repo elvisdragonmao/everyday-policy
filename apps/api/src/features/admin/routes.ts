@@ -5,7 +5,7 @@ import { problem, readModel, type ApiModels } from "../../validation.js";
 import { sessionOptions } from "../accounts/routes.js";
 import { ClaudeLogin, isClaudeAuthorizationCode } from "../ai/claude-login.js";
 import { modelOption, nativeModels } from "../ai/model-catalog.js";
-import { providerSchema, runNative } from "../ai/native.js";
+import { NativeRunError, providerSchema, runNative } from "../ai/native.js";
 import { readSettings, writeSettings } from "../ai/settings.js";
 import { CodexLogin } from "./codex.js";
 
@@ -242,8 +242,20 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 			const result = readModel("AiTestResult", { reply: (answer as { reply?: unknown } | null)?.reply, elapsedMs: Math.round(performance.now() - started) });
 			if (result?.reply.trim()) return result;
 			return problem(reply, 503, "model_test_empty", "模型沒有傳回可用的測試回覆。");
-		} catch {
-			return problem(reply, 503, "model_test_unavailable", "模型未能在測試時間內回覆。請確認登入狀態與模型設定，再試一次。");
+		} catch (error) {
+			if (error instanceof NativeRunError) {
+				if (error.reason === "not_signed_in") return problem(reply, 409, "model_not_signed_in", "AI 服務授權已失效，請重新登入。");
+				if (error.reason === "timeout") return problem(reply, 503, "model_test_timeout", "等待模型回覆已逾時，請稍後再試。");
+				const window = error.limit?.rateLimitType === "seven_day" ? "本週" : "目前";
+				const epoch = error.limit?.resetsAt;
+				const reset =
+					typeof epoch === "number" && Number.isFinite(epoch) && epoch > Date.now() / 1000 && epoch < 1e11
+						? `預計 ${new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(epoch * 1000)} 重置（台灣時間）。`
+						: "";
+				const name = setting.provider === "claude" ? "Claude" : "Codex";
+				return problem(reply, 429, "model_provider_limit", `${name} ${window}用量已達上限。${reset}`);
+			}
+			return problem(reply, 503, "model_test_unavailable", "AI 服務未傳回可用的測試回覆，請確認模型設定後再試一次。");
 		} finally {
 			reply.raw.off("close", abort);
 		}

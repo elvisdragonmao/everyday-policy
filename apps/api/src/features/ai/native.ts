@@ -15,6 +15,16 @@ export type NativeProvider = z.infer<typeof providerSchema>;
 export const effortSchema = z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
 export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
 
+export class NativeRunError extends Error {
+	constructor(
+		readonly reason: "not_signed_in" | "timeout" | "rate_limit",
+		readonly provider: NativeProvider,
+		readonly limit?: { resetsAt?: number; rateLimitType?: string }
+	) {
+		super(reason === "not_signed_in" ? `${provider} is not signed in` : `${provider}: ${reason}`);
+	}
+}
+
 /** What the model is doing, for progress reports: a policy-tool call, or writing its final answer. */
 export type NativeEvent = { kind: "tool"; name: string } | { kind: "writing" };
 
@@ -126,7 +136,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 	const env = await nativeEnvironment(provider);
 	try {
 		if (!(await signedIn(provider, cwd, env))) {
-			throw new Error(provider === "codex" ? "Codex is not signed in: sign in from the admin page" : "Claude is not signed in: sign in from the admin page");
+			throw new NativeRunError("not_signed_in", provider);
 		}
 		const schemaFile = join(cwd, "schema.json");
 		const lastMessage = join(cwd, "last-message.txt");
@@ -200,7 +210,11 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 
 		const child = spawn(provider, args, { cwd, env, stdio: ["pipe", "pipe", "pipe"] });
 		const stop = () => child.kill("SIGTERM");
-		const timer = setTimeout(stop, timeoutMs);
+		let timedOut = false;
+		const timer = setTimeout(() => {
+			timedOut = true;
+			stop();
+		}, timeoutMs);
 		signal?.addEventListener("abort", stop, { once: true });
 		const input =
 			provider === "claude" && image
@@ -222,6 +236,8 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 
 		let answer: unknown;
 		let text: string | undefined;
+		let providerError: NativeRunError | undefined;
+		let rateLimit: NativeRunError["limit"];
 		const lines = createInterface({ input: child.stdout });
 		lines.on("line", line => {
 			let event: Record<string, unknown>;
@@ -235,7 +251,13 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		});
 
 		function readClaudeEvent(event: Record<string, unknown>) {
+			if (event.type === "rate_limit_event") {
+				const info = event.rate_limit_info as { status?: string; resetsAt?: number; rateLimitType?: string } | undefined;
+				if (info?.status === "rejected") rateLimit = { resetsAt: info.resetsAt, rateLimitType: info.rateLimitType };
+			}
 			if (event.type === "assistant") {
+				if (event.error === "rate_limit") providerError = new NativeRunError("rate_limit", provider, rateLimit);
+				if (event.error === "authentication_failed") providerError = new NativeRunError("not_signed_in", provider);
 				const content = (event.message as { content?: { type: string; name?: string }[] } | undefined)?.content ?? [];
 				for (const part of content) {
 					if (part.type !== "tool_use" || !part.name) continue;
@@ -279,6 +301,8 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		clearTimeout(timer);
 		signal?.removeEventListener("abort", stop);
 		if (signal?.aborted) throw new Error("Cancelled");
+		if (providerError) throw providerError;
+		if (timedOut) throw new NativeRunError("timeout", provider);
 		if (provider === "codex") text = (await readFile(lastMessage, "utf8").catch(() => undefined)) ?? text;
 		if (answer === undefined && text) {
 			try {
