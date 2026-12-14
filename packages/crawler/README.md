@@ -12,6 +12,9 @@ uv run --project packages/crawler crawler --dry-run    # the same, explicitly
 uv run --project packages/crawler crawler --list       # registered source names (none yet)
 uv run --project packages/crawler crawler <source>     # run a source (needs a migrated database)
 uv run --project packages/crawler crawler threads --limit 5       # search policy titles on Threads (--policy ID ... for specific ones)
+uv run --project packages/crawler crawler setn                     # 三立新聞網 stories from the last ~3 days (--since YYYY-MM-DD to backfill)
+uv run --project packages/crawler crawler pts                      # 公視新聞網 stories, the same way
+uv run --project packages/crawler crawler remedies                 # load the curated remedy catalog (needs moj-law first)
 ```
 
 Connection settings come from the repo `.env` (same `PGHOST`/`PGPORT`/`POSTGRES_PASSWORD` as `pnpm db:migrate`); the schema must already be migrated (`pnpm db:migrate`). The homepage "試跑爬蟲" button and `pnpm crawl:dry-run` hit the dry-run path, which needs no database.
@@ -65,28 +68,37 @@ Then add `from crawler.sources import ey_policies  # noqa: F401` to `registered.
 
 Each writes `raw_document` first, then entities via `entities.py` (`report.py` for PDF sources). Of 爬法案, only 全國法規資料庫 (A1) is loaded; the other 爬法案 sources are out of scope for this stack (see the data-collection plan).
 
-| name             | source                              | 爬取資訊       | fills                        |
-| ---------------- | ----------------------------------- | -------------- | ---------------------------- |
-| `ey-policies`    | 行政院重要政策 (dataset 34)         | 爬公共政策     | policy, source               |
-| `ey-resolutions` | 行政院院會議案 (dataset 40)         | 爬公共政策     | source, policy_event         |
-| `hccg-plans`     | 新竹市施政計畫                      | 爬公共政策     | policy, source               |
-| `ndc-plans`      | 國家施政計畫 (NDC, browser)         | 爬公共政策     | policy, source               |
-| `ey-reports`     | 行政院施政方針與報告 (dataset 98)   | 爬施政報告     | source, policy_event         |
-| `mof-perf`       | 財政部施政績效報告                  | 爬施政報告     | source                       |
-| `dgbas-perf`     | 主計總處施政績效報告                | 爬施政報告     | source                       |
-| `dgpa-perf`      | 人事行政總處施政績效報告            | 爬施政報告     | source                       |
-| `hccg-perf`      | 新竹市施政績效報告                  | 爬施政報告     | source                       |
-| `hccg-opendata`  | 新竹市公開資料 API                  | 爬資料         | statistic                    |
-| `central-stats`  | 中央統計 (主計總處 via data.gov.tw) | 爬資料         | source, statistic            |
-| `moj-law`        | 全國法規資料庫 憲法・法律 (API ZIP) | 爬法案         | law, law_article             |
-| `moj-order`      | 全國法規資料庫 命令 (API ZIP)       | 爬法案         | law, law_article             |
-| `threads`        | Threads 貼文與留言（需登入）        | 爬社群 Threads | source (is_official = false) |
+| name             | source                                        | 爬取資訊       | fills                             |
+| ---------------- | --------------------------------------------- | -------------- | --------------------------------- |
+| `ey-policies`    | 行政院重要政策 (dataset 34)                   | 爬公共政策     | policy, source                    |
+| `ey-resolutions` | 行政院院會議案 (dataset 40)                   | 爬公共政策     | source, policy_event              |
+| `hccg-plans`     | 新竹市施政計畫                                | 爬公共政策     | policy, source                    |
+| `ndc-plans`      | 國家施政計畫 (NDC, browser)                   | 爬公共政策     | policy, source                    |
+| `ey-reports`     | 行政院施政方針與報告 (dataset 98)             | 爬施政報告     | source, policy_event              |
+| `mof-perf`       | 財政部施政績效報告                            | 爬施政報告     | source                            |
+| `dgbas-perf`     | 主計總處施政績效報告                          | 爬施政報告     | source                            |
+| `dgpa-perf`      | 人事行政總處施政績效報告                      | 爬施政報告     | source                            |
+| `hccg-perf`      | 新竹市施政績效報告                            | 爬施政報告     | source                            |
+| `hccg-opendata`  | 新竹市公開資料 API                            | 爬資料         | statistic                         |
+| `central-stats`  | 中央統計 (主計總處 via data.gov.tw)           | 爬資料         | source, statistic                 |
+| `moj-law`        | 全國法規資料庫 憲法・法律 (API ZIP)           | 爬法案         | law, law_article                  |
+| `moj-order`      | 全國法規資料庫 命令 (API ZIP)                 | 爬法案         | law, law_article                  |
+| `threads`        | Threads 貼文與留言（需登入）                  | 爬社群 Threads | source (is_official = false)      |
+| `setn`           | 三立新聞網 社會・生活・財經・健康・房產       | 人生慘局卡     | source (is_official = false)      |
+| `pts`            | 公視新聞網 社會・生活・社福人權・環境（中文） | 人生慘局卡     | source (is_official = false)      |
+| `remedies`       | 救濟管道清單（人工整理的檔案）                | 人生慘局卡     | policy, policy_remedy, policy_law |
 
 Every module declares `WEBSITE_URL` / `LIST_URL` / `EXAMPLE_URL` so the raw data is one click away. `statistic` rows from report prose are a later Gemma pipeline stage, not the crawler.
 
 **Browser (NDC, Threads).** `ndc-plans` (Cloudflare-gated pages) and `threads` (client-rendered posts) need a headless browser: `uv sync --extra browser && uv run playwright install chromium`.
 
 **Threads.** For each policy not searched yet (or `--policy ID ...`, at most `--limit N`), its title is searched on Threads; the top 20 posts and, for each post, its 20 most-liked comments (留言) are stored, each as its own `source` row (`is_official = false`) linked to the policy by `policy_source` (`found_by = 'keyword'`). The body is the Markdown raw text; 板 (topic tag), author, the title searched, metrics and, for a comment, `root_post_id` go in `source.meta`. The run commits after each policy, so it can be stopped and resumed; logged in, one policy takes about 10 minutes. **It needs a login in practice:** logged out, full policy titles return no posts and post pages show no comments.
+
+**三立新聞網 (`setn`).** News stories are the real-life situations behind 人生慘局卡; the cards themselves are screened and written in the API (`pnpm policy cards`, see `apps/api/prompts/README.md`). A run reads the section sitemaps, which list about the last three days, and stores each new story once as a `source` (`is_official = false`, `external_id` = the news ID, headline in `summary`, section, keywords and author in `meta`). robots.txt disallows the site search, and the sitemaps reach back only three days, so `--since YYYY-MM-DD` walks article IDs down from the newest instead: about 1,100 IDs a day across every section, roughly 20 minutes per day of backfill. `--limit N` caps the stories stored; the run commits every 20, so it can be stopped and resumed. The raw copy is the JSON-LD plus the `#newsContent` HTML, not the whole page. News text is copyrighted: the app shows only the headline, date and a link back.
+
+**公視新聞網 (`pts`).** Stored the same way as `setn` (shared code in `sources/news.py`). Its Google News sitemap lists the newest 100 stories, about three days. Article IDs grow by about 110 a day, but only about a third are stories (the rest answer 404). 公視 rate-limits: at one request a second it answered 429 after about 280 requests, so 公視 article requests wait two more seconds each (about six minutes per day of `--since` backfill). On any 429 or 403 a news run stops at once, keeps what it stored and reports `refused: 1`; run it again later. 公視 also publishes in Indonesian, Vietnamese and other languages under the same sections; those are skipped by their JSON-LD `inLanguage`. Yahoo奇摩新聞 is not crawled: its robots.txt disallows ClaudeBot, GPTBot, Scrapy and other AI and scraper agents.
+
+**Remedies (`remedies`).** `src/crawler/data/remedies.json` lists the practical remedies (consumer complaints, labour mediation, unemployment benefit, …) that the back of a card points to. Each becomes a `policy` (`measure_type = '救濟管道'`) with `policy_law` links to the exact articles it rests on and its channel in `policy_remedy`. Every cited law and article must already be in the database (`moj-law`); otherwise the run stops before writing. Only official URLs that were opened and checked go in `url`. Edit the file and rerun to update.
 
 **Threads login.** Run `uv run --project packages/crawler threads-login` from the repo root: a visible browser opens at the Threads login page, you log in by hand (the code never sees the password), finish any follow-up in that window (approving the login on another device, joining Threads with 使用 Meta 帳號加入), then close it, and the session is saved to `.auth/threads.json` (git- and Docker-ignored, owner-only; override with `THREADS_AUTH`). While that file exists every `threads` run is logged in. Use a secondary account, since automated use can get it restricted; delete the file to crawl logged out again, and rerun `threads-login` when the session expires. Threads' terms forbid automated collection and its internal JSON changes without notice: keep runs small and infrequent.
 

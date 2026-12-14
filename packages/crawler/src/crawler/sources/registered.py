@@ -4,7 +4,8 @@
 ``@base.source(name)`` decorator, or a module-level ``base.register(...)``, runs at import time).
 ``run.py`` imports *this* module once, so the dispatcher never needs to name sources individually.
 
-Sources include public policy, government reports, statistics, the national law database, and Threads.
+Sources include public policy, government reports, statistics, the national law database, Threads,
+news stories (三立新聞網, 公視新聞網) and the curated remedy catalog (救濟管道).
 """
 
 from __future__ import annotations
@@ -26,4 +27,7 @@ from crawler.sources import hccg_plans  # noqa: F401  — "hccg-plans" (D3, 爬�
 from crawler.sources import mof_perf  # noqa: F401  — "mof-perf" (C1, 爬施政報告)
 from crawler.sources import moj_law  # noqa: F401  — "moj-law", "moj-order" (A1, 爬法案)
 from crawler.sources import ndc_plans  # noqa: F401  — "ndc-plans" (B4, 爬公共政策; needs the browser extra)
+from crawler.sources import pts  # noqa: F401  — "pts" (公視新聞網 stories for 人生慘局卡)
+from crawler.sources import remedies  # noqa: F401  — "remedies" (救濟管道清單, a curated file; 人生慘局卡)
+from crawler.sources import setn  # noqa: F401  — "setn" (三立新聞網 stories for 人生慘局卡)
 from crawler.sources import threads  # noqa: F401  — "threads" (爬社群 Threads; needs the browser extra)
