@@ -8,6 +8,7 @@ import { z } from "zod";
 import type { ApiModels } from "../../validation.js";
 import { claudeToken } from "./claude-login.js";
 import { writeTrace } from "./prompts.js";
+import { codexOutputSchema, decodeCodexOutput } from "./structured-output.js";
 
 export const providerSchema = z.enum(["codex", "claude"]);
 export type NativeProvider = z.infer<typeof providerSchema>;
@@ -17,12 +18,27 @@ export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
 
 export class NativeRunError extends Error {
 	constructor(
-		readonly reason: "not_signed_in" | "timeout" | "rate_limit",
+		readonly reason: "not_signed_in" | "timeout" | "rate_limit" | "policy_tools_not_authorized" | "schema_rejected",
 		readonly provider: NativeProvider,
 		readonly limit?: { resetsAt?: number; rateLimitType?: string }
 	) {
 		super(reason === "not_signed_in" ? `${provider} is not signed in` : `${provider}: ${reason}`);
 	}
+}
+
+// These named tools only query the public policy dataset. Keep new MCP tools out until reviewed.
+const automaticPolicyTools = ["search_policies", "get_policy_evidence", "search_documents", "search_laws", "search_statistics"] as const;
+
+function codexPolicyTools(server: { command: string; args: string[] }) {
+	return [
+		"-c",
+		`mcp_servers.policy.command=${JSON.stringify(server.command)}`,
+		"-c",
+		`mcp_servers.policy.args=${JSON.stringify(server.args)}`,
+		"-c",
+		`mcp_servers.policy.enabled_tools=${JSON.stringify(automaticPolicyTools)}`,
+		...automaticPolicyTools.flatMap(tool => ["-c", `mcp_servers.policy.tools.${tool}.approval_mode="approve"`])
+	];
 }
 
 /** What the model is doing, for progress reports: a policy-tool call, or writing its final answer. */
@@ -33,7 +49,7 @@ export type RunOptions = {
 	model?: string;
 	effort?: ApiModels["ThinkingEffort"];
 	/** JSON Schema of the answer; the CLI enforces it. */
-	schema?: object;
+	schema?: Record<string, unknown>;
 	/** Give the model the read-only policy database tools (see mcp-server.ts). */
 	tools?: boolean;
 	timeoutMs?: number;
@@ -147,7 +163,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 			imagePath = join(cwd, "attachment." + extension);
 			await writeFile(imagePath, Buffer.from(image.base64, "base64"), { mode: 0o600 });
 		}
-		if (schema) await writeFile(schemaFile, JSON.stringify(schema));
+		if (provider === "codex" && schema) await writeFile(schemaFile, JSON.stringify(codexOutputSchema(schema)));
 		if (tools) {
 			await writeFile(envFile, toolEnvironment(), { mode: 0o600 });
 			await chmod(envFile, 0o600);
@@ -165,7 +181,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 						'web_search="disabled"',
 						"-c",
 						'cli_auth_credentials_store="file"',
-						...(server ? ["-c", `mcp_servers.policy.command=${JSON.stringify(server.command)}`, "-c", `mcp_servers.policy.args=${JSON.stringify(server.args)}`] : []),
+						...(server ? codexPolicyTools(server) : []),
 						"--disable",
 						"shell_tool",
 						"--disable",
@@ -238,6 +254,8 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		let text: string | undefined;
 		let providerError: NativeRunError | undefined;
 		let rateLimit: NativeRunError["limit"];
+		let codexPolicyApprovalRequired = false;
+		let codexPolicyLookupCompleted = false;
 		const lines = createInterface({ input: child.stdout });
 		lines.on("line", line => {
 			let event: Record<string, unknown>;
@@ -286,8 +304,17 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		}
 
 		function readCodexEvent(event: Record<string, unknown>) {
-			const item = event.item as { type?: string; tool?: string; text?: string } | undefined;
+			if (event.type === "turn.failed") {
+				const failure = event.error as { message?: string } | undefined;
+				if (failure?.message?.includes("invalid_json_schema")) providerError = new NativeRunError("schema_rejected", provider);
+			}
+			const item = event.item as { type?: string; tool?: string; text?: string; server?: string; status?: string; error?: string | { message?: string } } | undefined;
 			if (event.type === "item.started" && item?.type === "mcp_tool_call" && item.tool) onEvent?.({ kind: "tool", name: item.tool });
+			if (event.type === "item.completed" && item?.type === "mcp_tool_call" && item.server === "policy") {
+				if (item.status === "completed") codexPolicyLookupCompleted = true;
+				const message = typeof item.error === "string" ? item.error : item.error?.message;
+				if (message && /approval.*unavailable|approval required/i.test(message)) codexPolicyApprovalRequired = true;
+			}
 			if (event.type === "item.completed" && item?.type === "agent_message") {
 				onEvent?.({ kind: "writing" });
 				text = item.text;
@@ -302,6 +329,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		signal?.removeEventListener("abort", stop);
 		if (signal?.aborted) throw new Error("Cancelled");
 		if (providerError) throw providerError;
+		if (codexPolicyApprovalRequired && !codexPolicyLookupCompleted) throw new NativeRunError("policy_tools_not_authorized", provider);
 		if (timedOut) throw new NativeRunError("timeout", provider);
 		if (provider === "codex") text = (await readFile(lastMessage, "utf8").catch(() => undefined)) ?? text;
 		if (answer === undefined && text) {
@@ -315,7 +343,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 			console.error(JSON.stringify({ native: provider, exit, stderr: stderr.slice(-1000) }));
 			throw new Error(`${provider} did not return valid JSON${exit === null ? " in time" : ""}`);
 		}
-		return answer;
+		return provider === "codex" && schema ? decodeCodexOutput(answer, schema) : answer;
 	} finally {
 		await rm(cwd, { recursive: true, force: true });
 	}

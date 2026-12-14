@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
+import { NativeRunError } from "../ai/native.js";
 import { pageWithPhoto, readPhotos } from "../policies/photo-covers.js";
 import { generateQuestionPage } from "./generate-page.js";
 import { registerReactions } from "./reactions.js";
@@ -54,7 +55,14 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers =
 		} catch (error) {
 			if (!controller.signal.aborted) {
 				request.log.error({ err: error }, "Page generation failed");
-				send({ type: "error", message: /not signed in/.test(String(error)) ? "AI 服務尚未登入，請通知管理員" : "這次沒有生成成功，請再試一次" });
+				const messages: Record<NativeRunError["reason"], string> = {
+					not_signed_in: "AI 服務尚未登入，請通知管理員。",
+					timeout: "AI 生成已逾時，請稍後再試。",
+					rate_limit: "生成使用的 AI 服務已達用量上限，請稍後再試。",
+					policy_tools_not_authorized: "AI 未能取得政策資料查詢的授權，請通知管理員。",
+					schema_rejected: "AI 服務無法接受這次的生成格式，請通知管理員。"
+				};
+				send({ type: "error", message: error instanceof NativeRunError ? messages[error.reason] : "這次沒有生成成功，請再試一次" });
 			}
 		} finally {
 			running.delete(account.id);

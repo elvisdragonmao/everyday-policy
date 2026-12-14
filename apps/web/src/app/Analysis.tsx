@@ -121,8 +121,8 @@ function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: ()
 	const current = state.stage === "checking" ? generationSteps.length : Math.max(0, reached);
 	return (
 		<section className="surface generation" aria-live="polite">
-			<h2>正在為你整理這個問題</h2>
-			<p>這個問題還沒有現成的分析頁。我們正沿著政策之間的關聯蒐集資料，並為你生成分析。</p>
+			<h2>{state.error ? "分析頁未生成" : "正在為你整理這個問題"}</h2>
+			{!state.error && <p>我們正蒐集相關政策資料，並為你生成分析。</p>}
 			<div className="generation-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent} aria-label="生成進度">
 				<span style={{ width: state.percent + "%" }} />
 			</div>
@@ -207,7 +207,9 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const keepOnEnd = useRef(false);
 	const recorder = useRef<Recognition | null>(null);
 	const fileInput = useRef<HTMLInputElement>(null);
-	const tail = useRef<HTMLDivElement>(null);
+	const messageLog = useRef<HTMLDivElement>(null);
+	const messageList = useRef<HTMLDivElement>(null);
+	const followLatest = useRef(true);
 	const currentRequest = useRef<AbortController | null>(null);
 	const composer = useRef<HTMLFormElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -229,18 +231,47 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		};
 	}, []);
 
-	useEffect(() => {
-		if (turns.length || pending) tail.current?.scrollIntoView({ block: "end" });
-	}, [turns.length, pending]);
+	useLayoutEffect(() => {
+		const log = messageLog.current;
+		const list = messageList.current;
+		if (!started || !log || !list) return;
+		const scrollToLatest = () => {
+			if (followLatest.current) log.scrollTop = log.scrollHeight;
+		};
+		const observer = new ResizeObserver(scrollToLatest);
+		observer.observe(log);
+		observer.observe(list);
+		scrollToLatest();
+		return () => observer.disconnect();
+	}, [started]);
 
 	useLayoutEffect(() => {
 		const field = composer.current;
+		const screen = field?.closest("main");
 		const previousTop = previousComposerTop.current;
 		previousComposerTop.current = undefined;
-		if (!started || !field || previousTop === undefined || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-		const offset = previousTop - field.getBoundingClientRect().top;
-		const movement = field.animate([{ transform: `translateY(${offset}px)` }, { transform: "none" }], { duration: 360, easing: "cubic-bezier(.2,.75,.22,1)" });
-		return () => movement.cancel();
+		if (!started || !field || !screen) return;
+
+		const viewport = window.visualViewport;
+		const updateHeight = () => {
+			if (viewport && viewport.scale === 1) screen.style.setProperty("--conversation-viewport", `${viewport.height}px`);
+			else screen.style.removeProperty("--conversation-viewport");
+		};
+		updateHeight();
+		viewport?.addEventListener("resize", updateHeight);
+		window.addEventListener("resize", updateHeight);
+		window.scrollTo({ top: 0, behavior: "instant" });
+
+		const movement =
+			previousTop !== undefined && !matchMedia("(prefers-reduced-motion: reduce)").matches
+				? field.animate([{ transform: `translateY(${previousTop - field.getBoundingClientRect().top}px)` }, { transform: "none" }], { duration: 360, easing: "cubic-bezier(.2,.75,.22,1)" })
+				: undefined;
+		return () => {
+			viewport?.removeEventListener("resize", updateHeight);
+			window.removeEventListener("resize", updateHeight);
+			screen.style.removeProperty("--conversation-viewport");
+			movement?.cancel();
+		};
 	}, [started]);
 
 	useEffect(() => {
@@ -307,6 +338,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	}
 
 	async function generate(plan: Models["PagePlan"]) {
+		followLatest.current = true;
 		const request = new AbortController();
 		currentRequest.current = request;
 		setGeneration({ percent: 0, stage: "policies" });
@@ -342,6 +374,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			return;
 		}
 		const turn = { text, image: attached };
+		followLatest.current = true;
 		setGeneration(undefined);
 		const context: Models["AnalysisTurn"][] = turns.slice(-4).flatMap(({ text, image, result }) => [
 			{ role: "user", text: (text || (image ? "已附上圖片" : "")).slice(0, 600) },
@@ -434,52 +467,64 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					{pending || (generation && !generation.error) ? "分析中" : "新的分析"}
 				</Header>
 			)}
-			<div className={started ? "conversation" : "conversation conversation-empty"} role="log" aria-live="polite">
-				{messages.map(({ text, image, result }, index) => (
-					<div className="conversation-turn" key={index}>
-						<div className="surface conversation-user">
-							{text && <p>{text}</p>}
-							{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
-						</div>
-						{result?.state === "clarify" && result.question && (
-							<section className="conversation-answer">
-								<h2>{result.question.prompt}</h2>
-								<div className="cards">
-									{result.question.choices.map(choice => (
-										<button className="surface choice" key={choice.id} type="button" disabled={busy || readingImage || index !== turns.length - 1} onClick={() => void submit(choice)}>
-											{choice.label}
-											<Icon name="next" />
-										</button>
-									))}
-								</div>
-							</section>
-						)}
-						{result?.state === "results" && (
-							<section className="conversation-answer">
-								<h2>{resultsHeading}</h2>
-								<div className="cards">
-									{result.policies.map(policy => (
-										<PolicyLink
-											key={policy.id}
-											policy={policy}
-											conversation
-											onClick={event => {
-												if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) openConversationResult();
-											}}
-										/>
-									))}
-								</div>
-							</section>
-						)}
-						{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
-						{result?.state === "generate" && result.plan && index === turns.length - 1 && generation && (
-							<div className="conversation-answer">
-								<GenerationProgress state={generation} onRetry={() => void generate(result.plan!)} />
+			<div
+				className={started ? "conversation" : "conversation conversation-empty"}
+				ref={messageLog}
+				role="log"
+				aria-label="對話訊息"
+				aria-live="polite"
+				tabIndex={started ? 0 : undefined}
+				onScroll={event => {
+					const log = event.currentTarget;
+					followLatest.current = log.scrollHeight - log.scrollTop - log.clientHeight < 72;
+				}}
+			>
+				<div className="conversation-messages" ref={messageList}>
+					{messages.map(({ text, image, result }, index) => (
+						<div className="conversation-turn" key={index}>
+							<div className="surface conversation-user">
+								{text && <p>{text}</p>}
+								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
 							</div>
-						)}
-					</div>
-				))}
-				<div ref={tail} />
+							{result?.state === "clarify" && result.question && (
+								<section className="conversation-answer">
+									<h2>{result.question.prompt}</h2>
+									<div className="cards">
+										{result.question.choices.map(choice => (
+											<button className="surface choice" key={choice.id} type="button" disabled={busy || readingImage || index !== turns.length - 1} onClick={() => void submit(choice)}>
+												{choice.label}
+												<Icon name="next" />
+											</button>
+										))}
+									</div>
+								</section>
+							)}
+							{result?.state === "results" && (
+								<section className="conversation-answer">
+									<h2>{resultsHeading}</h2>
+									<div className="cards">
+										{result.policies.map(policy => (
+											<PolicyLink
+												key={policy.id}
+												policy={policy}
+												conversation
+												onClick={event => {
+													if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) openConversationResult();
+												}}
+											/>
+										))}
+									</div>
+								</section>
+							)}
+							{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
+							{result?.state === "generate" && result.plan && index === turns.length - 1 && generation && (
+								<div className="conversation-answer">
+									<GenerationProgress state={generation} onRetry={() => void generate(result.plan!)} />
+								</div>
+							)}
+						</div>
+					))}
+				</div>
 			</div>
 			<form
 				className={started ? "composer docked" : "composer"}

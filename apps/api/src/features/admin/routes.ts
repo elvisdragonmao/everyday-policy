@@ -246,6 +246,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 			if (error instanceof NativeRunError) {
 				if (error.reason === "not_signed_in") return problem(reply, 409, "model_not_signed_in", "AI 服務授權已失效，請重新登入。");
 				if (error.reason === "timeout") return problem(reply, 503, "model_test_timeout", "等待模型回覆已逾時，請稍後再試。");
+				if (error.reason === "policy_tools_not_authorized") return problem(reply, 503, "policy_tools_not_authorized", "政策資料查詢尚未取得授權。");
+				if (error.reason === "schema_rejected") return problem(reply, 503, "model_schema_rejected", "模型沒有接受測試要求的回覆格式。");
 				const window = error.limit?.rateLimitType === "seven_day" ? "本週" : "目前";
 				const epoch = error.limit?.resetsAt;
 				const reset =

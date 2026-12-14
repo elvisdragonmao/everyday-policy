@@ -376,17 +376,27 @@ h4 {
 	padding-bottom: 0;
 }
 .conversation {
-	flex: 1;
-	display: grid;
-	align-content: start;
-	gap: 24px;
+	flex: 1 1 0;
 	min-width: 0;
+	min-height: 0;
+	overflow: auto;
+	overscroll-behavior: contain;
+	overflow-wrap: anywhere;
 }
 .conversation-empty {
 	display: none;
 }
+.conversation-messages {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	align-content: start;
+	gap: 24px;
+	padding: 3px 4px 12px;
+}
 .conversation-turn {
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	min-width: 0;
 	gap: 14px;
 }
 .conversation-user {
@@ -406,13 +416,9 @@ h4 {
 .conversation-answer {
 	max-width: 680px;
 }
-.conversation > :last-child {
-	scroll-margin-bottom: 185px;
-}
 .composer.docked {
-	position: sticky;
-	bottom: 0;
-	z-index: 1;
+	flex: none;
+	min-width: 0;
 	padding: 8px 0 max(12px, env(safe-area-inset-bottom));
 	background: var(--paper);
 }
@@ -1370,8 +1376,30 @@ a.metadata {
 	min-width: 0;
 }
 
+html:has(.analysis-started),
+body:has(.analysis-started) {
+	overflow: hidden;
+}
+
+.screen:has(.analysis-started) {
+	height: min(100dvh, var(--conversation-viewport, 100dvh));
+	min-height: 0;
+	padding-block: 16px 0;
+	overflow: hidden;
+}
+
+@media (min-width: 768px) {
+	.screen.with-desktop-navigation:has(.analysis-started) {
+		height: calc(min(100dvh, var(--conversation-viewport, 100dvh)) - var(--desktop-navigation-height));
+	}
+}
+
 .analysis-started {
-	min-height: calc(100dvh - var(--desktop-navigation-height) - 50px);
+	min-height: 0;
+}
+
+.analysis-started > .screen-top {
+	flex: none;
 }
 
 .composer-field h2 {
@@ -1833,15 +1861,9 @@ a.metadata {
 	animation-delay: 120ms;
 }
 
-@media (max-width: 759px) {
+@media (max-width: 767px) {
 	body:has(.analysis-started) .site-navigation {
 		display: none;
-	}
-	.screen:has(.analysis-started) {
-		padding-bottom: 0;
-	}
-	.analysis-started {
-		min-height: calc(100dvh - 26px);
 	}
 }
 
