@@ -12,6 +12,7 @@ namespace EverydayPolicy;
 model Problem {
   code: string;
   message: string;
+  errorId?: string;
 }
 
 @error
@@ -176,6 +177,7 @@ model AnalysisImage {
 
 model AnalysisTurn {
   role: "user" | "assistant";
+  state?: "clarify" | "results" | "no_match" | "generate";
   @maxLength(600) text: string;
 }
 
@@ -231,6 +233,7 @@ model ScopeDimensions {
 }
 
 model AnalysisResult {
+  @maxLength(150) reply?: string;
   state: "clarify" | "results" | "no_match" | "generate";
   question?: FocusQuestion;
   policies: PolicyCard[];
@@ -244,6 +247,7 @@ model GenerationEvent {
   stage?: "policies" | "evidence" | "writing" | "photo" | "checking";
   @minValue(0) @maxValue(100) percent?: int32;
   message?: string;
+  errorId?: string;
   pageId?: string;
 }
 

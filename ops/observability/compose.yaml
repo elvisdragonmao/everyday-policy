@@ -1,0 +1,80 @@
+name: everyday-policy-observability
+services:
+  grafana:
+    image: grafana/grafana:13.3.2@sha256:81556409ba48b2b922e0adb69a2511337d8ba7578f11962eefa6149a2d815101
+    environment:
+      GF_SERVER_DOMAIN: ${GRAFANA_DOMAIN:?Set GRAFANA_DOMAIN}
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN}/
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana-admin
+      GF_SECURITY_COOKIE_SECURE: "true"
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_BASIC_ENABLED: "true"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/everyday-policy.json
+    secrets:
+      - grafana-admin
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/etc/grafana/dashboards:ro
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: dokploy-network
+      traefik.http.routers.everyday-policy-grafana-http.rule: Host(`${GRAFANA_DOMAIN}`)
+      traefik.http.routers.everyday-policy-grafana-http.entrypoints: web
+      traefik.http.routers.everyday-policy-grafana-http.middlewares: redirect-to-https@file
+      traefik.http.routers.everyday-policy-grafana.rule: Host(`${GRAFANA_DOMAIN}`)
+      traefik.http.routers.everyday-policy-grafana.entrypoints: websecure
+      traefik.http.routers.everyday-policy-grafana.tls.certresolver: letsencrypt
+      traefik.http.services.everyday-policy-grafana.loadbalancer.server.port: "3000"
+    networks:
+      - default
+      - ingress
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - default
+      - application
+    restart: unless-stopped
+
+  loki:
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
+    command: ["-config.file=/etc/loki/config.yaml"]
+    volumes:
+      - ./loki.yml:/etc/loki/config.yaml:ro
+      - loki-data:/loki
+    networks:
+      default:
+      application:
+        aliases:
+          - policy-loki
+    restart: unless-stopped
+
+secrets:
+  grafana-admin:
+    file: ./secrets/grafana-admin
+
+networks:
+  ingress:
+    name: dokploy-network
+    external: true
+  application:
+    name: ${APP_NETWORK:?Set APP_NETWORK}
+    external: true
+
+volumes:
+  grafana-data:
+  prometheus-data:
+  loki-data:

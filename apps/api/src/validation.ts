@@ -3,6 +3,8 @@ import { Ajv } from "ajv";
 import type { FastifyReply } from "fastify";
 import { createRequire } from "node:module";
 
+import { markFailure } from "./telemetry.js";
+
 export type ApiModels = components["schemas"];
 const schemaId = "https://everyday-policy.local/openapi";
 const validator = new Ajv({ strict: false });
@@ -23,7 +25,7 @@ export function modelErrors(name: keyof ApiModels, value: unknown, limit = 3) {
 }
 
 export function problem(reply: FastifyReply, status: number, code: string, message: string) {
-	return reply.code(status).send({ code, message });
+	return reply.code(status).send({ code, message, errorId: markFailure(reply, code) });
 }
 
 export function jsonError(reply: FastifyReply, error: unknown) {

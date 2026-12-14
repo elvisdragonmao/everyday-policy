@@ -50,6 +50,7 @@ export type GeneratedPage = z.infer<typeof generatedPageSchema>;
 
 /** The scope estimate analysis asks the model for (page-generation.md, sections 2-7). */
 export const scopeSchema = z.object({
+	reply: z.string().max(150),
 	relevant: z.boolean(),
 	normalizedIssue: z.string().max(120),
 	title: z.string().max(60),

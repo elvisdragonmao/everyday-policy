@@ -80,10 +80,18 @@ type Turn = {
 	text: string;
 	image?: Models["AnalysisImage"];
 	result?: Models["AnalysisResult"];
+	generatedPageId?: string;
 };
 
-// Keep the current conversation in memory when opening one of its policy results.
-let returnConversation: { key: string; email: string; turns: Turn[] } | undefined;
+const conversationKey = "everyday-policy:conversation";
+function restoreConversation(email: string): Turn[] {
+	try {
+		const stored = JSON.parse(sessionStorage.getItem(conversationKey) ?? "null") as { email: string; turns: Turn[] } | null;
+		return stored?.email === email && Array.isArray(stored.turns) ? stored.turns : [];
+	} catch {
+		return [];
+	}
+}
 
 const resultsHeading = "以下是你可能感興趣的公共政策";
 const generationSteps = [
@@ -92,28 +100,55 @@ const generationSteps = [
 	{ stage: "writing", label: "生成分析頁" },
 	{ stage: "photo", label: "尋找政策主題照片" }
 ] as const;
-type Generation = { percent: number; stage: Models["GenerationEvent"]["stage"]; error?: string };
+type FeedbackError = { message: string; errorId?: string };
+type Generation = { percent: number; stage: Models["GenerationEvent"]["stage"]; error?: FeedbackError };
+
+function ErrorMessage({ error }: { error: FeedbackError }) {
+	return (
+		<p className="form-error" role="alert">
+			{error.message}
+			{error.errorId && (
+				<span className="error-reference">
+					錯誤編號 <code>{error.errorId}</code>
+				</span>
+			)}
+		</p>
+	);
+}
 
 /** POST the plan and read the NDJSON progress stream until the page is done. */
 async function streamPage(plan: Models["PagePlan"], signal: AbortSignal, onEvent: (event: Models["GenerationEvent"]) => void) {
 	const response = await fetch("/api/pages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan), signal, credentials: "same-origin" });
+	const errorId = response.headers.get("x-error-id") ?? response.headers.get("x-request-id") ?? undefined;
 	if (!response.ok || !response.body) {
-		const problem = (await response.json().catch(() => undefined)) as { message?: string } | undefined;
-		throw new Error(problem?.message ?? "暫時無法生成分析頁");
+		const problem = (await response.json().catch(() => undefined)) as Models["Problem"] | undefined;
+		onEvent({ type: "error", message: problem?.message ?? "暫時無法生成分析頁", errorId: problem?.errorId ?? errorId });
+		return;
 	}
 	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 	let buffer = "";
-	for (;;) {
-		const { value, done } = await reader.read();
-		if (done) break;
-		buffer += value;
-		let end;
-		while ((end = buffer.indexOf("\n")) >= 0) {
-			const line = buffer.slice(0, end).trim();
-			buffer = buffer.slice(end + 1);
-			if (line) onEvent(JSON.parse(line) as Models["GenerationEvent"]);
+	let terminal = false;
+	try {
+		for (;;) {
+			const { value, done } = await reader.read();
+			if (done) break;
+			buffer += value;
+			let end;
+			while ((end = buffer.indexOf("\n")) >= 0) {
+				const line = buffer.slice(0, end).trim();
+				buffer = buffer.slice(end + 1);
+				if (!line) continue;
+				const event = JSON.parse(line) as Models["GenerationEvent"];
+				terminal ||= event.type === "done" || event.type === "error";
+				onEvent(event);
+			}
 		}
+	} catch (error) {
+		if (signal.aborted) throw error;
+	} finally {
+		reader.releaseLock();
 	}
+	if (!terminal) onEvent({ type: "error", message: "生成連線已中斷，請再試一次。", errorId });
 }
 
 function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: () => void }) {
@@ -140,9 +175,7 @@ function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: ()
 			{!state.error && <WaitingInsight />}
 			{state.error && (
 				<>
-					<p className="form-error" role="alert">
-						{state.error}
-					</p>
+					<ErrorMessage error={state.error} />
 					<button className="secondary wide" type="button" onClick={onRetry}>
 						再試一次
 					</button>
@@ -151,7 +184,7 @@ function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: ()
 		</section>
 	);
 }
-const noMatchText = "找不到相關政策，請補充說明。";
+const noMatchText = "你可以補充最想處理的是哪件事，例如申請資格、費用或辦理方式。";
 
 export function Analysis() {
 	const account = useAccount();
@@ -189,14 +222,13 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const [params] = useSearchParams();
 	const [description, setDescription] = useState<string>(location.state?.draft?.description ?? params.get("description") ?? (params.has("example") ? exampleText : ""));
 	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>(location.state?.draft?.input ?? "text");
-	const restored = account.data && returnConversation?.key === location.key && returnConversation.email === account.data.email ? returnConversation : undefined;
-	const [turns, setTurns] = useState<Turn[]>(restored?.turns ?? []);
-	const latestTurns = useRef(turns);
-	latestTurns.current = turns;
+	const email = account.data?.email;
+	const [conversationOwner, setConversationOwner] = useState(email);
+	const [turns, setTurns] = useState<Turn[]>(() => (email ? restoreConversation(email) : []));
 	const [pending, setPending] = useState<Turn>();
 	const [failedTurn, setFailedTurn] = useState<Turn>();
-	const [started, setStarted] = useState(Boolean(restored));
-	const [error, setError] = useState("");
+	const [started, setStarted] = useState(turns.length > 0);
+	const [error, setError] = useState<FeedbackError>();
 	const [recording, setRecording] = useState(false);
 	const [seconds, setSeconds] = useState(0);
 	const [image, setImage] = useState<Models["AnalysisImage"] | undefined>(location.state?.draft?.image ?? location.state?.image);
@@ -214,6 +246,31 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const composer = useRef<HTMLFormElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const previousComposerTop = useRef<number | undefined>(undefined);
+
+	useLayoutEffect(() => {
+		if (account.isPending || conversationOwner === email) return;
+		const restored = email ? restoreConversation(email) : [];
+		setConversationOwner(email);
+		setTurns(restored);
+		setStarted(restored.length > 0);
+	}, [account.isPending, conversationOwner, email]);
+
+	useLayoutEffect(() => {
+		if (account.isPending || conversationOwner !== email) return;
+		try {
+			if (!email || !turns.length) sessionStorage.removeItem(conversationKey);
+			else
+				sessionStorage.setItem(
+					conversationKey,
+					JSON.stringify({
+						email,
+						turns: turns.map(({ image, text, ...turn }) => ({ ...turn, text: text || (image ? "已附上圖片" : "") }))
+					})
+				);
+		} catch {
+			// The conversation remains usable if this browser restricts storage.
+		}
+	}, [account.isPending, conversationOwner, email, turns]);
 
 	useEffect(() => {
 		if (location.state?.image || location.state?.draft) navigate(location.pathname + location.search, { replace: true, state: null });
@@ -282,11 +339,11 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	}, [recording]);
 
 	function startVoice() {
-		setError("");
+		setError(undefined);
 		const browser = window as SpeechWindow;
 		const SpeechRecognition = browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 		if (!SpeechRecognition) {
-			setError("此瀏覽器無法使用語音輸入，請改用文字輸入。");
+			setError({ message: "此瀏覽器無法使用語音輸入，請改用文字輸入。" });
 			return;
 		}
 		const recognition = new SpeechRecognition();
@@ -308,7 +365,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			keepOnEnd.current = false;
 			setFinishing(false);
 			setRecording(false);
-			setError("無法取得語音，請確認麥克風權限。");
+			setError({ message: "無法取得語音，請確認麥克風權限。" });
 		};
 		finalTranscript.current = "";
 		keepOnEnd.current = true;
@@ -317,7 +374,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			recognition.start();
 			setRecording(true);
 		} catch {
-			setError("無法開始錄音。");
+			setError({ message: "無法開始錄音。" });
 		}
 	}
 
@@ -343,19 +400,23 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		currentRequest.current = request;
 		setGeneration({ percent: 0, stage: "policies" });
 		let pageId: string | undefined;
-		let failure: string | undefined;
+		let failure: FeedbackError | undefined;
 		try {
 			await streamPage(plan, request.signal, event => {
 				if (event.type === "progress") setGeneration({ percent: event.percent ?? 0, stage: event.stage });
 				else if (event.type === "done") pageId = event.pageId;
-				else failure = event.message;
+				else failure = { message: event.message ?? "這次沒有生成成功，請再試一次", errorId: event.errorId };
 			});
-			if (!pageId) throw new Error(failure ?? "這次沒有生成成功，請再試一次");
+			if (!pageId) {
+				setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: failure ?? { message: "這次沒有生成成功，請再試一次" } }));
+				return;
+			}
+			setTurns(previous => previous.map((turn, index) => (index === previous.length - 1 ? { ...turn, generatedPageId: pageId } : turn)));
+			setGeneration(undefined);
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
-			openConversationResult();
-			navigate(cardPath(pageId), { state: { backConversation: true } });
 		} catch (error) {
-			if (!request.signal.aborted) setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: error instanceof Error ? error.message : "暫時無法生成分析頁" }));
+			if (!request.signal.aborted)
+				setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: { message: error instanceof Error ? error.message : "暫時無法生成分析頁" } }));
 		} finally {
 			currentRequest.current = null;
 		}
@@ -366,7 +427,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		const text = choice?.label ?? description.trim();
 		const attached = choice ? undefined : image;
 		if (!text && !attached) {
-			setError("請先輸入內容");
+			setError({ message: "請先輸入內容" });
 			return;
 		}
 		if (!account.data) {
@@ -380,13 +441,15 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			{ role: "user", text: (text || (image ? "已附上圖片" : "")).slice(0, 600) },
 			{
 				role: "assistant",
+				state: result?.state,
 				text: (result?.question?.prompt ?? result?.plan?.title ?? (result?.policies.length ? result.policies.map(policy => policy.title).join("、") : noMatchText)).slice(0, 600)
 			}
 		]);
-		const previousImage = turns.findLast(previous => previous.image)?.image;
+		const activeTurns = turns.slice(turns.findLastIndex(previous => previous.result?.state !== "clarify") + 1);
+		const previousImage = activeTurns.findLast(previous => previous.image)?.image;
 		const request = new AbortController();
 		currentRequest.current = request;
-		setError("");
+		setError(undefined);
 		if (!started) {
 			previousComposerTop.current = composer.current?.getBoundingClientRect().top;
 			setStarted(true);
@@ -405,7 +468,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					return;
 				}
 				setFailedTurn(turn);
-				setError(response.error?.message ?? "暫時無法使用");
+				setError({ message: response.error?.message ?? "暫時無法使用", errorId: response.error?.errorId ?? response.response.headers.get("x-error-id") ?? undefined });
 				return;
 			}
 			const result = response.data;
@@ -424,7 +487,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		} catch {
 			if (!request.signal.aborted) {
 				setFailedTurn(turn);
-				setError("暫時無法使用");
+				setError({ message: "暫時無法使用" });
 			}
 		} finally {
 			currentRequest.current = null;
@@ -436,12 +499,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const messages = lastTurn ? [...turns, lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
 	const label = started ? "補充說明" : inputLabel;
-	function openConversationResult() {
-		if (account.data) returnConversation = { key: location.key, email: account.data.email, turns: latestTurns.current };
-	}
-
 	function leaveConversation() {
-		if (returnConversation?.key === location.key) returnConversation = undefined;
 		currentRequest.current?.abort();
 		currentRequest.current = null;
 		transitionContent(() => {
@@ -449,7 +507,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			setTurns([]);
 			setPending(undefined);
 			setFailedTurn(undefined);
-			setError("");
+			setError(undefined);
 			setGeneration(undefined);
 			window.scrollTo(0, 0);
 		}, ".analysis-layout");
@@ -480,12 +538,13 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 				}}
 			>
 				<div className="conversation-messages" ref={messageList}>
-					{messages.map(({ text, image, result }, index) => (
+					{messages.map(({ text, image, result, generatedPageId }, index) => (
 						<div className="conversation-turn" key={index}>
 							<div className="surface conversation-user">
 								{text && <p>{text}</p>}
 								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
 							</div>
+							{result?.reply && <p className="conversation-answer">{result.reply}</p>}
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
 									<h2>{result.question.prompt}</h2>
@@ -504,22 +563,30 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									<h2>{resultsHeading}</h2>
 									<div className="cards">
 										{result.policies.map(policy => (
-											<PolicyLink
-												key={policy.id}
-												policy={policy}
-												conversation
-												onClick={event => {
-													if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) openConversationResult();
-												}}
-											/>
+											<PolicyLink key={policy.id} policy={policy} conversation />
 										))}
 									</div>
 								</section>
 							)}
 							{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
-							{result?.state === "generate" && result.plan && index === turns.length - 1 && generation && (
+							{generatedPageId && (
+								<section className="conversation-answer">
+									<p>我整理好了。你可以打開分析，查看相關政策、適用條件與資料來源。</p>
+									<Link className="surface policy-link" to={cardPath(generatedPageId)} state={{ backConversation: true }}>
+										<strong>{result?.plan?.title ?? "閱讀完整分析"}</strong>
+										<Icon name="next" />
+									</Link>
+								</section>
+							)}
+							{result?.state === "generate" && result.plan && !generatedPageId && index === turns.length - 1 && (
 								<div className="conversation-answer">
-									<GenerationProgress state={generation} onRetry={() => void generate(result.plan!)} />
+									{generation ? (
+										<GenerationProgress state={generation} onRetry={() => void generate(result.plan!)} />
+									) : (
+										<button className="secondary" type="button" disabled={busy} onClick={() => void generate(result.plan!)}>
+											重新開始生成
+										</button>
+									)}
 								</div>
 							)}
 						</div>
@@ -534,11 +601,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					void submit();
 				}}
 			>
-				{error && (
-					<p className="form-error" role="alert">
-						{error}
-					</p>
-				)}
+				{error && <ErrorMessage error={error} />}
 				<div className="surface composer-field">
 					{home && !started && <h2>今天，遇到了什麼事？</h2>}
 					<textarea
@@ -609,9 +672,9 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 						setReadingImage(true);
 						try {
 							setImage(await readImage(file));
-							setError("");
+							setError(undefined);
 						} catch (error) {
-							setError(error instanceof Error ? error.message : "圖片無法讀取");
+							setError({ message: error instanceof Error ? error.message : "圖片無法讀取" });
 						} finally {
 							setReadingImage(false);
 						}

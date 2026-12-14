@@ -465,6 +465,13 @@ h4 {
 	margin-left: auto;
 	padding: 0;
 }
+.error-reference {
+	display: block;
+	margin-block-start: 0.25rem;
+	overflow-wrap: anywhere;
+	user-select: all;
+}
+
 .form-error {
 	margin: 8px 0;
 	color: var(--danger);

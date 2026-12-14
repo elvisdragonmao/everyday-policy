@@ -13,6 +13,8 @@ const environmentSchema = z.object({
 	CODEX_HOME: z.string().min(1).optional(),
 	/** The embed service (packages/embed-service), for vector search in the page-generation tools. */
 	EMBED_URL: z.preprocess(value => (value === "" ? undefined : value), z.url().optional()),
+	OBSERVABILITY_LOKI_URL: z.url().optional(),
+	OBSERVABILITY_METRICS_PORT: z.coerce.number().int().min(1).max(65535).optional(),
 	TRUST_PROXY_HOST: z.string().optional(),
 	DEMO_DATA: z
 		.enum(["true", "false"])

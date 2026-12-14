@@ -1,0 +1,297 @@
+{
+	"uid": "everyday-policy",
+	"title": "日常政策所｜請求與錯誤",
+	"description": "追蹤正式站公開 API。請求包含已完成及取消。錯誤包含 HTTP 4xx/5xx 和生成串流失敗，健康檢查、管理與爬蟲流量除外。",
+	"tags": ["everyday-policy", "production"],
+	"schemaVersion": 41,
+	"timezone": "browser",
+	"refresh": "30s",
+	"time": {
+		"from": "now-6h",
+		"to": "now"
+	},
+	"templating": {
+		"list": [
+			{
+				"name": "error_id",
+				"label": "錯誤編號",
+				"type": "textbox",
+				"query": "",
+				"current": {
+					"text": "",
+					"value": ""
+				}
+			}
+		]
+	},
+	"panels": [
+		{
+			"id": 1,
+			"title": "請求數",
+			"description": "區間內收到的公開 API 請求總數。",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 0,
+				"w": 8,
+				"h": 4
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "sum(increase(ep_http_requests_total[$__range])) or vector(0)",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 2,
+			"title": "錯誤數",
+			"description": "HTTP 4xx、5xx 和串流生成失敗的總數。",
+			"type": "stat",
+			"gridPos": {
+				"x": 8,
+				"y": 0,
+				"w": 8,
+				"h": 4
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "sum(increase(ep_http_requests_total{outcome=\"error\"}[$__range])) or vector(0)",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 3,
+			"title": "錯誤率",
+			"description": "錯誤數除以請求數。",
+			"type": "stat",
+			"gridPos": {
+				"x": 16,
+				"y": 0,
+				"w": 8,
+				"h": 4
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "(sum(increase(ep_http_requests_total{outcome=\"error\"}[$__range])) / (sum(increase(ep_http_requests_total[$__range])) > 0)) or vector(0)",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percentunit",
+					"decimals": 1
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none"
+			}
+		},
+		{
+			"id": 4,
+			"title": "每分鐘請求",
+			"description": "依成功、錯誤和取消分組。",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 0,
+				"y": 4,
+				"w": 12,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "60 * sum by (outcome) (rate(ep_http_requests_total[$__rate_interval]))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "{{outcome}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "reqpm",
+					"decimals": 1
+				},
+				"overrides": []
+			}
+		},
+		{
+			"id": 5,
+			"title": "每分鐘錯誤",
+			"description": "依 HTTP 方法和 API 路由定位出錯位置。",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 12,
+				"y": 4,
+				"w": 12,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "60 * sum by (method, route) (rate(ep_http_requests_total{outcome=\"error\"}[$__rate_interval])) > 0",
+					"instant": false,
+					"range": true,
+					"legendFormat": "{{method}} {{route}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "reqpm",
+					"decimals": 1
+				},
+				"overrides": []
+			}
+		},
+		{
+			"id": 6,
+			"title": "錯誤日誌",
+			"description": "在上方貼上畫面顯示的錯誤編號，並選擇相應時間。展開日誌可查看路由、狀態、錯誤原因及生成階段。",
+			"type": "logs",
+			"gridPos": {
+				"x": 0,
+				"y": 12,
+				"w": 24,
+				"h": 13
+			},
+			"datasource": {
+				"uid": "loki",
+				"type": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "loki",
+						"type": "loki"
+					},
+					"expr": "{service=\"everyday-policy\",level=\"error\"} |= \"$error_id\"",
+					"instant": false,
+					"range": true
+				}
+			],
+			"options": {
+				"showTime": true,
+				"sortOrder": "Descending",
+				"enableLogDetails": true,
+				"wrapLogMessage": true
+			}
+		},
+		{
+			"id": 7,
+			"title": "分析及生成延遲 P95",
+			"description": "串流以整個生成流程的耗時統計。",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 0,
+				"y": 25,
+				"w": 24,
+				"h": 7
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "histogram_quantile(0.95, sum by (le, route) (rate(ep_http_request_duration_seconds_bucket{method=\"POST\",route=~\"/api/(analysis|pages)\",outcome=\"success\"}[$__rate_interval])))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "{{route}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s",
+					"decimals": 1
+				},
+				"overrides": []
+			}
+		}
+	]
+}

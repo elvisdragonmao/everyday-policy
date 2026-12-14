@@ -135,8 +135,8 @@ export function WaitingInsight() {
 	const content = useDaily("timeline").data;
 	if (content?.feature !== "timeline") return null;
 	return (
-		<aside className="surface daily-edition" aria-label="等待時的政策小知識">
-			<p className="metadata">政策時光機</p>
+		<aside className="surface daily-edition" aria-label="你知道嗎？">
+			<p className="metadata">你知道嗎？</p>
 			<h3>{content.data.home.title}</h3>
 			<p>{content.data.home.summary}</p>
 		</aside>

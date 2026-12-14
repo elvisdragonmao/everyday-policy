@@ -15,12 +15,14 @@ import { registerPolicyRoutes } from "./features/policies/routes.js";
 import { registerQuizRoutes } from "./features/quiz/routes.js";
 import { registerTimelineRoutes } from "./features/timeline/routes.js";
 import { loadProxy } from "./proxy.js";
+import { registerTelemetry, requestId } from "./telemetry.js";
 import { jsonError, problem } from "./validation.js";
 
 export async function createApp(config: ReturnType<typeof readConfig>) {
 	const proxy = await loadProxy(config.TRUST_PROXY_HOST);
-	const app = fastify({ logger: true, trustProxy: proxy.trustProxy });
+	const app = fastify({ logger: true, trustProxy: proxy.trustProxy, genReqId: requestId, requestIdHeader: false });
 	const database = createPool(config);
+	await registerTelemetry(app, config);
 
 	database.on("error", error => app.log.error({ err: error }, "Idle database connection failed"));
 	app.addHook("onClose", async () => database.end());

@@ -53,19 +53,21 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 	const load = estimate.clusters.reduce((sum, cluster) => sum + cluster.cost, 0) / rules.pageBudget;
 	// Share of the needed clusters' information cost one page can hold, computed rather than taken from the model.
 	const coverage = load > 0 ? Math.min(1, 1 / load) : 1;
-	const options = estimate.clarification.options.filter(option => option.trim());
-	const askable = Boolean(estimate.clarification.question.trim()) && options.length >= 2;
+	const options = new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean));
+	const askable = Boolean(estimate.clarification.question.trim()) && options.size >= 2;
 	// U(q) = G(q) - λF(q): one multiple-choice question has the same friction on every turn.
 	const utility = askable ? estimate.clarification.expectedReduction - rules.questionFriction : 0;
 
+	const unclearGoal = estimate.intent === "unspecified" || estimate.dimensions.ambiguity > rules.maxAmbiguity;
 	const checks: [Rule, boolean, Decision][] = [
 		["not_relevant", !estimate.relevant, "no_match"],
-		["duplicate", context.duplicate, "duplicate"],
+		["duplicate", context.duplicate && !unclearGoal, "duplicate"],
 		["user_skipped", context.forced, "generate"],
-		["overview", estimate.intent === "overview", "generate"],
+		["overview", estimate.intent === "overview" && !unclearGoal, "generate"],
 		[
 			"clear_and_fits",
-			estimate.intentConfidence >= rules.minIntentConfidence &&
+			!unclearGoal &&
+				estimate.intentConfidence >= rules.minIntentConfidence &&
 				estimate.dimensions.ambiguity <= rules.maxAmbiguity &&
 				load <= rules.maxLoadRatio &&
 				coverage >= rules.minCoverage &&
@@ -73,7 +75,7 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 			"generate"
 		],
 		["turn_limit", context.turns >= rules.maxClarifyingTurns, "generate"],
-		["useful_question", askable && utility >= rules.minQuestionUtility, "clarify"],
+		["useful_question", askable && (unclearGoal || utility >= rules.minQuestionUtility), "clarify"],
 		["no_useful_question", true, "generate"]
 	];
 	const [rule, , decision] = checks.find(([, applies]) => applies)!;
@@ -96,10 +98,29 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 	};
 }
 
+export function activeInquiry(history: NonNullable<Input["context"]>) {
+	const completed = history.findLastIndex(turn => turn.role === "assistant" && turn.state !== "clarify");
+	return history.slice(completed + 1);
+}
+
+export function guideBereavement(estimate: ScopeEstimate, description: string): ScopeEstimate {
+	const disclosure = /^(?:我(?:的)?(?:媽媽?|母親|爸爸?|父親|家人|親人|阿嬤|阿公)|(?:家人|親人))(?:剛剛?|昨天|今天|前幾天)?(?:死了|去世了?|過世了?|走了)[。！.!\s]*$/;
+	if (!disclosure.test(description.trim())) return estimate;
+	return {
+		...estimate,
+		relevant: true,
+		reply: "聽到這個消息，我很遺憾。你可以先從眼前最需要處理的一件事開始。",
+		intent: "unspecified",
+		intentConfidence: 0.3,
+		dimensions: { ...estimate.dimensions, ambiguity: 4 },
+		clarification: { question: "你現在比較想先了解哪一件事？", options: ["身後手續與文件", "喪葬給付或補助", "喪假與工作安排"], expectedReduction: 0.7 }
+	};
+}
+
 export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, signal: AbortSignal): Promise<Result> {
 	const answers = input.answers ?? [];
 	const forced = answers.includes(generateChoice);
-	const history = input.context ?? [];
+	const history = activeInquiry(input.context ?? []);
 	const query = [input.description, ...answers.filter(answer => answer !== generateChoice), ...history.filter(turn => turn.role === "user").map(turn => turn.text)].join(" ").trim();
 
 	const [policies, questionPages] = await Promise.all([searchPolicies(db, query, 15), searchQuestionPages(db, query, 6)]);
@@ -123,21 +144,24 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 			}),
 		{ model: choice.model, effort: choice.effort, schema: jsonSchema(scopeSchema), timeoutMs: 60_000, signal, trace: "analysis", image: input.image }
 	);
-	const estimate = scopeSchema.parse(raw);
+	const originalEstimate = scopeSchema.parse(raw);
+	const estimate = history.length || forced ? originalEstimate : guideBereavement(originalEstimate, input.description);
+	const reply = estimate.reply.trim() || "我會依照你提到的情況，整理相關政策。";
 
 	const candidateIds = new Set(policies.map(policy => policy.id));
 	const clusters = estimate.clusters.map(cluster => ({ ...cluster, policyIds: cluster.policyIds.filter(id => candidateIds.has(id)) }));
 	const duplicate = cards.get(estimate.duplicateOf.trim());
-	const turns = history.filter(turn => turn.role === "assistant").length;
+	const turns = history.filter(turn => turn.role === "assistant" && turn.state === "clarify").length;
 	const { decision, intent, report: scope } = decide({ ...estimate, clusters }, { turns, forced, duplicate: Boolean(duplicate) }, rules);
 	await writeTrace("analysis-decision", { promptVersion: prompt.version, rules, conversation, turns, forced, estimate, decision, scope });
 
-	if (decision === "no_match") return { state: "no_match", policies: [], scope };
-	if (decision === "duplicate") return { state: "results", policies: [duplicate!], scope };
+	if (decision === "no_match") return { state: "no_match", reply: estimate.reply.trim() || undefined, policies: [], scope };
+	if (decision === "duplicate") return { state: "results", reply, policies: [duplicate!], scope };
 	if (decision === "clarify") {
-		const options = estimate.clarification.options.filter(Boolean).slice(0, 5);
+		const options = [...new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean))].slice(0, 5);
 		return {
 			state: "clarify",
+			reply,
 			question: { prompt: estimate.clarification.question.trim(), choices: [...options.map(option => ({ id: option, label: option })), { id: generateChoice, label: "直接幫我整理" }] },
 			policies: [],
 			scope
@@ -147,6 +171,7 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	const policyIds = [...new Set(clustered.length ? clustered : policies.slice(0, 5).map(policy => policy.id))].slice(0, 12);
 	return {
 		state: "generate",
+		reply,
 		policies: [],
 		plan: {
 			title: (estimate.title.trim() || estimate.normalizedIssue.trim() || input.description).slice(0, 120),

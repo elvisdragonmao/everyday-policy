@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
 import type { ScopeEstimate } from "./schema.js";
-import { decide, readScopeRules } from "./scope.js";
+import { activeInquiry, decide, guideBereavement, readScopeRules } from "./scope.js";
 
 const rules = await readScopeRules();
 const context = { turns: 0, forced: false, duplicate: false };
 
 function estimate(change: Partial<ScopeEstimate> = {}): ScopeEstimate {
 	return {
+		reply: "",
 		relevant: true,
 		normalizedIssue: "租屋者想知道租金補貼的申請資格",
 		title: "租金補貼：申請資格",
@@ -37,6 +38,22 @@ describe("decide (prompts/scope-rules.json)", () => {
 		const vague = estimate({ intentConfidence: 0.5 });
 		for (const turns of [0, 1, 2]) expect(decide(vague, { ...context, turns }, rules).decision).toBe("clarify");
 		expect(decide(vague, { ...context, turns: rules.maxClarifyingTurns }, rules).report.rule).toBe("turn_limit");
+	});
+
+	test("a bare bereavement disclosure receives concrete options even if the model missed the policy connection", () => {
+		const guided = guideBereavement(estimate({ relevant: false }), "我媽死了");
+		expect(decide(guided, { ...context, duplicate: true }, rules).decision).toBe("clarify");
+		expect(guided.clarification.options).toContain("喪葬給付或補助");
+		expect(guideBereavement(estimate(), "我媽過世了，勞保喪葬津貼怎麼申請？").intent).toBe("specific");
+	});
+
+	test("a new inquiry has its own clarification budget", () => {
+		const earlier = { role: "assistant", text: "你想了解什麼？", state: "clarify" } as const;
+		const completed = { role: "assistant", text: "為你整理分析", state: "generate" } as const;
+		const current = { role: "user", text: "我想問另一件事" } as const;
+		expect(activeInquiry([earlier, completed, current, earlier])).toEqual([current, earlier]);
+		const ambiguous = estimate({ intent: "unspecified", clarification: { question: "你想先處理哪一道手續？", options: ["死亡登記", "後續文件"], expectedReduction: 0.2 } });
+		expect(decide(ambiguous, { ...context, turns: 1, duplicate: true }, rules).decision).toBe("clarify");
 	});
 
 	test("a question that narrows too little is not asked", () => {

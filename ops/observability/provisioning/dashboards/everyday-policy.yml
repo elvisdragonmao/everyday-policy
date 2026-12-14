@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: everyday-policy
+    type: file
+    updateIntervalSeconds: 15
+    options:
+      path: /etc/grafana/dashboards

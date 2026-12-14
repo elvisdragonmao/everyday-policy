@@ -1,8 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
+import { markFailure } from "../../telemetry.js";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
+import { NativeRunError } from "../ai/native.js";
 import { registerReactions } from "../pages/reactions.js";
 import { analyzeScope } from "../pages/scope.js";
 import { listQuestionPages, pageId, questionPage } from "../pages/store.js";
@@ -59,8 +61,10 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 			result = await analyzeScope(db, catalog, input, controller.signal);
 		} catch (error) {
 			if (!controller.signal.aborted) request.log.warn({ err: error }, "Policy analysis model unavailable");
-			const disconnected = error instanceof Error && /not signed in/.test(error.message);
-			return problem(reply, 503, "analysis_unavailable", disconnected ? "AI 分析尚未連線，請通知管理員連結模型帳號。" : "AI 分析服務暫時無法使用，請稍後再試。");
+			const reason = error instanceof NativeRunError ? error.reason : "analysis_unavailable";
+			const disconnected = reason === "not_signed_in";
+			const errorId = markFailure(reply, reason, "scope");
+			return reply.code(503).send({ code: "analysis_unavailable", errorId, message: disconnected ? "AI 分析尚未連線，請通知管理員連結模型帳號。" : "AI 分析服務暫時無法使用，請稍後再試。" });
 		} finally {
 			reply.raw.off("close", abort);
 		}

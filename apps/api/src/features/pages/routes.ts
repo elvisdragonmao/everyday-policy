@@ -1,6 +1,7 @@
 import { isPolicyCategory } from "@everyday-policy/contracts";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
+import { markFailure } from "../../telemetry.js";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { NativeRunError } from "../ai/native.js";
@@ -43,9 +44,11 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers =
 		const cancel = () => controller.abort();
 		reply.raw.once("close", cancel);
 		reply.hijack();
-		reply.raw.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no" });
+		reply.raw.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no", "x-request-id": request.id });
+		let stage: ApiModels["GenerationEvent"]["stage"] = "policies";
 		const send = (event: ApiModels["GenerationEvent"]) => {
-			if (!reply.raw.writableEnded) reply.raw.write(JSON.stringify(event) + "\n");
+			stage = event.stage ?? stage;
+			if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.write(JSON.stringify(event) + "\n");
 		};
 		try {
 			const id = await generateQuestionPage(db, plan, account.id, { signal: controller.signal, report: send });
@@ -62,7 +65,8 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers =
 					policy_tools_not_authorized: "AI 未能取得政策資料查詢的授權，請通知管理員。",
 					schema_rejected: "AI 服務無法接受這次的生成格式，請通知管理員。"
 				};
-				send({ type: "error", message: error instanceof NativeRunError ? messages[error.reason] : "這次沒有生成成功，請再試一次" });
+				const errorId = markFailure(reply, error instanceof NativeRunError ? error.reason : "generation_failed", stage);
+				send({ type: "error", errorId, message: error instanceof NativeRunError ? messages[error.reason] : "這次沒有生成成功，請再試一次" });
 			}
 		} finally {
 			running.delete(account.id);
