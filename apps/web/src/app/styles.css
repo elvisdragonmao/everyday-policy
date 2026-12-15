@@ -602,6 +602,16 @@ h4 {
 	font-size: 0.82rem;
 	color: var(--muted);
 }
+.policy-meta {
+	align-items: center;
+}
+.policy-meta .chip {
+	display: inline-flex;
+	align-items: center;
+	min-height: 30px;
+	padding-block: 3px;
+	font-size: inherit;
+}
 .summary {
 	background: var(--green);
 	color: var(--inverse);

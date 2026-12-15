@@ -1,5 +1,6 @@
 import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
 import { createHash } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import type { Pool } from "pg";
 import sharp from "sharp";
 import { z } from "zod";
@@ -12,6 +13,7 @@ const headers = { "user-agent": "EverydayPolicy/1.0 (https://everyday-policy.elv
 const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 const maxImageBytes = 6_000_000;
 const commonsResponse = z.object({
+	error: z.object({ code: z.string() }).optional(),
 	query: z
 		.object({
 			pages: z.array(
@@ -107,9 +109,21 @@ async function search(query: string, signal: AbortSignal, exact: boolean) {
 		format: "json",
 		formatversion: "2"
 	}).toString();
-	const response = await fetch(url, { headers, signal, redirect: "error" });
-	if (!response.ok) throw new Error("Commons search HTTP " + response.status);
-	const decoded = commonsResponse.parse(await response.json());
+	const load = async () => {
+		const response = await fetch(url, { headers, signal, redirect: "error" });
+		if (!response.ok) throw new Error("Commons search HTTP " + response.status);
+		return commonsResponse.parse(await response.json());
+	};
+	let decoded = await load();
+	if (decoded.error?.code === "cirrussearch-too-busy-error") {
+		await delay(1_500, undefined, { signal });
+		decoded = await load();
+	}
+	if (decoded.error) {
+		const error = new Error("Commons search unavailable");
+		error.name = decoded.error.code === "cirrussearch-too-busy-error" ? "CommonsSearchBusy" : "CommonsSearchError";
+		throw error;
+	}
 	return (decoded.query?.pages ?? [])
 		.sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
 		.flatMap(candidate => {

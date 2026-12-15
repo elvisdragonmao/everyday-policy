@@ -1,9 +1,10 @@
+import { isPolicyCategory } from "@everyday-policy/contracts";
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BookmarkSimpleIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
-import { useNavigate } from "./motion";
+import { Link, useNavigate } from "./motion";
 import { BackButton, EditorialPolicyCard, Icon, SourceLabel, SourceLink } from "./parts";
 
 type Page = Models["PolicyPage"];
@@ -277,12 +278,16 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						<BookmarkSimpleIcon size={22} weight={isFollowed ? "fill" : "regular"} aria-hidden="true" />
 					</button>
 				</div>
-				<p className="metadata">
-					{policy.example && "示範資料 · "}
-					{questionPage && "依官方資料整理 · "}
-					{page.followerCount === undefined ? "" : `更新：${page.followerCount.toLocaleString("zh-TW")} 人追蹤 · `}
-					{page.asOf.replaceAll("-", ".")} 更新
-				</p>
+				<div className="chips metadata policy-meta">
+					{policy.example && <span>示範資料</span>}
+					{policy.tags.filter(isPolicyCategory).map(category => (
+						<Link key={category} className="chip" to={"/explore?" + new URLSearchParams({ category })}>
+							{category}
+						</Link>
+					))}
+					{page.followerCount !== undefined && <span>{page.followerCount.toLocaleString("zh-TW")} 人追蹤</span>}
+					<span>{page.asOf.replaceAll("-", ".")} 更新</span>
+				</div>
 				{toggle.isError && <p role="alert">{toggle.error.message}</p>}
 				{page.cover && (
 					<figure className="policy-photo">
@@ -301,13 +306,12 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 									<>
 										{" · "}
 										{page.cover.licenseUrl ? (
-											<a href={page.cover.licenseUrl} target="_blank" rel="noreferrer">
+											<a href={page.cover.licenseUrl} target="_blank" rel="noreferrer" title={page.cover.src.startsWith("/api/photo-covers/") ? "網站版調整了圖片尺寸與格式" : undefined}>
 												{page.cover.license}
 											</a>
 										) : (
 											page.cover.license
 										)}
-										{" · 已縮放並轉為 AVIF"}
 									</>
 								)}
 							</figcaption>
