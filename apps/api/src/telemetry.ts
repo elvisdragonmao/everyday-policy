@@ -8,6 +8,7 @@ type Failure = { code: string; stage?: string };
 type ErrorEvent = Failure & { error_id: string; method: string; route: string; status: number; duration_ms: number };
 const failures = new WeakMap<FastifyReply, Failure>();
 const outcomes = ["success", "error", "cancelled"] as const;
+const investigationKinds = ["server", "stream"] as const;
 const tracked = (route: string) => /^\/api\/(?!health(?:\/|$)|admin(?:\/|$)|crawler(?:\/|$))[^*]+$/.test(route);
 export const requestId = () => "ep-" + randomBytes(12).toString("hex");
 
@@ -22,6 +23,21 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 		name: "ep_http_requests_total",
 		help: "Public API requests by method, route and application outcome",
 		labelNames: ["method", "route", "outcome"],
+		registers: [registry]
+	});
+	const responses = new Counter({
+		name: "ep_http_responses_total",
+		help: "Completed public API responses by exact HTTP status",
+		labelNames: ["status"],
+		registers: [registry]
+	});
+	// Establish a zero baseline even for codes that have yet to occur.
+	for (let status = 100; status <= 599; status++) responses.inc({ status: String(status) }, 0);
+
+	const investigations = new Counter({
+		name: "ep_http_investigations_total",
+		help: "Server responses and failed streams that require investigation",
+		labelNames: ["method", "route", "kind"],
 		registers: [registry]
 	});
 	const duration = new Histogram({
@@ -58,12 +74,15 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 
 	app.addHook("onRoute", route => {
 		if (!tracked(route.url)) return;
-		for (const method of [route.method].flat()) for (const outcome of outcomes) count.inc({ method, route: route.url, outcome }, 0);
+		for (const method of [route.method].flat()) {
+			for (const outcome of outcomes) count.inc({ method, route: route.url, outcome }, 0);
+			for (const kind of investigationKinds) investigations.inc({ method, route: route.url, kind }, 0);
+		}
 	});
 	app.addHook("onRequest", async (request, reply) => {
 		reply.header("x-request-id", request.id);
-		const route = request.routeOptions.url;
-		if (!route || !tracked(route)) return;
+		const route = request.routeOptions.url ?? "";
+		if (!tracked(route)) return;
 		const start = performance.now();
 		let recorded = false;
 		function finish() {
@@ -71,13 +90,19 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 			recorded = true;
 			const status = reply.raw.statusCode;
 			const failure = failures.get(reply);
-			const outcome = reply.raw.writableFinished ? (status >= 400 || failure ? "error" : "success") : "cancelled";
+			const finished = reply.raw.writableFinished;
+			const outcome = finished ? (status >= 400 || failure ? "error" : "success") : "cancelled";
 			const durationMs = Math.round(performance.now() - start);
 			const labels = { method: request.method, route, outcome };
+			if (finished) {
+				responses.inc({ status: String(status) });
+				if (status >= 500) investigations.inc({ method: request.method, route, kind: "server" });
+				else if (status < 400 && failure) investigations.inc({ method: request.method, route, kind: "stream" });
+			}
 			count.inc(labels);
 			duration.observe(labels, durationMs / 1000);
 			if (outcome !== "error") return;
-			const event: ErrorEvent = { error_id: request.id, method: request.method, route: route!, status, duration_ms: durationMs, ...(failure ?? { code: "http_" + status }) };
+			const event: ErrorEvent = { error_id: request.id, method: request.method, route, status, duration_ms: durationMs, ...(failure ?? { code: "http_" + status }) };
 			request.log.warn(event, "Public API request failed");
 			if (!target) return;
 			const now = BigInt(Date.now()) * 1_000_000n;

@@ -1,7 +1,7 @@
 {
 	"uid": "everyday-policy",
 	"title": "日常政策所｜請求與錯誤",
-	"description": "追蹤正式站公開 API。請求包含已完成及取消。錯誤包含 HTTP 4xx/5xx 和生成串流失敗，健康檢查、管理與爬蟲流量除外。",
+	"description": "正式站公開 API 的請求、HTTP 狀態與可排查故障。請求總數包含取消與既有統計。HTTP 狀態分類及需排查率從新版部署起收集。401 與其他 4xx 保留在明細。需排查率涵蓋 5xx 與已送出成功狀態後失敗的生成串流。",
 	"tags": ["everyday-policy", "production"],
 	"schemaVersion": 41,
 	"timezone": "browser",
@@ -12,6 +12,38 @@
 	},
 	"templating": {
 		"list": [
+			{
+				"name": "log_status",
+				"label": "日誌範圍",
+				"type": "custom",
+				"query": "全部 : .*, 需排查 : [1235][0-9]{2}, 4xx : 4[0-9]{2}, 401 : 401",
+				"current": {
+					"text": "全部",
+					"value": ".*"
+				},
+				"options": [
+					{
+						"text": "全部",
+						"value": ".*",
+						"selected": true
+					},
+					{
+						"text": "需排查",
+						"value": "[1235][0-9]{2}",
+						"selected": false
+					},
+					{
+						"text": "4xx",
+						"value": "4[0-9]{2}",
+						"selected": false
+					},
+					{
+						"text": "401",
+						"value": "401",
+						"selected": false
+					}
+				]
+			},
 			{
 				"name": "error_id",
 				"label": "錯誤編號",
@@ -27,25 +59,25 @@
 	"panels": [
 		{
 			"id": 1,
-			"title": "請求數",
-			"description": "區間內收到的公開 API 請求總數。",
+			"title": "請求總數",
+			"description": "所選時段內的公開 API 請求，包括已回應及取消。",
 			"type": "stat",
 			"gridPos": {
 				"x": 0,
 				"y": 0,
-				"w": 8,
+				"w": 6,
 				"h": 4
 			},
 			"datasource": {
-				"uid": "prometheus",
-				"type": "prometheus"
+				"type": "prometheus",
+				"uid": "prometheus"
 			},
 			"targets": [
 				{
 					"refId": "A",
 					"datasource": {
-						"uid": "prometheus",
-						"type": "prometheus"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
 					"expr": "sum(increase(ep_http_requests_total[$__range])) or vector(0)",
 					"instant": true,
@@ -54,8 +86,9 @@
 			],
 			"fieldConfig": {
 				"defaults": {
-					"unit": "short",
-					"decimals": 0
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
 				},
 				"overrides": []
 			},
@@ -64,43 +97,46 @@
 					"calcs": ["lastNotNull"],
 					"values": false
 				},
-				"graphMode": "none"
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value"
 			}
 		},
 		{
-			"id": 2,
-			"title": "錯誤數",
-			"description": "HTTP 4xx、5xx 和串流生成失敗的總數。",
+			"id": 8,
+			"title": "2xx 成功",
+			"description": "回應 HTTP 2xx 的次數。生成串流失敗會另外列在下方。",
 			"type": "stat",
 			"gridPos": {
-				"x": 8,
+				"x": 6,
 				"y": 0,
-				"w": 8,
+				"w": 4,
 				"h": 4
 			},
 			"datasource": {
-				"uid": "prometheus",
-				"type": "prometheus"
+				"type": "prometheus",
+				"uid": "prometheus"
 			},
 			"targets": [
 				{
 					"refId": "A",
 					"datasource": {
-						"uid": "prometheus",
-						"type": "prometheus"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
-					"expr": "sum(increase(ep_http_requests_total{outcome=\"error\"}[$__range])) or vector(0)",
+					"expr": "sum(increase(ep_http_responses_total{status=~\"2[0-9]{2}\"}[$__range]))",
 					"instant": true,
 					"range": false
 				}
 			],
 			"fieldConfig": {
 				"defaults": {
-					"unit": "short",
+					"unit": "none",
 					"decimals": 0,
+					"noValue": "—",
 					"color": {
 						"mode": "fixed",
-						"fixedColor": "text"
+						"fixedColor": "green"
 					}
 				},
 				"overrides": []
@@ -110,32 +146,326 @@
 					"calcs": ["lastNotNull"],
 					"values": false
 				},
-				"graphMode": "none"
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
 			}
 		},
 		{
-			"id": 3,
-			"title": "錯誤率",
-			"description": "錯誤數除以請求數。",
+			"id": 9,
+			"title": "3xx 重新導向／快取",
+			"description": "包含 308 重新導向與 304 快取未變更等正常回應。",
 			"type": "stat",
 			"gridPos": {
-				"x": 16,
+				"x": 10,
 				"y": 0,
-				"w": 8,
+				"w": 4,
 				"h": 4
 			},
 			"datasource": {
-				"uid": "prometheus",
-				"type": "prometheus"
+				"type": "prometheus",
+				"uid": "prometheus"
 			},
 			"targets": [
 				{
 					"refId": "A",
 					"datasource": {
-						"uid": "prometheus",
-						"type": "prometheus"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
-					"expr": "(sum(increase(ep_http_requests_total{outcome=\"error\"}[$__range])) / (sum(increase(ep_http_requests_total[$__range])) > 0)) or vector(0)",
+					"expr": "sum(increase(ep_http_responses_total{status=~\"3[0-9]{2}\"}[$__range]))",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "fixed",
+						"fixedColor": "blue"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 10,
+			"title": "4xx 請求回應",
+			"description": "包含 401 未登入、404 找不到、429 限流等。請看下方各狀態碼明細。",
+			"type": "stat",
+			"gridPos": {
+				"x": 14,
+				"y": 0,
+				"w": 5,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_http_responses_total{status=~\"4[0-9]{2}\"}[$__range]))",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "fixed",
+						"fixedColor": "orange"
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 11,
+			"title": "5xx 伺服器錯誤",
+			"description": "回應 HTTP 5xx 的次數。",
+			"type": "stat",
+			"gridPos": {
+				"x": 19,
+				"y": 0,
+				"w": 5,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_http_responses_total{status=~\"5[0-9]{2}\"}[$__range]))",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "gray",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 13,
+			"type": "table",
+			"title": "HTTP 狀態碼明細",
+			"description": "已記錄的實際狀態碼與各自的請求數，例如 304、401、404、503。",
+			"gridPos": {
+				"x": 0,
+				"y": 4,
+				"w": 12,
+				"h": 11
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "round(sum by (status) (increase(ep_http_responses_total[$__range]))) > 0",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				}
+			],
+			"transformations": [
+				{
+					"id": "organize",
+					"options": {
+						"excludeByName": {
+							"Time": true
+						},
+						"indexByName": {
+							"status": 0,
+							"Value": 1
+						},
+						"renameByName": {
+							"status": "HTTP 狀態碼",
+							"Value": "請求數"
+						}
+					}
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"custom": {
+						"align": "auto",
+						"cellOptions": {
+							"type": "auto"
+						}
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"showHeader": true,
+				"sortBy": [
+					{
+						"displayName": "HTTP 狀態碼",
+						"desc": false
+					}
+				],
+				"footer": {
+					"show": false
+				}
+			}
+		},
+		{
+			"id": 2,
+			"title": "需排查事件",
+			"description": "5xx 加上已開始回傳 HTTP 成功狀態、最後生成失敗的串流。",
+			"type": "stat",
+			"gridPos": {
+				"x": 12,
+				"y": 4,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_http_investigations_total[$__range]))",
+					"instant": true,
+					"range": false
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "gray",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 3,
+			"title": "需排查率",
+			"description": "需排查事件除以同一時段內已完成、且有 HTTP 狀態分類的公開 API 請求。",
+			"type": "stat",
+			"gridPos": {
+				"x": 16,
+				"y": 4,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "(sum(increase(ep_http_investigations_total[$__range])) / (sum(increase(ep_http_responses_total[$__range])) > 0))",
 					"instant": true,
 					"range": false
 				}
@@ -144,9 +474,22 @@
 				"defaults": {
 					"unit": "percentunit",
 					"decimals": 1,
+					"noValue": "—",
 					"color": {
-						"mode": "fixed",
-						"fixedColor": "text"
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "gray",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1e-6
+							}
+						]
 					}
 				},
 				"overrides": []
@@ -156,55 +499,82 @@
 					"calcs": ["lastNotNull"],
 					"values": false
 				},
-				"graphMode": "none"
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
 			}
 		},
 		{
-			"id": 4,
-			"title": "每分鐘請求",
-			"description": "依成功、錯誤和取消分組。",
-			"type": "timeseries",
+			"id": 12,
+			"title": "生成串流失敗",
+			"description": "以 HTTP 2xx 開始回傳，最後以錯誤結束的生成串流。",
+			"type": "stat",
 			"gridPos": {
-				"x": 0,
+				"x": 20,
 				"y": 4,
-				"w": 12,
-				"h": 8
+				"w": 4,
+				"h": 4
 			},
 			"datasource": {
-				"uid": "prometheus",
-				"type": "prometheus"
+				"type": "prometheus",
+				"uid": "prometheus"
 			},
 			"targets": [
 				{
 					"refId": "A",
 					"datasource": {
-						"uid": "prometheus",
-						"type": "prometheus"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
-					"expr": "60 * sum by (outcome) (rate(ep_http_requests_total[$__rate_interval]))",
-					"instant": false,
-					"range": true,
-					"legendFormat": "{{outcome}}"
+					"expr": "sum(increase(ep_http_investigations_total{kind=\"stream\"}[$__range]))",
+					"instant": true,
+					"range": false
 				}
 			],
 			"fieldConfig": {
 				"defaults": {
-					"unit": "reqpm",
-					"decimals": 1
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "gray",
+								"value": null
+							},
+							{
+								"color": "red",
+								"value": 1
+							}
+						]
+					}
 				},
 				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
 			}
 		},
 		{
 			"id": 5,
-			"title": "每分鐘錯誤",
-			"description": "依 HTTP 方法和 API 路由定位出錯位置。",
+			"title": "需排查事件趨勢",
+			"description": "依路由顯示 5xx 與生成串流失敗的每分鐘事件數。",
 			"type": "timeseries",
 			"gridPos": {
 				"x": 12,
-				"y": 4,
+				"y": 8,
 				"w": 12,
-				"h": 8
+				"h": 7
 			},
 			"datasource": {
 				"uid": "prometheus",
@@ -214,24 +584,24 @@
 				{
 					"refId": "A",
 					"datasource": {
-						"uid": "prometheus",
-						"type": "prometheus"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
-					"expr": "60 * sum by (method, route) (rate(ep_http_requests_total{outcome=\"error\"}[$__rate_interval])) > 0",
+					"expr": "60 * sum by (method, route, kind) (rate(ep_http_investigations_total[$__rate_interval])) > 0",
 					"instant": false,
 					"range": true,
-					"legendFormat": "{{method}} {{route}}"
+					"legendFormat": "{{method}} {{route}} · {{kind}}"
 				},
 				{
 					"refId": "B",
 					"datasource": {
-						"uid": "prometheus",
-						"type": "prometheus"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
-					"expr": "(60 * sum(rate(ep_http_requests_total{outcome=\"error\"}[$__rate_interval]))) or vector(0)",
+					"expr": "60 * sum(rate(ep_http_investigations_total[$__rate_interval]))",
 					"instant": false,
 					"range": true,
-					"legendFormat": "全部"
+					"legendFormat": "需排查事件"
 				}
 			],
 			"fieldConfig": {
@@ -243,41 +613,153 @@
 						"pointSize": 3
 					}
 				},
-				"overrides": []
+				"overrides": [
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "需排查事件"
+						},
+						"properties": [
+							{
+								"id": "color",
+								"value": {
+									"mode": "fixed",
+									"fixedColor": "red"
+								}
+							}
+						]
+					}
+				]
 			}
 		},
 		{
-			"id": 6,
-			"title": "錯誤日誌",
-			"description": "在上方貼上畫面顯示的錯誤編號，並選擇相應時間。展開日誌可查看路由、狀態、錯誤原因及生成階段。",
-			"type": "logs",
+			"id": 4,
+			"title": "HTTP 回應趨勢",
+			"description": "依 HTTP 狀態碼類別分組。單位為每分鐘的回應數。",
+			"type": "timeseries",
 			"gridPos": {
 				"x": 0,
-				"y": 12,
-				"w": 24,
-				"h": 13
+				"y": 15,
+				"w": 12,
+				"h": 8
 			},
 			"datasource": {
-				"uid": "loki",
-				"type": "loki"
+				"uid": "prometheus",
+				"type": "prometheus"
 			},
 			"targets": [
 				{
 					"refId": "A",
 					"datasource": {
-						"uid": "loki",
-						"type": "loki"
+						"type": "prometheus",
+						"uid": "prometheus"
 					},
-					"expr": "{service=\"everyday-policy\",level=\"error\"} |= \"$error_id\"",
+					"expr": "60 * sum(rate(ep_http_responses_total{status=~\"2[0-9]{2}\"}[$__rate_interval]))",
 					"instant": false,
-					"range": true
+					"range": true,
+					"legendFormat": "2xx"
+				},
+				{
+					"refId": "B",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "60 * sum(rate(ep_http_responses_total{status=~\"3[0-9]{2}\"}[$__rate_interval]))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "3xx"
+				},
+				{
+					"refId": "C",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "60 * sum(rate(ep_http_responses_total{status=~\"4[0-9]{2}\"}[$__rate_interval]))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "4xx"
+				},
+				{
+					"refId": "D",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "60 * sum(rate(ep_http_responses_total{status=~\"5[0-9]{2}\"}[$__rate_interval]))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "5xx"
 				}
 			],
-			"options": {
-				"showTime": true,
-				"sortOrder": "Descending",
-				"enableLogDetails": true,
-				"wrapLogMessage": true
+			"fieldConfig": {
+				"defaults": {
+					"unit": "reqpm",
+					"decimals": 1
+				},
+				"overrides": [
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "2xx"
+						},
+						"properties": [
+							{
+								"id": "color",
+								"value": {
+									"mode": "fixed",
+									"fixedColor": "green"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "3xx"
+						},
+						"properties": [
+							{
+								"id": "color",
+								"value": {
+									"mode": "fixed",
+									"fixedColor": "blue"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "4xx"
+						},
+						"properties": [
+							{
+								"id": "color",
+								"value": {
+									"mode": "fixed",
+									"fixedColor": "orange"
+								}
+							}
+						]
+					},
+					{
+						"matcher": {
+							"id": "byName",
+							"options": "5xx"
+						},
+						"properties": [
+							{
+								"id": "color",
+								"value": {
+									"mode": "fixed",
+									"fixedColor": "red"
+								}
+							}
+						]
+					}
+				]
 			}
 		},
 		{
@@ -286,10 +768,10 @@
 			"description": "串流以整個生成流程的耗時統計。",
 			"type": "timeseries",
 			"gridPos": {
-				"x": 0,
-				"y": 25,
-				"w": 24,
-				"h": 7
+				"x": 12,
+				"y": 15,
+				"w": 12,
+				"h": 8
 			},
 			"datasource": {
 				"uid": "prometheus",
@@ -314,6 +796,40 @@
 					"decimals": 1
 				},
 				"overrides": []
+			}
+		},
+		{
+			"id": 6,
+			"title": "回應與錯誤日誌",
+			"description": "可貼上錯誤編號，或用上方的日誌範圍縮小結果。401 顯示為資訊，其他 4xx 顯示為警告。",
+			"type": "logs",
+			"gridPos": {
+				"x": 0,
+				"y": 23,
+				"w": 24,
+				"h": 13
+			},
+			"datasource": {
+				"uid": "loki",
+				"type": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "loki",
+						"type": "loki"
+					},
+					"expr": "{service=\"everyday-policy\",level=\"error\"} |= \"$error_id\" | json response_status=\"status\" | response_status=~\"${log_status:raw}\" | label_format level=`{{ if eq .response_status \"401\" }}info{{ else if hasPrefix \"4\" .response_status }}warn{{ else }}error{{ end }}`",
+					"instant": false,
+					"range": true
+				}
+			],
+			"options": {
+				"showTime": true,
+				"sortOrder": "Descending",
+				"enableLogDetails": true,
+				"wrapLogMessage": true
 			}
 		}
 	]
