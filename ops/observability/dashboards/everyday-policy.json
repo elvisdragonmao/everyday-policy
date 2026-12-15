@@ -153,7 +153,7 @@
 		},
 		{
 			"id": 9,
-			"title": "3xx 重新導向／快取",
+			"title": "3xx 轉址與快取",
 			"description": "包含 308 重新導向與 304 快取未變更等正常回應。",
 			"type": "stat",
 			"gridPos": {
@@ -820,7 +820,7 @@
 						"uid": "loki",
 						"type": "loki"
 					},
-					"expr": "{service=\"everyday-policy\",level=\"error\"} |= \"$error_id\" | json response_status=\"status\" | response_status=~\"${log_status:raw}\" | label_format level=`{{ if eq .response_status \"401\" }}info{{ else if hasPrefix \"4\" .response_status }}warn{{ else }}error{{ end }}`",
+					"expr": "{service=\"everyday-policy\",level=\"error\"} |= \"$error_id\" | json response_status=\"status\" | response_status=~\"${log_status:raw}\" | label_format level=`{{ if eq .response_status \"401\" }}info{{ else if hasPrefix \"4\" .response_status }}warn{{ else }}error{{ end }}` | label_format detected_level=`{{ .level }}`",
 					"instant": false,
 					"range": true
 				}
