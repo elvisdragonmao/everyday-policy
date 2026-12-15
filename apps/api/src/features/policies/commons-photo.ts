@@ -55,11 +55,20 @@ function licenseFor(value: string) {
 	if (value === "Public domain") return { license: "公有領域", licenseUrl: undefined };
 }
 
+const genericWords = new Set(["taiwan", "taipei", "photo", "image", "building", "public", "office", "center", "service", "ministry", "department", "administration", "台灣", "臺灣"]);
+
 function relevant(query: string, title: string, description: string) {
-	const words = query.toLowerCase().match(/[a-z0-9]{3,}|\p{Script=Han}+/gu) ?? [];
-	const subject = words.filter(word => !["taiwan", "taipei", "photo", "image", "building", "台灣", "臺灣"].includes(word));
-	const text = (title + " " + description).toLowerCase();
-	return subject.length >= 1 && subject.filter(word => text.includes(word)).length >= Math.min(2, subject.length);
+	const tokens = (text: string) =>
+		text
+			.toLowerCase()
+			.normalize("NFKC")
+			.match(/[a-z0-9]{3,}|\p{Script=Han}+/gu) ?? [];
+	const subject = [...new Set(tokens(query))].filter(word => !genericWords.has(word));
+	const name = title.toLowerCase().normalize("NFKC");
+	const words = new Set(tokens(title + " " + description));
+	const matches = (word: string) => words.has(word) || (/\p{Script=Han}/u.test(word) && (name + description).includes(word));
+	const inTitle = new Set(tokens(title));
+	return subject.some(word => inTitle.has(word) || (/\p{Script=Han}/u.test(word) && name.includes(word))) && subject.filter(matches).length >= Math.min(2, subject.length);
 }
 
 async function search(query: string, signal: AbortSignal) {
