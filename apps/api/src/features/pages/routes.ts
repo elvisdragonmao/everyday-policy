@@ -15,8 +15,8 @@ import { hasPolicyTopic } from "./topic.js";
 
 /** Pages generating at once across all users: they share one AI account. */
 const maxRunning = 2;
-/** Pages one account may generate per day. */
-const dailyLimit = 10;
+/** Pages one account may generate in a rolling 24-hour window. */
+const dailyLimit = 100;
 
 export function registerPageRoutes(app: FastifyInstance, db: Pool, photoStorage?: S3Client) {
 	const running = new Set<string>();
@@ -46,7 +46,7 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoStorage?
 		if (running.has(account.id)) return problem(reply, 409, "generating", "你已經有一頁正在生成");
 		if (running.size >= maxRunning) return problem(reply, 429, "busy", "目前生成的人較多，請稍後再試");
 		const { rows } = await db.query<{ count: number }>("SELECT count(*)::int AS count FROM question_page WHERE created_by=$1 AND created_at > now() - interval '1 day'", [account.id]);
-		if (rows[0]!.count >= dailyLimit) return problem(reply, 429, "daily_limit", "今天生成的頁面已達上限，請明天再試");
+		if (rows[0]!.count >= dailyLimit) return problem(reply, 429, "daily_limit", `你在過去 24 小時已生成 ${dailyLimit} 頁分析。額度會隨時間逐步恢復，請稍後再試。`);
 
 		running.add(account.id);
 		const controller = new AbortController();
