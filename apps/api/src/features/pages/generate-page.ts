@@ -87,7 +87,8 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 			{
 				title: parsed.data.title,
 				category: parsed.data.category,
-				queries: parsed.data.coverQueries?.length ? parsed.data.coverQueries : [parsed.data.title]
+				queries: parsed.data.coverQueries?.length ? parsed.data.coverQueries : [parsed.data.title],
+				categories: parsed.data.coverCategories
 			},
 			signal
 		));
@@ -109,6 +110,7 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 			return pageWithPhoto(built.page, cover);
 		}
 	});
+	console.info(JSON.stringify({ event: "question_cover_result", questionPage: id, found: Boolean(cover) }));
 	const removed = built!.removed;
 	if (removed.citations.length || removed.entries || removed.charts.length || removed.relatedPolicies.length) {
 		console.error(JSON.stringify({ questionPage: id, removed }));

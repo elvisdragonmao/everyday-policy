@@ -90,18 +90,20 @@ export async function photoVisualHash(body: Buffer) {
 	return Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (pixels[y * 9 + x]! > pixels[y * 9 + x + 1]! ? "1" : "0")).join("")).join("");
 }
 
-async function search(query: string, signal: AbortSignal, exact: boolean) {
+type Lookup = { mode: "text" | "title" | "category"; term: string };
+
+async function search(lookup: Lookup, queries: string[], signal: AbortSignal) {
+	const { mode, term } = lookup;
+	const parameters: Record<string, string> =
+		mode === "category"
+			? { generator: "categorymembers", gcmtitle: "Category:" + term, gcmtype: "file", gcmlimit: "12" }
+			: mode === "title"
+				? { titles: term }
+				: { generator: "search", gsrsearch: term.replace(/[:"|]/g, " ") + " filetype:bitmap", gsrnamespace: "6", gsrlimit: "10" };
 	const url = new URL(`https://${commonsHost}/w/api.php`);
 	url.search = new URLSearchParams({
 		action: "query",
-		...(exact
-			? { titles: query }
-			: {
-					generator: "search",
-					gsrsearch: query.replace(/[:"|]/g, " ") + " filetype:bitmap",
-					gsrnamespace: "6",
-					gsrlimit: "10"
-				}),
+		...parameters,
 		prop: "imageinfo",
 		iiprop: "url|extmetadata|size|mime",
 		iiurlwidth: "960",
@@ -115,7 +117,7 @@ async function search(query: string, signal: AbortSignal, exact: boolean) {
 		return commonsResponse.parse(await response.json());
 	};
 	let decoded = await load();
-	if (decoded.error?.code === "cirrussearch-too-busy-error") {
+	if (mode === "text" && decoded.error?.code === "cirrussearch-too-busy-error") {
 		await delay(1_500, undefined, { signal });
 		decoded = await load();
 	}
@@ -124,6 +126,7 @@ async function search(query: string, signal: AbortSignal, exact: boolean) {
 		error.name = decoded.error.code === "cirrussearch-too-busy-error" ? "CommonsSearchBusy" : "CommonsSearchError";
 		throw error;
 	}
+	const matchingQueries = mode === "category" ? queries : [term];
 	return (decoded.query?.pages ?? [])
 		.sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
 		.flatMap(candidate => {
@@ -131,7 +134,7 @@ async function search(query: string, signal: AbortSignal, exact: boolean) {
 			if (!photo?.thumburl || !allowedImageTypes.has(photo.mime) || (photo.thumbwidth ?? 0) < 500 || (photo.thumbheight ?? 0) < 300) return [];
 			const info = photo.extmetadata;
 			const description = excerpt(info.ImageDescription?.value ?? "");
-			if (info.Restrictions?.value || (!exact && !relevant(query, candidate.title, description))) return [];
+			if (info.Restrictions?.value || (mode !== "title" && !matchingQueries.some(query => relevant(query, candidate.title, description)))) return [];
 			const license = licenseFor(info.LicenseShortName?.value ?? "");
 			const author = excerpt(info.Attribution?.value ?? info.Artist?.value ?? "").slice(0, 220);
 			if (!license || (!author && license.license.startsWith("CC BY"))) return [];
@@ -168,17 +171,23 @@ async function transcode(value: string, signal: AbortSignal) {
 export async function findQuestionCover(
 	db: Pool,
 	storage: S3Client,
-	input: { title: string; category: string; queries: string[]; exactTitles?: boolean },
+	input: { title: string; category: string; queries: string[]; categories?: string[]; exactTitles?: boolean },
 	signal?: AbortSignal
 ): Promise<Cover | undefined> {
 	const deadline = AbortSignal.timeout(20_000);
 	const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline;
 	const queries = [...new Set(input.queries.map(query => query.trim()).filter(Boolean))].slice(0, 3);
+	const text: Lookup[] = queries.map(term => ({ mode: input.exactTitles && term.startsWith("File:") ? "title" : "text", term }));
+	const categories = [...new Set(input.categories?.map(category => category.trim().replace(/^Category:\s*/i, "")).filter(Boolean))].slice(0, 2);
+	const browse: Lookup[] = categories.map(term => ({ mode: "category", term }));
+	// Give the category lookup its own chance before long-running text searches consume the deadline.
+	const lookups = [...text.slice(0, 1), ...browse, ...text.slice(1)];
 	const attempted = new Set<string>();
-	for (const query of queries) {
+	for (const lookup of lookups) {
 		if (bounded.aborted) break;
 		try {
-			const candidates = await search(query, bounded, Boolean(input.exactTitles && query.startsWith("File:")));
+			const lookupSignal = AbortSignal.any([bounded, AbortSignal.timeout(7_000)]);
+			const candidates = await search(lookup, queries, lookupSignal);
 			for (const { sourceId, series, url, ...credit } of candidates) {
 				if (bounded.aborted || attempted.size >= 10) break;
 				if (attempted.has(sourceId)) continue;
@@ -219,7 +228,7 @@ export async function findQuestionCover(
 		} catch (error) {
 			if (signal?.aborted) throw error;
 			const message = error instanceof Error ? error.name : "UnknownError";
-			console.warn(JSON.stringify({ event: "photo_search_failed", provider: "wikimedia-commons", reason: message }));
+			console.warn(JSON.stringify({ event: "photo_search_failed", provider: "wikimedia-commons", mode: lookup.mode, reason: message }));
 		}
 	}
 	signal?.throwIfAborted();

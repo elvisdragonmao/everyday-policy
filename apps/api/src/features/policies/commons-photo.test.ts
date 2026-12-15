@@ -17,9 +17,10 @@ test("the visual hash reflects the direction of a grayscale gradient", async () 
 	expect(await photoVisualHash(await image(true))).toBe("1".repeat(64));
 });
 
-test("Commons reporting a busy search in a successful HTTP response is retried", async () => {
+test("a busy Commons search retries and can continue through the subject category", async () => {
 	const request = vi
 		.fn<typeof fetch>()
+		.mockResolvedValueOnce(Response.json({ error: { code: "cirrussearch-too-busy-error" } }))
 		.mockResolvedValueOnce(Response.json({ error: { code: "cirrussearch-too-busy-error" } }))
 		.mockResolvedValueOnce(Response.json({ query: { pages: [] } }));
 	vi.stubGlobal("fetch", request);
@@ -28,10 +29,14 @@ test("Commons reporting a busy search in a successful HTTP response is retried",
 		const cover = await findQuestionCover({} as Parameters<typeof findQuestionCover>[0], {} as Parameters<typeof findQuestionCover>[1], {
 			title: "新竹醫院",
 			category: "醫療健康",
-			queries: ["Hsinchu hospital"]
+			queries: ["Hsinchu hospital"],
+			categories: ["Hospitals in Hsinchu City"]
 		});
 		expect(cover).toBeUndefined();
-		expect(request).toHaveBeenCalledTimes(2);
+		expect(request).toHaveBeenCalledTimes(3);
+		const lookup = new URL(String(request.mock.calls[2]![0]));
+		expect(lookup.searchParams.get("generator")).toBe("categorymembers");
+		expect(lookup.searchParams.get("gcmtitle")).toBe("Category:Hospitals in Hsinchu City");
 	} finally {
 		vi.unstubAllGlobals();
 	}
