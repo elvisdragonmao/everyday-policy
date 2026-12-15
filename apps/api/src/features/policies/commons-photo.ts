@@ -1,0 +1,162 @@
+import { PutObjectCommand, type S3Client } from "@aws-sdk/client-s3";
+import { createHash } from "node:crypto";
+import type { Pool } from "pg";
+import sharp from "sharp";
+import { z } from "zod";
+import type { ApiModels } from "../../validation.js";
+import { coverBucket, photoCoverPath } from "./photo-covers.js";
+
+const commonsHost = "commons.wikimedia.org";
+const imageHosts = new Set(["upload.wikimedia.org", "thumb.wikimedia.org"]);
+const headers = { "user-agent": "EverydayPolicy/1.0 (https://everyday-policy.elvismao.com/)" };
+const allowedImageTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
+const maxImageBytes = 6_000_000;
+const commonsResponse = z.object({
+	query: z
+		.object({
+			pages: z.array(
+				z.object({
+					index: z.number().optional(),
+					pageid: z.number(),
+					title: z.string(),
+					imageinfo: z
+						.array(
+							z.object({
+								mime: z.string(),
+								thumburl: z.string().optional(),
+								descriptionurl: z.string(),
+								thumbwidth: z.number().optional(),
+								thumbheight: z.number().optional(),
+								extmetadata: z.record(z.string(), z.object({ value: z.string() }))
+							})
+						)
+						.optional()
+				})
+			)
+		})
+		.optional()
+});
+type Cover = NonNullable<ApiModels["PolicyCard"]["cover"]>;
+
+function excerpt(html: string) {
+	return html
+		.replace(/<[^>]*>/g, " ")
+		.replaceAll("&nbsp;", " ")
+		.replaceAll("&amp;", "&")
+		.replaceAll("&quot;", '"')
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
+function licenseFor(value: string) {
+	const match = /^CC BY(-SA)? (2\.0|2\.5|3\.0|4\.0)$/.exec(value);
+	if (match) return { license: value, licenseUrl: `https://creativecommons.org/licenses/${match[1] ? "by-sa" : "by"}/${match[2]}/` };
+	if (value === "CC0") return { license: value, licenseUrl: "https://creativecommons.org/publicdomain/zero/1.0/" };
+	if (value === "Public domain") return { license: "公有領域", licenseUrl: undefined };
+}
+
+function relevant(query: string, title: string, description: string) {
+	const words = query.toLowerCase().match(/[a-z0-9]{3,}|\p{Script=Han}+/gu) ?? [];
+	const subject = words.filter(word => !["taiwan", "taipei", "photo", "image", "building", "台灣", "臺灣"].includes(word));
+	const text = (title + " " + description).toLowerCase();
+	return subject.length >= 1 && subject.filter(word => text.includes(word)).length >= Math.min(2, subject.length);
+}
+
+async function search(query: string, signal: AbortSignal) {
+	const url = new URL(`https://${commonsHost}/w/api.php`);
+	url.search = new URLSearchParams({
+		action: "query",
+		generator: "search",
+		gsrsearch: query.replace(/[:"|]/g, " ") + " filetype:bitmap",
+		gsrnamespace: "6",
+		gsrlimit: "10",
+		prop: "imageinfo",
+		iiprop: "url|extmetadata|size|mime",
+		iiurlwidth: "960",
+		iiextmetadatafilter: "LicenseShortName|Artist|Attribution|Restrictions|ImageDescription",
+		format: "json",
+		formatversion: "2"
+	}).toString();
+	const response = await fetch(url, { headers, signal, redirect: "error" });
+	if (!response.ok) throw new Error("Commons search HTTP " + response.status);
+	const decoded = commonsResponse.parse(await response.json());
+	return (decoded.query?.pages ?? [])
+		.sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+		.flatMap(candidate => {
+			const photo = candidate.imageinfo?.[0];
+			if (!photo?.thumburl || !allowedImageTypes.has(photo.mime) || (photo.thumbwidth ?? 0) < 500 || (photo.thumbheight ?? 0) < 300) return [];
+			const info = photo.extmetadata;
+			const description = excerpt(info.ImageDescription?.value ?? "");
+			if (info.Restrictions?.value || !relevant(query, candidate.title, description)) return [];
+			const license = licenseFor(info.LicenseShortName?.value ?? "");
+			const author = excerpt(info.Attribution?.value ?? info.Artist?.value ?? "").slice(0, 220);
+			if (!license || (!author && license.license.startsWith("CC BY"))) return [];
+			const source = new URL(photo.descriptionurl);
+			if (source.protocol !== "https:" || source.hostname !== commonsHost || !source.pathname.startsWith("/wiki/File:")) return [];
+			return [{ sourceId: "commons:" + candidate.pageid, url: photo.thumburl, credit: author || "Wikimedia Commons", creditUrl: source.href, ...license }];
+		});
+}
+
+async function transcode(value: string, signal: AbortSignal) {
+	const url = new URL(value);
+	if (url.protocol !== "https:" || !imageHosts.has(url.hostname) || url.port || url.username || url.password || !url.pathname.startsWith("/wikipedia/commons/")) return;
+	url.search = "";
+	const response = await fetch(url, { headers, signal, redirect: "error" });
+	if (!response.ok || !response.body || Number(response.headers.get("content-length")) > maxImageBytes || !allowedImageTypes.has(response.headers.get("content-type") ?? "")) {
+		await response.body?.cancel();
+		return;
+	}
+	let size = 0;
+	const parts: Buffer[] = [];
+	for await (const part of response.body) {
+		size += part.byteLength;
+		if (size > maxImageBytes) return;
+		parts.push(Buffer.from(part));
+	}
+	return sharp(Buffer.concat(parts), { limitInputPixels: 16_000_000 })
+		.autoOrient()
+		.resize({ width: 960, height: 720, fit: "inside", withoutEnlargement: true })
+		.avif({ quality: 75, effort: 4 })
+		.toBuffer();
+}
+
+export async function findQuestionCover(db: Pool, storage: S3Client, input: { title: string; category: string; queries: string[] }, signal?: AbortSignal): Promise<Cover | undefined> {
+	const deadline = AbortSignal.timeout(20_000);
+	const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline;
+	const queries = [...new Set(input.queries.map(query => query.trim()).filter(Boolean))].slice(0, 3);
+	const attempted = new Set<string>();
+	for (const query of queries) {
+		if (bounded.aborted) break;
+		try {
+			const candidates = await search(query, bounded);
+			for (const { sourceId, url, ...credit } of candidates) {
+				if (bounded.aborted || attempted.size >= 10) break;
+				if (attempted.has(sourceId)) continue;
+				attempted.add(sourceId);
+				const used = await db.query("SELECT 1 FROM photo_cover WHERE source_id=$1", [sourceId]);
+				if (used.rowCount) continue;
+				const body = await transcode(url, bounded).catch(() => undefined);
+				if (!body || body.length > 500_000) continue;
+				const checksum = createHash("sha256").update(body).digest("hex");
+				const duplicate = await db.query("SELECT 1 FROM photo_cover WHERE checksum=$1", [checksum]);
+				if (duplicate.rowCount) continue;
+				const key = "commons-" + checksum;
+				const filename = key + ".avif";
+				await storage.send(new PutObjectCommand({ Bucket: coverBucket, Key: filename, Body: body, ContentType: "image/avif" }), { abortSignal: bounded });
+				const alt = input.title + "的主題照片";
+				const inserted = await db.query(
+					`INSERT INTO photo_cover (key,category,keywords,alt,credit,credit_url,checksum,source_id,license,license_url)
+					VALUES ($1,$2,'{}',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
+					[key, input.category, alt, credit.credit, credit.creditUrl, checksum, sourceId, credit.license, credit.licenseUrl ?? null]
+				);
+				if (inserted.rowCount) return { src: photoCoverPath + filename, alt, ...credit };
+			}
+		} catch (error) {
+			if (signal?.aborted) throw error;
+			const message = error instanceof Error ? error.name : "UnknownError";
+			console.warn(JSON.stringify({ event: "photo_search_failed", provider: "wikimedia-commons", reason: message }));
+		}
+	}
+	signal?.throwIfAborted();
+	return undefined;
+}

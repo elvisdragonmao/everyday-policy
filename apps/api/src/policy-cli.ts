@@ -13,6 +13,7 @@ import { cardDirectory, cardFileName, exportCard, importCard } from "./features/
 import { publishDailyPages } from "./features/pages/daily.js";
 import { analyzeConversation, analyzeFixed, pageFromQuestion, type EvalCase, type Turn } from "./features/pages/pipeline.js";
 import { isPolicyId } from "./features/policies/catalog.js";
+import { findQuestionCover } from "./features/policies/commons-photo.js";
 import { importCover } from "./features/policies/covers.js";
 import { generate } from "./features/policies/generate.js";
 import { importPhotos, photoStorage } from "./features/policies/photo-covers.js";
@@ -32,6 +33,8 @@ const usage = `Usage:
   policy-cli publish-daily-pages
   policy-cli cover <policy ID> < cover.json
   policy-cli import-photo-covers <directory>
+  policy-cli cover-page <analysis ID> "<Commons search>" [search]
+      Find and store a distinct photo for a published analysis page.
   policy-cli generate <policy ID> [mock|codex|claude] [model]
   policy-cli publish <file.json>
   policy-cli smoke <codex|claude>
@@ -101,6 +104,32 @@ if (command && pageCommands.has(command)) {
 			} finally {
 				storage.destroy();
 			}
+		} else if (command === "cover-page" && value && /^[1-9]\d{0,17}$/.test(value) && process.argv[4]) {
+			const storage = await photoStorage(config);
+			if (!storage) throw new Error("COVER_S3_ENDPOINT is required");
+			try {
+				const { rows } = await db.query<{ title: string; category: string; live: boolean }>(
+					"SELECT title, category, coalesce(content_json #>> '{cover,src}', '') LIKE '/api/photo-covers/commons-%' AS live FROM question_page WHERE id=$1",
+					[value]
+				);
+				const page = rows[0];
+				if (!page) throw new Error("Analysis page was not found");
+				if (page.live) {
+					console.info(JSON.stringify({ id: value, status: "existing" }));
+				} else {
+					const cover = await findQuestionCover(db, storage, { ...page, queries: process.argv.slice(4, 7) });
+					if (cover) {
+						await db.query(
+							`UPDATE question_page SET content_json=jsonb_set(jsonb_set(content_json,'{cover}',$2::jsonb),'{policy,cover}',$2::jsonb)
+							WHERE id=$1 AND coalesce(content_json #>> '{cover,src}', '') NOT LIKE '/api/photo-covers/commons-%'`,
+							[value, JSON.stringify(cover)]
+						);
+					}
+					console.info(JSON.stringify({ id: value, status: cover ? "stored" : "no_match", source: cover?.creditUrl }));
+				}
+			} finally {
+				storage.destroy();
+			}
 		} else if (command === "generate" && value) {
 			console.info(await generate(db, value, mode === "mock" ? mode : providerSchema.parse(mode), model));
 		} else if (command === "publish" && value) {
@@ -122,7 +151,9 @@ async function runPageCommand(name: string): Promise<number> {
 		allowPositionals: true,
 		options: { answer: { type: "string", multiple: true }, force: { type: "boolean" }, json: { type: "boolean" } }
 	});
-	const db = createPool(readConfig());
+	const config = readConfig();
+	const db = createPool(config);
+	const storage = name === "page" || name === "pages" ? await photoStorage(config) : undefined;
 	const progress = (event: { message?: string; percent?: number }) => event.message && console.error(`… ${event.percent ?? ""}% ${event.message}`);
 	try {
 		if (name === "eval-analysis") return await evaluate(db, positionals[0] ?? join(promptDirectory, "eval", "analysis.jsonl"));
@@ -132,7 +163,7 @@ async function runPageCommand(name: string): Promise<number> {
 				if (!line.trim()) continue;
 				const input = line.trim().startsWith("{") ? (JSON.parse(line) as { question: string; answers?: string[] }) : { question: line.trim() };
 				try {
-					const outcome = await pageFromQuestion(db, input.question, { answers: input.answers, force: values.force });
+					const outcome = await pageFromQuestion(db, input.question, { answers: input.answers, force: values.force, photoStorage: storage });
 					const { turns, ...rest } = outcome;
 					console.info(JSON.stringify({ question: input.question, ...rest, rules: turns.map(turn => turn.result.scope?.rule) }));
 				} catch (error) {
@@ -151,7 +182,7 @@ async function runPageCommand(name: string): Promise<number> {
 			else turns.forEach(printTurn);
 			return 0;
 		}
-		const outcome = await pageFromQuestion(db, question, options);
+		const outcome = await pageFromQuestion(db, question, { ...options, photoStorage: storage });
 		if (values.json) {
 			console.info(JSON.stringify(outcome, null, 2));
 		} else {
@@ -162,6 +193,7 @@ async function runPageCommand(name: string): Promise<number> {
 		}
 		return outcome.state === "clarify" ? 2 : 0;
 	} finally {
+		storage?.destroy();
 		await db.end();
 	}
 }

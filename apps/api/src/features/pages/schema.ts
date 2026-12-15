@@ -27,6 +27,7 @@ const chart = z.object({
  * chart value and related policy.
  */
 export const generatedPageSchema = z.object({
+	coverQueries: z.array(z.string().max(75)).max(3).optional(),
 	title: z.string().min(1).max(60),
 	category: z.enum(policyCategories),
 	summary: z.array(paragraph).min(1).max(4),

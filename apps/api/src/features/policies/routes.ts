@@ -5,16 +5,16 @@ import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
 import { NativeRunError } from "../ai/native.js";
+import { analysisContext, readConversation, saveTurn } from "../pages/conversations.js";
 import { registerReactions } from "../pages/reactions.js";
 import { analyzeScope } from "../pages/scope.js";
-import { listQuestionPages, pageId, questionPage } from "../pages/store.js";
+import { listQuestionPages, questionPage } from "../pages/store.js";
 import { Catalog, isPolicyId } from "./catalog.js";
-import { cardWithPhoto, pageWithPhoto, readPhotos } from "./photo-covers.js";
+import { cardWithPhoto, pageWithPhoto } from "./photo-covers.js";
 
 /** Tests can disable model execution without invoking an external provider. */
-export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boolean, model = true, photoCovers = false) {
+export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boolean, model = true) {
 	const catalog = new Catalog(db, demo);
-	const photos = () => (photoCovers ? readPhotos(db) : Promise.resolve([]));
 
 	app.get<{ Querystring: { q?: string; category?: string } }>(
 		"/api/policies",
@@ -22,14 +22,14 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		async request => {
 			const query = request.query.q?.trim() ?? "";
 			const category = request.query.category ?? "";
-			const [pages, policies, available] = await Promise.all([listQuestionPages(db, query, category), catalog.list(query, category), photos()]);
-			return [...pages, ...policies].slice(0, 100).map(card => cardWithPhoto(card, available));
+			const [pages, policies] = await Promise.all([listQuestionPages(db, query, category), catalog.list(query, category)]);
+			return [...pages, ...policies].slice(0, 100).map(cardWithPhoto);
 		}
 	);
 	app.get<{ Params: { id: string } }>("/api/policies/:id", async (request, reply) => {
 		const page = await catalog.page(request.params.id);
 		if (!page) return problem(reply, 404, "policy_missing", "找不到這項政策");
-		return reply.send(pageWithPhoto(page, await photos()));
+		return reply.send(pageWithPhoto(page));
 	});
 	app.get<{ Params: { id: string } }>("/api/policy-covers/:id", async (request, reply) => {
 		const cover = await catalog.cover(request.params.id);
@@ -52,7 +52,15 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		if (body.image && !body.description.trim()) return problem(reply, 400, "image_description", "請用文字或語音補充圖片中想了解的內容");
 		if (body.answers?.some(answer => !answer.trim() || answer.length > 160)) return problem(reply, 400, "answer", "聚焦選項有誤");
 		if (!model) return problem(reply, 503, "analysis_unavailable", "AI 分析服務尚未啟用");
-		const input = { ...body, description: body.description.trim() };
+		const previous = body.conversationId ? await readConversation(db, account.id, body.conversationId) : undefined;
+		if (body.conversationId && !previous) return problem(reply, 404, "conversation_missing", "找不到這段對話");
+		if (previous && body.revision !== previous.revision) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
+		const prefix = previous?.turns.slice(0, body.forkAt) ?? [];
+		if (body.forkAt && (!previous || body.forkAt >= previous.turns.length || !prefix.at(-1)?.result.question?.choices.some(choice => body.answers?.includes(choice.id)))) {
+			return problem(reply, 400, "branch_invalid", "請從原對話的追問選項開啟分支");
+		}
+		if (prefix.length >= 100) return problem(reply, 409, "conversation_full", "這段對話已達上限，請開始新的對話");
+		const input = { ...body, description: body.description.trim(), context: previous ? analysisContext(prefix) : body.context };
 		const controller = new AbortController();
 		const abort = () => controller.abort();
 		reply.raw.once("close", abort);
@@ -69,33 +77,51 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 			reply.raw.off("close", abort);
 		}
 		reply.header("x-policy-analysis-source", "model");
-		const first = result.policies[0];
-		const page = first?.id.startsWith("page-") ? pageId(first.id) : undefined;
-		const newAnalysis = !body.answers?.length && !body.context?.length;
-		await db.query(
-			`WITH counters AS (
-						UPDATE app_account SET analysis_count=analysis_count+$1, voice_count=voice_count+$2
-						WHERE id=$3 RETURNING id
-					)
-					INSERT INTO app_analysis (account_id,title,input,policy_id,question_page_id)
-					SELECT id,$4,$5,$6,$7 FROM counters WHERE $6::bigint IS NOT NULL OR $7::bigint IS NOT NULL`,
-			[Number(newAnalysis), Number(newAnalysis && body.input === "voice"), account.id, first?.title ?? "", body.input, page ? null : (first?.id ?? null), page ?? null]
-		);
-		const available = await photos();
-		return reply.send({ ...result, policies: result.policies.map(card => cardWithPhoto(card, available)) });
+		const enriched = { ...result, policies: result.policies.map(cardWithPhoto) };
+		const saved = await saveTurn(db, account.id, previous, prefix, { text: input.description, result: enriched }, Boolean(body.forkAt), body.input);
+		if (!saved) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
+		return reply.send({ ...enriched, conversationId: saved.id, revision: saved.revision });
 	});
 
+	type Legacy = { id: string; title: string; policy_id: string | null; question_page_id: string | null };
+	const legacyCard = async (row: Legacy) => {
+		const page = row.question_page_id ? await questionPage(db, row.question_page_id) : row.policy_id ? await catalog.page(row.policy_id) : undefined;
+		return page?.policy;
+	};
 	app.get("/api/account/history", async (request, reply) => {
 		const account = await currentAccount(db, request);
 		if (!account) return problem(reply, 401, "sign_in", "請先登入");
-		const { rows } = await db.query<{ policy_id: string | null; question_page_id: string | null }>(
-			`SELECT policy_id::text, question_page_id::text FROM app_analysis
-			WHERE account_id=$1 AND (policy_id IS NOT NULL OR question_page_id IS NOT NULL)
-			GROUP BY policy_id, question_page_id ORDER BY max(created_at) DESC LIMIT 20`,
+		const { rows } = await db.query<Legacy & { branched: boolean; legacy: boolean }>(
+			`SELECT id, title, policy_id, question_page_id, branched, legacy FROM (
+				SELECT id::text, title, NULL::text AS policy_id, NULL::text AS question_page_id, parent_id IS NOT NULL AS branched, false AS legacy, updated_at AS at
+				FROM app_conversation WHERE account_id=$1
+				UNION ALL
+				SELECT 'archive-' || id, title, policy_id::text, question_page_id::text, false, true, created_at
+				FROM (
+					SELECT DISTINCT ON (policy_id, question_page_id) id, title, policy_id, question_page_id, created_at
+					FROM app_analysis WHERE account_id=$1 AND (policy_id IS NOT NULL OR question_page_id IS NOT NULL)
+					ORDER BY policy_id, question_page_id, created_at DESC, id DESC
+				) previous
+			) history ORDER BY at DESC, id DESC LIMIT 20`,
 			[account.id]
 		);
-		const pages = await Promise.all(rows.map(row => (row.question_page_id ? questionPage(db, row.question_page_id) : catalog.page(row.policy_id!))));
-		return reply.send(pages.flatMap(page => (page ? [{ title: page.policy.title, policyId: page.policy.id, tags: page.policy.tags }] : [])));
+		return reply.send(rows.map(row => ({ id: row.id, title: row.title || "過去的政策分析", branched: row.branched, legacy: row.legacy, tags: [] })));
+	});
+
+	app.get<{ Params: { id: string } }>("/api/account/conversations/:id", async (request, reply) => {
+		const account = await currentAccount(db, request);
+		if (!account) return problem(reply, 401, "sign_in", "請先登入");
+		const { id } = request.params;
+		if (/^archive-[1-9]\d{0,17}$/.test(id)) {
+			const { rows } = await db.query<Legacy>("SELECT id::text, title, policy_id::text, question_page_id::text FROM app_analysis WHERE id=$1 AND account_id=$2", [id.slice(8), account.id]);
+			const row = rows[0];
+			const card = row && (await legacyCard(row));
+			if (row && card) return reply.send({ id, title: row.title || card.title, turns: [], legacyResult: card });
+		} else {
+			const saved = await readConversation(db, account.id, id);
+			if (saved) return reply.send({ id, title: saved.title, turns: saved.turns, revision: saved.revision, branched: Boolean(saved.parent_id) });
+		}
+		return problem(reply, 404, "conversation_missing", "找不到這段對話");
 	});
 
 	app.get("/api/following", async (request, reply) => {
@@ -112,11 +138,10 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		for await (const { page } of catalog.scan()) {
 			if (keys.has(page.policy.id)) cards.set(page.policy.id, page.policy);
 		}
-		const available = await photos();
 		return reply.send(
 			rows.flatMap(({ policy_key }) => {
 				const card = cards.get(policy_key);
-				return card ? [cardWithPhoto(card, available)] : [];
+				return card ? [cardWithPhoto(card)] : [];
 			})
 		);
 	});

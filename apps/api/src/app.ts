@@ -57,8 +57,8 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	});
 	const storage = await photoStorage(config);
 	if (storage) registerPhotoRoutes(app, database, storage);
-	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", config.NODE_ENV !== "test", Boolean(storage));
-	registerPageRoutes(app, database, Boolean(storage));
+	registerPolicyRoutes(app, database, config.DEMO_DATA ?? config.NODE_ENV !== "production", config.NODE_ENV !== "test");
+	registerPageRoutes(app, database, storage);
 	registerCardRoutes(app, database);
 	registerQuizRoutes(app, database, config.NODE_ENV === "production");
 	registerTimelineRoutes(app, database);

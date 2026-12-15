@@ -14,6 +14,7 @@
 - background：議題背景，2 到 4 段，說明問題怎麼來、影響誰、為什麼現在重要。
 - backgroundCharts：只能用 search_statistics 或 get_policy_evidence 的 statistics 回傳的數值，原數照抄，sourceIds 寫該數列的 sourceId。同一數列 3 期以上用 line；同一期間比較不同組別用 bar；各類互斥且加總為同一整體才用 pie。title 寫統計對象，unit、scope（地區）、period（起訖期間）都要寫。沒有合適的統計就回空陣列。
 - schemes：法規現狀。每個具體方案、措施或修法各一項。state 依官方文件寫「實施中」「研議中」「院會通過」「三讀通過」等；steps 依時間排列，日期照來源，標出目前階段 (current)。
+- coverQueries：2 至 3 個英文 Wikimedia Commons 找圖詞組。優先寫能拍攝的臺灣公共場景或具體機構，例如「Taiwan household registration office」或「Taiwan NHI service center」。避免抽象法條名詞、使用者資料、住址及任何個人困擾的原句。找不到適合的拍攝主題可回空陣列。
 - relatedPolicyIds：與問題相關、讀者可以延伸閱讀的政策 ID。
 - category：從 {{categories}} 擇一。
 - 範圍的 intent 是 overview 時，寫成議題導覽：background 簡介各子議題，schemes 列出各子議題的代表方案。

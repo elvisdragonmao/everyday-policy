@@ -9,9 +9,9 @@ import type { readConfig } from "../../config.js";
 import { problem, type ApiModels } from "../../validation.js";
 import type { Card, Page } from "./catalog.js";
 
-const bucket = "policy-covers";
+export const coverBucket = "policy-covers";
 const extension = ".avif";
-const routePrefix = "/api/photo-covers/";
+export const photoCoverPath = "/api/photo-covers/";
 const photoType = "image/avif";
 const keyPattern = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const manifestSchema = z.array(
@@ -24,7 +24,6 @@ const manifestSchema = z.array(
 		creditUrl: z.url({ protocol: /^https$/ })
 	})
 );
-type Photo = z.infer<typeof manifestSchema>[number];
 type Cover = NonNullable<ApiModels["PolicyCard"]["cover"]>;
 type PhotoConfig = Pick<ReturnType<typeof readConfig>, "COVER_S3_ENDPOINT" | "COVER_S3_CREDENTIALS_DIR">;
 
@@ -43,39 +42,18 @@ export async function photoStorage(config: PhotoConfig) {
 	});
 }
 
-export async function readPhotos(db: Pool) {
-	const { rows } = await db.query<Photo>('SELECT key, category, keywords, alt, credit, credit_url AS "creditUrl" FROM photo_cover ORDER BY key');
-	return rows;
-}
-
-function selectedPhoto(card: Card, photos: Photo[]): Cover | undefined {
-	const text = [card.title, ...card.tags].join(" ");
-	const ranked = photos
-		.map(photo => ({
-			photo,
-			score: photo.keywords.reduce((score, keyword) => score + (text.includes(keyword) ? keyword.length : 0), 0) + (card.tags.includes(photo.category) ? 2 : 0)
-		}))
-		.filter(item => item.score > 0)
-		.sort((left, right) => right.score - left.score);
-	const candidates = ranked.length ? ranked.filter(item => item.score === ranked[0]!.score).map(item => item.photo) : photos.filter(photo => photo.category === "其他");
-	if (!candidates.length) return;
-	const position = createHash("sha256").update(card.id).digest().readUInt32BE() % candidates.length;
-	const { key, alt, credit, creditUrl } = candidates[position]!;
-	return { src: routePrefix + key + extension, alt, credit, creditUrl };
-}
-
 function versionedCover(cover?: Cover) {
-	if (cover?.src.startsWith(routePrefix) && keyPattern.test(cover.src.slice(routePrefix.length))) return { ...cover, src: cover.src + extension };
+	if (cover?.src.startsWith(photoCoverPath) && keyPattern.test(cover.src.slice(photoCoverPath.length))) return { ...cover, src: cover.src + extension };
 	return cover;
 }
 
-export function cardWithPhoto(card: Card, photos: Photo[]): Card {
-	return { ...card, cover: versionedCover(card.cover) ?? selectedPhoto(card, photos) };
+export function cardWithPhoto(card: Card): Card {
+	return { ...card, cover: versionedCover(card.cover) };
 }
 
-export function pageWithPhoto(page: Page, photos: Photo[]): Page {
-	const cover = versionedCover(page.cover) ?? cardWithPhoto(page.policy, photos).cover;
-	return { ...page, cover, policy: { ...page.policy, cover }, relatedPolicies: page.relatedPolicies.map(card => cardWithPhoto(card, photos)) };
+export function pageWithPhoto(page: Page, selected?: Cover): Page {
+	const cover = selected ?? versionedCover(page.cover ?? page.policy.cover);
+	return { ...page, cover, policy: { ...page.policy, cover }, relatedPolicies: page.relatedPolicies.map(cardWithPhoto) };
 }
 
 function status(error: unknown) {
@@ -85,17 +63,17 @@ function status(error: unknown) {
 export async function importPhotos(db: Pool, storage: S3Client, directory: string) {
 	const manifest = manifestSchema.parse(JSON.parse(await readFile(join(directory, "manifest.json"), "utf8")));
 	try {
-		await storage.send(new HeadBucketCommand({ Bucket: bucket }));
+		await storage.send(new HeadBucketCommand({ Bucket: coverBucket }));
 	} catch (error) {
 		if (status(error) !== 404) throw error;
-		await storage.send(new CreateBucketCommand({ Bucket: bucket }));
+		await storage.send(new CreateBucketCommand({ Bucket: coverBucket }));
 	}
 	for (const photo of manifest) {
 		const file = photo.key + extension;
 		const body = await readFile(join(directory, file));
 		if (body.length > 500_000 || body.toString("ascii", 4, 12) !== "ftypavif") throw new Error("Expected an AVIF photo under 500 KB: " + photo.key);
 		const checksum = createHash("sha256").update(body).digest("hex");
-		await storage.send(new PutObjectCommand({ Bucket: bucket, Key: file, Body: body, ContentType: photoType }));
+		await storage.send(new PutObjectCommand({ Bucket: coverBucket, Key: file, Body: body, ContentType: photoType }));
 		await db.query(
 			`INSERT INTO photo_cover (key,category,keywords,alt,credit,credit_url,checksum) VALUES ($1,$2,$3,$4,$5,$6,$7)
 			ON CONFLICT (key) DO UPDATE SET category=excluded.category, keywords=excluded.keywords, alt=excluded.alt,
@@ -114,11 +92,11 @@ export function registerPhotoRoutes(app: FastifyInstance, db: Pool, storage: S3C
 		if (!keyPattern.test(key)) return problem(reply, 404, "cover_missing", "找不到政策封面");
 		const { rows } = await db.query<{ checksum: string }>("SELECT checksum FROM photo_cover WHERE key=$1", [key]);
 		if (!rows[0]) return problem(reply, 404, "cover_missing", "找不到政策封面");
-		if (key === file) return reply.redirect(routePrefix + key + extension, 308);
+		if (key === file) return reply.redirect(photoCoverPath + key + extension, 308);
 		const etag = '"' + rows[0].checksum + '"';
 		if (request.headers["if-none-match"] === etag) return reply.header("cache-control", "public, max-age=86400").header("etag", etag).code(304).send();
 		try {
-			const object = await storage.send(new GetObjectCommand({ Bucket: bucket, Key: file }), { abortSignal: AbortSignal.timeout(8000) });
+			const object = await storage.send(new GetObjectCommand({ Bucket: coverBucket, Key: file }), { abortSignal: AbortSignal.timeout(8000) });
 			return reply.header("cache-control", "public, max-age=86400").header("etag", etag).type(photoType).send(object.Body);
 		} catch (error) {
 			if (status(error) === 404) return problem(reply, 404, "cover_missing", "找不到政策封面");

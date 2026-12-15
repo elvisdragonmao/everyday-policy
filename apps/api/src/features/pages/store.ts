@@ -22,7 +22,12 @@ type Row = { id: string; content_json: unknown; question: string; aspect: string
 
 function readPage(row: Row): Page | undefined {
 	const page = readModel("PolicyPage", row.content_json);
-	return page && page.policy.id === pageKey(row.id) ? page : undefined;
+	if (!page || page.policy.id !== pageKey(row.id)) return;
+	const cover = page.cover ?? page.policy.cover;
+	if (cover && /^\/api\/photo-covers\/(?!commons-)/.test(cover.src)) {
+		return { ...page, cover: undefined, policy: { ...page.policy, cover: undefined } };
+	}
+	return page;
 }
 
 export async function questionPage(db: Pool, value: string): Promise<Page | undefined> {

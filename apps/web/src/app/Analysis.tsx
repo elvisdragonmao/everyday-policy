@@ -16,10 +16,10 @@ export function Home() {
 	return <AnalysisConversation home />;
 }
 
-function HomeExtras({ showHistory }: { showHistory: boolean }) {
+function HomeExtras({ email }: { email: string | undefined }) {
 	const history = useQuery({
-		queryKey: ["account", "history"],
-		enabled: showHistory,
+		queryKey: ["account", "history", email],
+		enabled: Boolean(email),
 		queryFn: async ({ signal }) => (await api.GET("/api/account/history", { signal })).data ?? []
 	});
 	return (
@@ -30,8 +30,11 @@ function HomeExtras({ showHistory }: { showHistory: boolean }) {
 					<h2>過去對話</h2>
 					<div className="cards">
 						{history.data.map(item => (
-							<Link key={item.policyId ?? item.title} className="surface policy-link" to={item.policyId ? cardPath(item.policyId) : "/analysis"}>
-								<strong>{item.title}</strong>
+							<Link key={item.id} className="surface policy-link" to={"/analysis?conversation=" + encodeURIComponent(item.id)}>
+								<div>
+									<strong>{item.title}</strong>
+									{(item.branched || item.legacy) && <p className="policy-state">{item.legacy ? "舊分析紀錄" : "分支對話"}</p>}
+								</div>
 								<Icon name="next" />
 							</Link>
 						))}
@@ -83,15 +86,9 @@ type Turn = {
 	generatedPageId?: string;
 };
 
-const conversationKey = "everyday-policy:conversation";
-function restoreConversation(email: string): Turn[] {
-	try {
-		const stored = JSON.parse(sessionStorage.getItem(conversationKey) ?? "null") as { email: string; turns: Turn[] } | null;
-		return stored?.email === email && Array.isArray(stored.turns) ? stored.turns : [];
-	} catch {
-		return [];
-	}
-}
+const conversationKey = (email: string | undefined, id: string | null) => ["account", "conversation", email, id] as const;
+type Conversation = Models["Conversation"];
+type Reference = { id: string; revision: number };
 
 const resultsHeading = "以下是你可能感興趣的公共政策";
 const generationSteps = [
@@ -117,7 +114,7 @@ function ErrorMessage({ error }: { error: FeedbackError }) {
 }
 
 /** POST the plan and read the NDJSON progress stream until the page is done. */
-async function streamPage(plan: Models["PagePlan"], signal: AbortSignal, onEvent: (event: Models["GenerationEvent"]) => void) {
+async function streamPage(plan: Models["PageGenerationRequest"], signal: AbortSignal, onEvent: (event: Models["GenerationEvent"]) => void) {
 	const response = await fetch("/api/pages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan), signal, credentials: "same-origin" });
 	const errorId = response.headers.get("x-error-id") ?? response.headers.get("x-request-id") ?? undefined;
 	if (!response.ok || !response.body) {
@@ -223,11 +220,23 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const [description, setDescription] = useState<string>(location.state?.draft?.description ?? params.get("description") ?? (params.has("example") ? exampleText : ""));
 	const [input, setInput] = useState<Models["AnalysisRequest"]["input"]>(location.state?.draft?.input ?? "text");
 	const email = account.data?.email;
-	const [conversationOwner, setConversationOwner] = useState(email);
-	const [turns, setTurns] = useState<Turn[]>(() => (email ? restoreConversation(email) : []));
-	const [pending, setPending] = useState<Turn>();
+	const conversationId = params.get("conversation");
+	const conversation = useQuery({
+		queryKey: conversationKey(email, conversationId),
+		enabled: Boolean(email && conversationId),
+		staleTime: 30_000,
+		queryFn: async ({ signal }) => {
+			const response = await api.GET("/api/account/conversations/{id}", { params: { path: { id: conversationId! } }, signal });
+			if (!response.data) throw new Error(response.error?.message ?? "暫時無法開啟這段對話");
+			return response.data;
+		}
+	});
+	const active = conversation.data;
+	const turns: Turn[] = active?.turns ?? [];
+	const [pending, setPending] = useState<Turn & { forkAt?: number }>();
 	const [failedTurn, setFailedTurn] = useState<Turn>();
-	const [started, setStarted] = useState(turns.length > 0);
+	const [composing, setComposing] = useState(false);
+	const started = Boolean(conversationId || composing);
 	const [error, setError] = useState<FeedbackError>();
 	const [recording, setRecording] = useState(false);
 	const [seconds, setSeconds] = useState(0);
@@ -246,31 +255,20 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const composer = useRef<HTMLFormElement>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
 	const previousComposerTop = useRef<number | undefined>(undefined);
+	const openedConversation = useRef(conversationId);
 
-	useLayoutEffect(() => {
-		if (account.isPending || conversationOwner === email) return;
-		const restored = email ? restoreConversation(email) : [];
-		setConversationOwner(email);
-		setTurns(restored);
-		setStarted(restored.length > 0);
-	}, [account.isPending, conversationOwner, email]);
-
-	useLayoutEffect(() => {
-		if (account.isPending || conversationOwner !== email) return;
-		try {
-			if (!email || !turns.length) sessionStorage.removeItem(conversationKey);
-			else
-				sessionStorage.setItem(
-					conversationKey,
-					JSON.stringify({
-						email,
-						turns: turns.map(({ image, text, ...turn }) => ({ ...turn, text: text || (image ? "已附上圖片" : "") }))
-					})
-				);
-		} catch {
-			// The conversation remains usable if this browser restricts storage.
-		}
-	}, [account.isPending, conversationOwner, email, turns]);
+	useEffect(() => {
+		if (openedConversation.current === conversationId) return;
+		openedConversation.current = conversationId;
+		currentRequest.current?.abort();
+		currentRequest.current = null;
+		setComposing(false);
+		setGeneration(undefined);
+		setError(undefined);
+		setPending(undefined);
+		setFailedTurn(undefined);
+		followLatest.current = true;
+	}, [conversationId]);
 
 	useEffect(() => {
 		if (location.state?.image || location.state?.draft) navigate(location.pathname + location.search, { replace: true, state: null });
@@ -394,24 +392,33 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		recorder.current?.stop();
 	}
 
-	async function generate(plan: Models["PagePlan"]) {
+	async function generate(plan: Models["PagePlan"], ref: Reference) {
 		followLatest.current = true;
 		const request = new AbortController();
 		currentRequest.current = request;
 		setGeneration({ percent: 0, stage: "policies" });
-		let pageId: string | undefined;
+		let completed: Models["GenerationEvent"] | undefined;
 		let failure: FeedbackError | undefined;
 		try {
-			await streamPage(plan, request.signal, event => {
+			await streamPage({ ...plan, conversationId: ref.id, revision: ref.revision }, request.signal, event => {
 				if (event.type === "progress") setGeneration({ percent: event.percent ?? 0, stage: event.stage });
-				else if (event.type === "done") pageId = event.pageId;
+				else if (event.type === "done") completed = event;
 				else failure = { message: event.message ?? "這次沒有生成成功，請再試一次", errorId: event.errorId };
 			});
-			if (!pageId) {
+			if (!completed?.pageId || !completed.revision) {
 				setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: failure ?? { message: "這次沒有生成成功，請再試一次" } }));
 				return;
 			}
-			setTurns(previous => previous.map((turn, index) => (index === previous.length - 1 ? { ...turn, generatedPageId: pageId } : turn)));
+			const { pageId, revision } = completed;
+			cache.setQueryData<Conversation>(
+				conversationKey(email, ref.id),
+				previous =>
+					previous && {
+						...previous,
+						revision,
+						turns: previous.turns.map((turn, index) => (index === previous.turns.length - 1 ? { ...turn, generatedPageId: pageId } : turn))
+					}
+			);
 			setGeneration(undefined);
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
 		} catch (error) {
@@ -422,7 +429,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		}
 	}
 
-	async function submit(choice?: Models["Choice"]) {
+	async function submit(choice?: Models["Choice"], forkAt?: number) {
 		if (currentRequest.current || readingImage || recording || finishing || account.isPending) return;
 		const text = choice?.label ?? description.trim();
 		const attached = choice ? undefined : image;
@@ -437,42 +444,56 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		const turn = { text, image: attached };
 		followLatest.current = true;
 		setGeneration(undefined);
-		const context: Models["AnalysisTurn"][] = turns.slice(-4).flatMap(({ text, image, result }) => [
-			{ role: "user", text: (text || (image ? "已附上圖片" : "")).slice(0, 600) },
-			{
-				role: "assistant",
-				state: result?.state,
-				text: (result?.question?.prompt ?? result?.plan?.title ?? (result?.policies.length ? result.policies.map(policy => policy.title).join("、") : noMatchText)).slice(0, 600)
-			}
-		]);
-		const activeTurns = turns.slice(turns.findLastIndex(previous => previous.result?.state !== "clarify") + 1);
+		const prefix = active?.turns.slice(0, forkAt) ?? [];
+		const activeTurns = (prefix as Turn[]).slice(prefix.findLastIndex(previous => previous.result.state !== "clarify") + 1);
 		const previousImage = activeTurns.findLast(previous => previous.image)?.image;
 		const request = new AbortController();
 		currentRequest.current = request;
 		setError(undefined);
 		if (!started) {
 			previousComposerTop.current = composer.current?.getBoundingClientRect().top;
-			setStarted(true);
+			setComposing(true);
 		}
 		setFailedTurn(undefined);
-		setPending(turn);
+		setPending({ ...turn, forkAt });
 		try {
 			const response = await api.POST("/api/analysis", {
 				signal: request.signal,
-				body: { description: text, input: choice ? "text" : input, answers: choice ? [choice.id] : undefined, context, image: attached ?? previousImage }
+				body: {
+					description: text,
+					input: choice ? "text" : input,
+					answers: choice ? [choice.id] : undefined,
+					image: attached ?? previousImage,
+					conversationId: active?.revision ? active.id : undefined,
+					revision: active?.revision,
+					forkAt
+				}
 			});
-			if (!response.data) {
+			if (!response.data?.conversationId || !response.data.revision) {
 				if (response.response.status === 401) {
 					cache.setQueryData(["account"], null);
 					navigate("/login", { state: { returnTo: location.pathname + location.search, draft: { description, image, input } } });
 					return;
 				}
-				setFailedTurn(turn);
+				if (response.response.status === 409 && conversationId) void conversation.refetch();
+				if (!forkAt) setFailedTurn(turn);
 				setError({ message: response.error?.message ?? "暫時無法使用", errorId: response.error?.errorId ?? response.response.headers.get("x-error-id") ?? undefined });
 				return;
 			}
-			const result = response.data;
-			setTurns(previous => [...previous, { ...turn, result }]);
+			const { conversationId: id, revision, ...result } = response.data;
+			const first = (forkAt ? text : (prefix[0]?.text ?? text)).replace(/\s+/g, " ").trim().slice(0, 75);
+			cache.setQueryData<Conversation>(conversationKey(email, id), {
+				id,
+				revision,
+				title: forkAt || !active?.revision ? first || "政策對話" : active.title,
+				branched: Boolean(forkAt || active?.branched),
+				turns: [...prefix, { ...turn, result }]
+			});
+			if (id !== conversationId) {
+				openedConversation.current = id;
+				navigate(location.pathname + "?conversation=" + encodeURIComponent(id), { replace: !active });
+			}
+			void cache.invalidateQueries({ queryKey: ["account", "history"] });
 			if (!choice) {
 				setDescription("");
 				setImage(undefined);
@@ -482,11 +503,11 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			if (result.state === "generate" && result.plan) {
 				currentRequest.current = null;
 				setPending(undefined);
-				await generate(result.plan);
+				await generate(result.plan, { id, revision });
 			}
 		} catch {
 			if (!request.signal.aborted) {
-				setFailedTurn(turn);
+				if (!forkAt) setFailedTurn(turn);
 				setError({ message: "暫時無法使用" });
 			}
 		} finally {
@@ -496,21 +517,37 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	}
 
 	const lastTurn = pending ?? failedTurn;
-	const messages = lastTurn ? [...turns, lastTurn] : turns;
+	const messages = lastTurn ? [...turns.slice(0, pending?.forkAt), lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
 	const label = started ? "補充說明" : inputLabel;
 	function leaveConversation() {
 		currentRequest.current?.abort();
 		currentRequest.current = null;
 		transitionContent(() => {
-			setStarted(false);
-			setTurns([]);
+			setComposing(false);
+			if (conversationId) navigate("/", { replace: true });
 			setPending(undefined);
 			setFailedTurn(undefined);
 			setError(undefined);
 			setGeneration(undefined);
 			window.scrollTo(0, 0);
 		}, ".analysis-layout");
+	}
+	if (conversationId && !composing && !active) {
+		return (
+			<>
+				<Header back>政策對話</Header>
+				{!email && !account.isPending ? (
+					<Link className="primary" to="/login" state={{ returnTo: location.pathname + location.search }}>
+						請先登入
+					</Link>
+				) : conversation.isError ? (
+					<p role="alert">{conversation.error.message}</p>
+				) : (
+					<p role="status">正在開啟對話…</p>
+				)}
+			</>
+		);
 	}
 	return (
 		<div className={started ? "analysis-layout analysis-started" : "analysis-layout"}>
@@ -522,7 +559,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 				</header>
 			) : (
 				<Header back backLabel={home ? "返回首頁" : undefined} onBack={home ? leaveConversation : undefined}>
-					{pending || (generation && !generation.error) ? "分析中" : "新的分析"}
+					{pending || (generation && !generation.error) ? "分析中" : active?.branched ? "分支對話" : active ? "政策對話" : "新的分析"}
 				</Header>
 			)}
 			<div
@@ -538,6 +575,12 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 				}}
 			>
 				<div className="conversation-messages" ref={messageList}>
+					{active?.legacyResult && (
+						<section className="conversation-answer">
+							<p>這筆舊紀錄保留了分析結果。當時的對話訊息未儲存。</p>
+							<PolicyLink policy={active.legacyResult} conversation />
+						</section>
+					)}
 					{messages.map(({ text, image, result, generatedPageId }, index) => (
 						<div className="conversation-turn" key={index}>
 							<div className="surface conversation-user">
@@ -548,9 +591,16 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
 									<h2>{result.question.prompt}</h2>
+									{index < turns.length - 1 && <p className="metadata">另選一項可開啟新分支，原對話會保留。</p>}
 									<div className="cards">
 										{result.question.choices.map(choice => (
-											<button className="surface choice" key={choice.id} type="button" disabled={busy || readingImage || index !== turns.length - 1} onClick={() => void submit(choice)}>
+											<button
+												className="surface choice"
+												key={choice.id}
+												type="button"
+												disabled={busy || readingImage || turns[index + 1]?.text === choice.label}
+												onClick={() => void submit(choice, index < turns.length - 1 ? index + 1 : undefined)}
+											>
 												{choice.label}
 												<Icon name="next" />
 											</button>
@@ -578,12 +628,12 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									</Link>
 								</section>
 							)}
-							{result?.state === "generate" && result.plan && !generatedPageId && index === turns.length - 1 && (
+							{result?.state === "generate" && result.plan && !generatedPageId && index === turns.length - 1 && active?.revision && (
 								<div className="conversation-answer">
 									{generation ? (
-										<GenerationProgress state={generation} reply={result.reply} onRetry={() => void generate(result.plan!)} />
+										<GenerationProgress state={generation} reply={result.reply} onRetry={() => void generate(result.plan!, { id: active.id, revision: active.revision! })} />
 									) : (
-										<button className="secondary" type="button" disabled={busy} onClick={() => void generate(result.plan!)}>
+										<button className="secondary" type="button" disabled={busy} onClick={() => void generate(result.plan!, { id: active.id, revision: active.revision! })}>
 											重新開始生成
 										</button>
 									)}
@@ -681,7 +731,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					}}
 				/>
 			</form>
-			{home && !started && <HomeExtras showHistory={Boolean(account.data)} />}
+			{home && !started && <HomeExtras email={email} />}
 		</div>
 	);
 }

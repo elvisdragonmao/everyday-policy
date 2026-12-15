@@ -5,6 +5,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
+import { attachGeneratedPage, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
 const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false, CODEX_HOME: undefined, ADMIN_MASTER_PASSWORD: "local-web-api-test-password" };
@@ -103,6 +104,50 @@ test("the session check is anonymous but analysis requires a valid session", asy
 	expect(analysis.statusCode).toBe(401);
 	expect(analysis.json()).toMatchObject({ code: "sign_in" });
 	expect(analysis.headers["x-policy-analysis-source"]).toBeUndefined();
+});
+
+test("conversation branches keep the original and check ownership and revision", async () => {
+	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
+	const owner = rows[0]!.id;
+	const first = await saveTurn(
+		db,
+		owner,
+		undefined,
+		[],
+		{
+			text: "想查一件生活政策",
+			result: {
+				state: "clarify",
+				question: {
+					prompt: "你想查哪一項？",
+					choices: [
+						{ id: "a", label: "A" },
+						{ id: "b", label: "B" }
+					]
+				},
+				policies: []
+			}
+		},
+		false,
+		"text"
+	);
+	const prefix = await readConversation(db, owner, first!.id);
+	expect(prefix?.turns).toHaveLength(1);
+	const original = await saveTurn(db, owner, prefix, prefix!.turns, { text: "A", result: { state: "no_match", policies: [] } }, false, "text");
+	expect(original).toMatchObject({ id: first!.id, revision: 2 });
+	expect(await saveTurn(db, owner, prefix, prefix!.turns, { text: "stale", result: { state: "no_match", policies: [] } }, false, "text")).toBeUndefined();
+	const branch = await saveTurn(db, owner, prefix, prefix!.turns, { text: "B", result: { state: "generate", policies: [] } }, true, "text");
+	expect(branch!.id).not.toBe(first!.id);
+	const savedBranch = await readConversation(db, owner, branch!.id);
+	expect(savedBranch?.parent_id).toBe(first!.id);
+	expect(await attachGeneratedPage(db, owner, savedBranch!, "page-42")).toBe(2);
+	const detail = await app.inject({ url: "/api/account/conversations/" + branch!.id, headers: { cookie } });
+	expect(detail.json()).toMatchObject({ branched: true, turns: [{ text: "想查一件生活政策" }, { text: "B", generatedPageId: "page-42" }] });
+	const detailOriginal = await app.inject({ url: "/api/account/conversations/" + first!.id, headers: { cookie } });
+	expect(detailOriginal.json().turns.map((turn: { text: string }) => turn.text)).toEqual(["想查一件生活政策", "A"]);
+	expect(await readConversation(db, "0", branch!.id)).toBeUndefined();
+	const history = await app.inject({ url: "/api/account/history", headers: { cookie } });
+	expect(history.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: first!.id, branched: false }), expect.objectContaining({ id: branch!.id, branched: true })]));
 });
 
 test("follow membership remains available beyond the first hundred rows", async () => {

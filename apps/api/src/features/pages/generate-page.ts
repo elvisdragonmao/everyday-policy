@@ -1,10 +1,12 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import { policyCategories } from "@everyday-policy/contracts";
 import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
 import { runNative, type NativeEvent } from "../ai/native.js";
 import { readPrompt, readPromptJson } from "../ai/prompts.js";
 import { choiceFor } from "../ai/settings.js";
-import { pageWithPhoto, readPhotos } from "../policies/photo-covers.js";
+import { findQuestionCover } from "../policies/commons-photo.js";
+import { pageWithPhoto } from "../policies/photo-covers.js";
 import { assemblePage } from "./assemble.js";
 import { generatedPageSchema, jsonSchema } from "./schema.js";
 import { publishedQuestionId, questionPublicationKey, saveQuestionPage } from "./store.js";
@@ -39,7 +41,7 @@ function progressReporter(report: (event: Event) => void) {
  * Write, check and save one question page from an analysis plan. The web flow (routes.ts) and programs
  * (pipeline.ts, `pnpm policy page`) both come here. `accountId` is the requesting user, or null for a program.
  */
-export async function generateQuestionPage(db: Pool, plan: Plan, accountId: string | null, options: { signal?: AbortSignal; report?: (event: Event) => void } = {}) {
+export async function generateQuestionPage(db: Pool, plan: Plan, accountId: string | null, options: { signal?: AbortSignal; report?: (event: Event) => void; photoStorage?: S3Client } = {}) {
 	const { signal } = options;
 	const publicationKey = questionPublicationKey(plan);
 	const existing = await publishedQuestionId(db, publicationKey);
@@ -77,7 +79,18 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 	if (!parsed.success) throw new Error(`Model output does not match the page schema: ${parsed.error.issues[0]?.message ?? "invalid"}`);
 
 	report({ type: "progress", stage: "photo", percent: 86, message: "尋找政策主題照片" });
-	const photos = await readPhotos(db);
+	const cover =
+		options.photoStorage &&
+		(await findQuestionCover(
+			db,
+			options.photoStorage,
+			{
+				title: parsed.data.title,
+				category: parsed.data.category,
+				queries: parsed.data.coverQueries?.length ? parsed.data.coverQueries : [parsed.data.title]
+			},
+			signal
+		));
 	report({ type: "progress", stage: "checking", percent: 92, message: "檢查引用與數據" });
 	let built: Awaited<ReturnType<typeof assemblePage>> | undefined;
 	const id = await saveQuestionPage(db, {
@@ -93,7 +106,7 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 		createdBy: accountId,
 		build: async reserved => {
 			built = await assemblePage(db, reserved, parsed.data, { asOf, state: plan.intent === "overview" ? "議題概覽" : "議題分析" });
-			return pageWithPhoto(built.page, photos);
+			return pageWithPhoto(built.page, cover);
 		}
 	});
 	const removed = built!.removed;

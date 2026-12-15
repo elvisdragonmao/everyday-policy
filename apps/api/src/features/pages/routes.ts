@@ -1,3 +1,4 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 import { isPolicyCategory } from "@everyday-policy/contracts";
 import type { FastifyInstance } from "fastify";
 import type { Pool } from "pg";
@@ -5,7 +6,8 @@ import { markFailure } from "../../telemetry.js";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { NativeRunError } from "../ai/native.js";
-import { pageWithPhoto, readPhotos } from "../policies/photo-covers.js";
+import { pageWithPhoto } from "../policies/photo-covers.js";
+import { attachGeneratedPage, readConversation } from "./conversations.js";
 import { generateQuestionPage } from "./generate-page.js";
 import { registerReactions } from "./reactions.js";
 import { pageKey, questionPage } from "./store.js";
@@ -15,14 +17,14 @@ const maxRunning = 2;
 /** Pages one account may generate per day. */
 const dailyLimit = 10;
 
-export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers = false) {
+export function registerPageRoutes(app: FastifyInstance, db: Pool, photoStorage?: S3Client) {
 	const running = new Set<string>();
 	registerReactions(app, db, "pages", async id => /^[1-9]\d{0,17}$/.test(id) && questionPage(db, id));
 
 	app.get<{ Params: { id: string } }>("/api/pages/:id", async (request, reply) => {
 		const page = await questionPage(db, request.params.id);
 		if (!page) return problem(reply, 404, "page_missing", "找不到這個分析頁");
-		return reply.send(photoCovers ? pageWithPhoto(page, await readPhotos(db)) : page);
+		return reply.send(pageWithPhoto(page));
 	});
 
 	/**
@@ -32,7 +34,12 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers =
 	app.post("/api/pages", { config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (request, reply) => {
 		const account = await currentAccount(db, request);
 		if (!account) return problem(reply, 401, "sign_in", "請先登入");
-		const plan = readModel("PagePlan", request.body);
+		const submitted = readModel("PageGenerationRequest", request.body);
+		if (!submitted) return problem(reply, 400, "plan", "分析範圍有誤，請重新分析");
+		const conversation = submitted.conversationId ? await readConversation(db, account.id, submitted.conversationId) : undefined;
+		if (submitted.conversationId && !conversation) return problem(reply, 404, "conversation_missing", "找不到這段對話");
+		if (conversation && conversation.revision !== submitted.revision) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
+		const plan = conversation ? conversation.turns.at(-1)?.result.plan : submitted;
 		if (!plan || !isPolicyCategory(plan.category) || plan.policyIds.some(id => !/^[1-9]\d{0,18}$/.test(id))) return problem(reply, 400, "plan", "分析範圍有誤，請重新分析");
 		if (running.has(account.id)) return problem(reply, 409, "generating", "你已經有一頁正在生成");
 		if (running.size >= maxRunning) return problem(reply, 429, "busy", "目前生成的人較多，請稍後再試");
@@ -51,10 +58,16 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoCovers =
 			if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.write(JSON.stringify(event) + "\n");
 		};
 		try {
-			const id = await generateQuestionPage(db, plan, account.id, { signal: controller.signal, report: send });
-			await db.query("INSERT INTO app_analysis (account_id, title, input, question_page_id) VALUES ($1, $2, 'text', $3)", [account.id, plan.title, id]);
+			const id = await generateQuestionPage(db, plan, account.id, { signal: controller.signal, report: send, photoStorage });
+			const revision = conversation ? await attachGeneratedPage(db, account.id, conversation, pageKey(id)) : undefined;
+			if (conversation && !revision) {
+				const errorId = markFailure(reply, "conversation_changed", "checking");
+				send({ type: "error", errorId, message: "對話已更新，請重新開啟再試。" });
+				return;
+			}
+			if (!conversation) await db.query("INSERT INTO app_analysis (account_id, title, input, question_page_id) VALUES ($1, $2, 'text', $3)", [account.id, plan.title, id]);
 			send({ type: "progress", stage: "checking", percent: 100, message: "完成" });
-			send({ type: "done", pageId: pageKey(id) });
+			send({ type: "done", pageId: pageKey(id), revision });
 		} catch (error) {
 			if (!controller.signal.aborted) {
 				request.log.error({ err: error }, "Page generation failed");

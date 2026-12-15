@@ -1,3 +1,4 @@
+import type { S3Client } from "@aws-sdk/client-s3";
 /**
  * The question-to-page pipeline for programs: the same analysis and generation the web chat uses
  * (scope.ts, generate-page.ts), without a browser or a signed-in user. `pnpm policy analyze | page | pages
@@ -17,6 +18,7 @@ type Event = ApiModels["GenerationEvent"];
 export type Turn = { said: string; result: Result };
 
 export type Options = {
+	photoStorage?: S3Client;
 	/** Answers to give, in order, when analysis asks a clarifying question (matched to a choice label when one fits). */
 	answers?: string[];
 	/** When questions remain unanswered, skip them and generate with stated assumptions, as「直接幫我整理」does. */
@@ -53,7 +55,7 @@ export async function analyzeConversation(db: Pool, question: string, options: O
 		const answer = answers.shift();
 		if (answer === undefined && !options.force) return turns;
 		const choice = answer === undefined ? result.question.choices.find(item => item.id === generateChoice) : result.question.choices.find(item => sameText(item.label, answer));
-		context.push({ role: "user", text: said.slice(0, 600) }, { role: "assistant", text: result.question.prompt.slice(0, 600) });
+		context.push({ role: "user", text: said.slice(0, 600) }, { role: "assistant", text: result.question.prompt.slice(0, 600), state: "clarify" });
 		said = choice?.label ?? answer!;
 		chosen = choice?.id;
 	}
@@ -77,7 +79,7 @@ export async function pageFromQuestion(db: Pool, question: string, options: Opti
 		return { state: "existing", pageId: id, url: pagePath(id), turns };
 	}
 	if (last.state !== "generate" || !last.plan) return { state: "no_match", turns };
-	const id = pageKey(await generateQuestionPage(db, last.plan, null, { signal: options.signal, report: options.report }));
+	const id = pageKey(await generateQuestionPage(db, last.plan, null, { signal: options.signal, report: options.report, photoStorage: options.photoStorage }));
 	return { state: "created", pageId: id, url: pagePath(id), turns };
 }
 
@@ -90,7 +92,9 @@ export type EvalCase = { name: string; conversation: string[]; expect: Result["s
 
 /** Analysis only, for a fixed conversation (no answers are invented): the decision on its last user message. */
 export async function analyzeFixed(db: Pool, conversation: string[], signal?: AbortSignal) {
-	const context: ApiModels["AnalysisTurn"][] = conversation.slice(0, -1).map((text, index) => ({ role: index % 2 ? "assistant" : "user", text: text.slice(0, 600) }));
+	const context: ApiModels["AnalysisTurn"][] = conversation
+		.slice(0, -1)
+		.map((text, index) => ({ role: index % 2 ? "assistant" : "user", state: index % 2 ? "clarify" : undefined, text: text.slice(0, 600) }));
 	const said = conversation.at(-1)!;
 	return analyzeScope(db, new Catalog(db, false), { description: said, input: "text", context: context.slice(-8) }, signal ?? new AbortController().signal);
 }

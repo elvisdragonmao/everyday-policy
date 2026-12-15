@@ -297,6 +297,19 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 								) : (
 									page.cover.credit
 								)}
+								{page.cover.license && (
+									<>
+										{" · "}
+										{page.cover.licenseUrl ? (
+											<a href={page.cover.licenseUrl} target="_blank" rel="noreferrer">
+												{page.cover.license}
+											</a>
+										) : (
+											page.cover.license
+										)}
+										{" · 已縮放並轉為 AVIF"}
+									</>
+								)}
 							</figcaption>
 						)}
 					</figure>

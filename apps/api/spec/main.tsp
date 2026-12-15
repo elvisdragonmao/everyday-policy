@@ -53,6 +53,9 @@ model Credentials {
 }
 
 model HistoryItem {
+  id: string;
+  branched?: boolean;
+  legacy?: boolean;
   title: string;
   policyId?: string;
   tags: string[];
@@ -73,6 +76,7 @@ namespace Account {
   @useAuth(Session) @get @route("/me") op me(): Profile | Unauthorized;
   @useAuth(Session | NoAuth) @get @route("/session") op session(): { account?: Profile } | Unavailable;
   @useAuth(Session) @get @route("/history") op history(): HistoryItem[] | Unauthorized;
+  @useAuth(Session) @get @route("/conversations/{id}") op conversation(@path id: string): Conversation | Unauthorized | NotFound;
 }
 
 model PolicyCover {
@@ -80,6 +84,8 @@ model PolicyCover {
   alt: string;
   credit?: string;
   creditUrl?: url;
+  license?: string;
+  licenseUrl?: url;
 }
 
 model PolicyCard {
@@ -187,6 +193,10 @@ model AnalysisRequest {
   input: "text" | "voice";
   @maxItems(3) answers?: string[];
   @maxItems(8) context?: AnalysisTurn[];
+  conversationId?: string;
+  @minValue(1) revision?: int32;
+  /** Number of turns to retain from the parent when starting a branch at a clarification. */
+  @minValue(1) forkAt?: int32;
 }
 
 /** What a generated page will cover: decided by analysis, sent back unchanged to start generation. */
@@ -233,12 +243,35 @@ model ScopeDimensions {
 }
 
 model AnalysisResult {
+  conversationId?: string;
+  @minValue(1) revision?: int32;
   @maxLength(150) reply?: string;
   state: "clarify" | "results" | "no_match" | "generate";
   question?: FocusQuestion;
   policies: PolicyCard[];
   plan?: PagePlan;
   scope?: ScopeReport;
+}
+
+model ConversationTurn {
+  text: string;
+  result: AnalysisResult;
+  generatedPageId?: string;
+}
+
+model Conversation {
+  id: string;
+  title: string;
+  @minValue(1) revision?: int32;
+  branched?: boolean;
+  turns: ConversationTurn[];
+  legacyResult?: PolicyCard;
+}
+
+model PageGenerationRequest {
+  ...PagePlan;
+  conversationId?: string;
+  @minValue(1) revision?: int32;
 }
 
 /** One line of the generation stream (application/x-ndjson). */
@@ -249,6 +282,7 @@ model GenerationEvent {
   message?: string;
   errorId?: string;
   pageId?: string;
+  @minValue(1) revision?: int32;
 }
 
 enum PolicyReaction { care, indifferent }
@@ -283,14 +317,14 @@ op photoCover(@path key: string, @header ifNoneMatch?: string):
 
 @tag("分析")
 @post @route("/analysis") @useAuth(Session)
-op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | PayloadTooLarge | TooManyRequests | Unavailable;
+op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | NotFound | Conflict | PayloadTooLarge | TooManyRequests | Unavailable;
 
 @tag("分析頁")
 @route("/pages")
 namespace Pages {
   @useAuth(Session) @post
-  op generate(@body plan: PagePlan): { @header contentType: "application/x-ndjson"; @body events: GenerationEvent; }
-    | BadRequest | Unauthorized | Conflict | TooManyRequests | Unavailable;
+  op generate(@body plan: PageGenerationRequest): { @header contentType: "application/x-ndjson"; @body events: GenerationEvent; }
+    | BadRequest | Unauthorized | NotFound | Conflict | TooManyRequests | Unavailable;
   @get @route("/{id}") op get(@path id: string): PolicyPage | NotFound | Unavailable;
   @useAuth(Session | NoAuth) @get @route("/{id}/reaction")
   op reaction(@path id: string): ReactionStatus | NotFound;
@@ -612,5 +646,5 @@ namespace Admin {
   @useAuth(AdminSession) @get @route("/providers/{provider}/models")
   op availableModels(@path provider: Provider): AiModelOption[] | Unauthorized | Conflict | Unavailable;
   @useAuth(AdminSession) @post @route("/models/test")
-  op testModel(@body setting: AiTaskSetting): AiTestResult | BadRequest | Unauthorized | Conflict | TooManyRequests | Unavailable;
+  op testModel(@body setting: AiTaskSetting): AiTestResult | BadRequest | Unauthorized | NotFound | Conflict | TooManyRequests | Unavailable;
 }
