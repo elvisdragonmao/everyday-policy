@@ -11,6 +11,7 @@ import { attachGeneratedPage, readConversation } from "./conversations.js";
 import { generateQuestionPage } from "./generate-page.js";
 import { registerReactions } from "./reactions.js";
 import { pageKey, questionPage } from "./store.js";
+import { hasPolicyTopic } from "./topic.js";
 
 /** Pages generating at once across all users: they share one AI account. */
 const maxRunning = 2;
@@ -41,6 +42,7 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoStorage?
 		if (conversation && conversation.revision !== submitted.revision) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
 		const plan = conversation ? conversation.turns.at(-1)?.result.plan : submitted;
 		if (!plan || !isPolicyCategory(plan.category) || plan.policyIds.some(id => !/^[1-9]\d{0,18}$/.test(id))) return problem(reply, 400, "plan", "分析範圍有誤，請重新分析");
+		if (!hasPolicyTopic(plan.title) || !hasPolicyTopic(plan.question)) return problem(reply, 400, "topic_missing", "請先說明你最想了解的政策問題，再開始生成。");
 		if (running.has(account.id)) return problem(reply, 409, "generating", "你已經有一頁正在生成");
 		if (running.size >= maxRunning) return problem(reply, 429, "busy", "目前生成的人較多，請稍後再試");
 		const { rows } = await db.query<{ count: number }>("SELECT count(*)::int AS count FROM question_page WHERE created_by=$1 AND created_at > now() - interval '1 day'", [account.id]);

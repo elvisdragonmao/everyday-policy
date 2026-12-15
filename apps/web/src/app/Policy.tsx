@@ -5,7 +5,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "rea
 import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { Link, useNavigate } from "./motion";
-import { BackButton, EditorialPolicyCard, Icon, SourceLabel, SourceLink } from "./parts";
+import { BackButton, EditorialPolicyCard, Icon, SourceLabel, SourceLink, UnsplashCredit } from "./parts";
 
 type Page = Models["PolicyPage"];
 const PolicyDiagram = lazy(() => import("./PolicyDiagram"));
@@ -292,29 +292,35 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 				{page.cover && (
 					<figure className="policy-photo">
 						<img className="cover" src={page.cover.src} alt={page.cover.alt} />
-						{page.cover.credit && (
+						{page.cover.provider === "unsplash" ? (
 							<figcaption className="metadata">
-								{page.cover.src.startsWith("/api/photo-covers/") && "主題照片 · "}
-								{page.cover.creditUrl ? (
-									<a href={page.cover.creditUrl} target="_blank" rel="noreferrer">
-										{page.cover.credit} ↗
-									</a>
-								) : (
-									page.cover.credit
-								)}
-								{page.cover.license && (
-									<>
-										{" · "}
-										{page.cover.licenseUrl ? (
-											<a href={page.cover.licenseUrl} target="_blank" rel="noreferrer" title={page.cover.src.startsWith("/api/photo-covers/") ? "網站版調整了圖片尺寸與格式" : undefined}>
-												{page.cover.license}
-											</a>
-										) : (
-											page.cover.license
-										)}
-									</>
-								)}
+								主題照片 · <UnsplashCredit cover={page.cover} />
 							</figcaption>
+						) : (
+							page.cover.credit && (
+								<figcaption className="metadata">
+									{page.cover.src.startsWith("/api/photo-covers/") && "主題照片 · "}
+									{page.cover.creditUrl ? (
+										<a href={page.cover.creditUrl} target="_blank" rel="noreferrer">
+											{page.cover.credit} ↗
+										</a>
+									) : (
+										page.cover.credit
+									)}
+									{page.cover.license && (
+										<>
+											{" · "}
+											{page.cover.licenseUrl ? (
+												<a href={page.cover.licenseUrl} target="_blank" rel="noreferrer" title={page.cover.src.startsWith("/api/photo-covers/") ? "網站版調整了圖片尺寸與格式" : undefined}>
+													{page.cover.license}
+												</a>
+											) : (
+												page.cover.license
+											)}
+										</>
+									)}
+								</figcaption>
+							)
 						)}
 					</figure>
 				)}

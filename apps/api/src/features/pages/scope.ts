@@ -15,11 +15,12 @@ import type { Catalog } from "../policies/catalog.js";
 import { jsonSchema, scopeSchema, type ScopeEstimate } from "./schema.js";
 import { searchQuestionPages } from "./store.js";
 import { searchPolicies } from "./tools.js";
+import { hasPolicyTopic, isGenerationCommand } from "./topic.js";
 
 type Input = ApiModels["AnalysisRequest"];
 type Result = ApiModels["AnalysisResult"];
 
-/** Choice that skips further questions and generates with stated assumptions. */
+/** Choice that skips additional questions after the topic is established. */
 export const generateChoice = "__generate__";
 
 const dimension = z.number().min(0);
@@ -58,24 +59,21 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 	// U(q) = G(q) - λF(q): one multiple-choice question has the same friction on every turn.
 	const utility = askable ? estimate.clarification.expectedReduction - rules.questionFriction : 0;
 
-	const unclearGoal = estimate.intent === "unspecified" || estimate.dimensions.ambiguity > rules.maxAmbiguity;
+	const ready =
+		estimate.intent !== "unspecified" &&
+		estimate.intentConfidence >= rules.minIntentConfidence &&
+		estimate.dimensions.ambiguity <= rules.maxAmbiguity &&
+		hasPolicyTopic(estimate.title) &&
+		hasPolicyTopic(estimate.normalizedIssue);
 	const checks: [Rule, boolean, Decision][] = [
 		["not_relevant", !estimate.relevant, "no_match"],
-		["duplicate", context.duplicate && !unclearGoal, "duplicate"],
+		["needs_topic", !ready, "clarify"],
+		["duplicate", context.duplicate, "duplicate"],
 		["user_skipped", context.forced, "generate"],
-		["overview", estimate.intent === "overview" && !unclearGoal, "generate"],
-		[
-			"clear_and_fits",
-			!unclearGoal &&
-				estimate.intentConfidence >= rules.minIntentConfidence &&
-				estimate.dimensions.ambiguity <= rules.maxAmbiguity &&
-				load <= rules.maxLoadRatio &&
-				coverage >= rules.minCoverage &&
-				score < rules.broadScore,
-			"generate"
-		],
+		["overview", estimate.intent === "overview", "generate"],
+		["clear_and_fits", load <= rules.maxLoadRatio && coverage >= rules.minCoverage && score < rules.broadScore, "generate"],
 		["turn_limit", context.turns >= rules.maxClarifyingTurns, "generate"],
-		["useful_question", askable && (unclearGoal || utility >= rules.minQuestionUtility), "clarify"],
+		["useful_question", askable && utility >= rules.minQuestionUtility, "clarify"],
 		["no_useful_question", true, "generate"]
 	];
 	const [rule, , decision] = checks.find(([, applies]) => applies)!;
@@ -85,6 +83,8 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 	return {
 		decision,
 		intent,
+		canSkip: ready && estimate.relevant,
+		canAsk: askable && context.turns < rules.maxClarifyingTurns,
 		report: {
 			score: round(score, 1),
 			loadRatio: round(load),
@@ -127,9 +127,13 @@ export function guideBereavement(estimate: ScopeEstimate, description: string, h
 
 export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, signal: AbortSignal): Promise<Result> {
 	const answers = input.answers ?? [];
-	const forced = answers.includes(generateChoice);
-	const history = activeInquiry(input.context ?? []);
-	const query = [input.description, ...answers.filter(answer => answer !== generateChoice), ...history.filter(turn => turn.role === "user").map(turn => turn.text)].join(" ").trim();
+	const isControl = isGenerationCommand(input.description);
+	const description = isControl ? "" : input.description.trim();
+	const forced = isControl || answers.includes(generateChoice);
+	const history = activeInquiry(input.context ?? []).filter(turn => turn.role !== "user" || !isGenerationCommand(turn.text));
+	const query = [description, ...answers.filter(answer => answer !== generateChoice), ...history.filter(turn => turn.role === "user").map(turn => turn.text)].join(" ").trim();
+	const topicPrompt = "你可以先說一件想了解的事，例如遇到什麼狀況，或想查哪項補助、資格或辦理方式。";
+	if (!query && !input.image) return { state: "clarify", reply: topicPrompt, policies: [] };
 
 	const [policies, questionPages] = await Promise.all([searchPolicies(db, query, 15), searchQuestionPages(db, query, 6)]);
 	const policyPages = (await Promise.all(policies.filter(policy => policy.hasPage).map(policy => catalog.page(policy.id)))).flatMap(page => (page ? [page.policy] : []));
@@ -140,37 +144,41 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	];
 
 	const [choice, prompt, rules] = await Promise.all([choiceFor(db, "analysis"), readPrompt("analysis.md", { categories: policyCategories.join("、") }), readScopeRules()]);
-	const conversation = [...history, { role: "user" as const, text: input.description }];
+	const conversation = description ? [...history, { role: "user" as const, text: description }] : history;
 	const raw = await runNative(
 		choice.provider,
 		prompt.text +
 			"\n\n" +
 			JSON.stringify({
 				conversation,
+				generationRequested: forced,
 				candidatePolicies: policies.map(({ id, name, summary }) => ({ id, name, summary: summary ?? "" })),
 				existingPages: existing
 			}),
 		{ model: choice.model, effort: choice.effort, schema: jsonSchema(scopeSchema), timeoutMs: 60_000, signal, trace: "analysis", image: input.image }
 	);
 	const originalEstimate = scopeSchema.parse(raw);
-	const estimate = forced ? originalEstimate : guideBereavement(originalEstimate, input.description, history);
+	const estimate = guideBereavement(originalEstimate, description, history);
 	const reply = estimate.reply.trim() || "我會依照你提到的情況，整理相關政策。";
 
 	const candidateIds = new Set(policies.map(policy => policy.id));
 	const clusters = estimate.clusters.map(cluster => ({ ...cluster, policyIds: cluster.policyIds.filter(id => candidateIds.has(id)) }));
 	const duplicate = cards.get(estimate.duplicateOf.trim());
 	const turns = history.filter(turn => turn.role === "assistant" && turn.state === "clarify").length;
-	const { decision, intent, report: scope } = decide({ ...estimate, clusters }, { turns, forced, duplicate: Boolean(duplicate) }, rules);
+	const { decision, intent, canSkip, canAsk, report: scope } = decide({ ...estimate, clusters }, { turns, forced, duplicate: Boolean(duplicate) }, rules);
 	await writeTrace("analysis-decision", { promptVersion: prompt.version, rules, conversation, turns, forced, estimate, decision, scope });
 
 	if (decision === "no_match") return { state: "no_match", reply: estimate.reply.trim() || undefined, policies: [], scope };
 	if (decision === "duplicate") return { state: "results", reply, policies: [duplicate!], scope };
 	if (decision === "clarify") {
+		if (!canAsk) return { state: "clarify", reply: topicPrompt, policies: [], scope };
 		const options = [...new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean))].slice(0, 5);
+		const choices = options.map(option => ({ id: option, label: option }));
+		if (canSkip) choices.push({ id: generateChoice, label: "直接幫我整理" });
 		return {
 			state: "clarify",
-			reply,
-			question: { prompt: estimate.clarification.question.trim(), choices: [...options.map(option => ({ id: option, label: option })), { id: generateChoice, label: "直接幫我整理" }] },
+			reply: estimate.reply.trim() || undefined,
+			question: { prompt: estimate.clarification.question.trim(), choices },
 			policies: [],
 			scope
 		};
@@ -182,8 +190,8 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 		reply,
 		policies: [],
 		plan: {
-			title: (estimate.title.trim() || estimate.normalizedIssue.trim() || input.description).slice(0, 120),
-			question: (estimate.normalizedIssue.trim() || input.description).slice(0, 300),
+			title: estimate.title.trim().slice(0, 120),
+			question: estimate.normalizedIssue.trim().slice(0, 300),
 			...(estimate.aspect.trim() ? { aspect: estimate.aspect.trim() } : {}),
 			intent,
 			policyIds,

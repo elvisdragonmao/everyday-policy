@@ -59,7 +59,7 @@ function licenseFor(value: string) {
 
 const genericWords = new Set(["taiwan", "taipei", "photo", "image", "building", "public", "office", "center", "service", "ministry", "department", "administration", "台灣", "臺灣"]);
 
-function relevant(query: string, title: string, description: string) {
+export function matchesCoverQuery(query: string, title: string, description: string) {
 	const tokens = (text: string) =>
 		text
 			.toLowerCase()
@@ -134,7 +134,7 @@ async function search(lookup: Lookup, queries: string[], signal: AbortSignal) {
 			if (!photo?.thumburl || !allowedImageTypes.has(photo.mime) || (photo.thumbwidth ?? 0) < 500 || (photo.thumbheight ?? 0) < 300) return [];
 			const info = photo.extmetadata;
 			const description = excerpt(info.ImageDescription?.value ?? "");
-			if (info.Restrictions?.value || (mode !== "title" && !matchingQueries.some(query => relevant(query, candidate.title, description)))) return [];
+			if (info.Restrictions?.value || (mode !== "title" && !matchingQueries.some(query => matchesCoverQuery(query, candidate.title, description)))) return [];
 			const license = licenseFor(info.LicenseShortName?.value ?? "");
 			const author = excerpt(info.Attribution?.value ?? info.Artist?.value ?? "").slice(0, 220);
 			if (!license || (!author && license.license.startsWith("CC BY"))) return [];

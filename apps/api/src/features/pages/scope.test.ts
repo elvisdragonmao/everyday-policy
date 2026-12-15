@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import type { ScopeEstimate } from "./schema.js";
 import { activeInquiry, decide, guideBereavement, readScopeRules } from "./scope.js";
+import { hasPolicyTopic, isGenerationCommand } from "./topic.js";
 
 const rules = await readScopeRules();
 const context = { turns: 0, forced: false, duplicate: false };
@@ -31,13 +32,13 @@ describe("decide (prompts/scope-rules.json)", () => {
 
 	test("confidence alone is not enough when the model rates the question ambiguous", () => {
 		const unclear = estimate({ dimensions: { breadth: 1, ambiguity: rules.maxAmbiguity + 1, jurisdiction: 1, audience: 1, mechanism: 1, time: 0 } });
-		expect(decide(unclear, context, rules).report.rule).toBe("useful_question");
+		expect(decide(unclear, context, rules)).toMatchObject({ decision: "clarify", canSkip: false, report: { rule: "needs_topic" } });
 	});
 
 	test("a later question is judged the same way as the first", () => {
 		const vague = estimate({ intentConfidence: 0.5 });
 		for (const turns of [0, 1, 2]) expect(decide(vague, { ...context, turns }, rules).decision).toBe("clarify");
-		expect(decide(vague, { ...context, turns: rules.maxClarifyingTurns }, rules).report.rule).toBe("turn_limit");
+		expect(decide(vague, { ...context, turns: rules.maxClarifyingTurns }, rules)).toMatchObject({ decision: "clarify", canAsk: false, canSkip: false, report: { rule: "needs_topic" } });
 	});
 
 	test("a bare bereavement disclosure receives concrete options even if the model missed the policy connection", () => {
@@ -62,8 +63,11 @@ describe("decide (prompts/scope-rules.json)", () => {
 		expect(decide(ambiguous, { ...context, turns: 1, duplicate: true }, rules).decision).toBe("clarify");
 	});
 
-	test("a question that narrows too little is not asked", () => {
-		const vague = estimate({ intentConfidence: 0.5, clarification: { question: "你住哪裡？", options: ["北部", "南部"], expectedReduction: 0.2 } });
+	test("a question that narrows too little can be skipped when the topic is clear", () => {
+		const vague = estimate({
+			dimensions: { breadth: 4, ambiguity: 2, jurisdiction: 4, audience: 4, mechanism: 4, time: 4 },
+			clarification: { question: "你住哪裡？", options: ["北部", "南部"], expectedReduction: 0.2 }
+		});
 		expect(decide(vague, context, rules).report.rule).toBe("no_useful_question");
 	});
 
@@ -73,6 +77,18 @@ describe("decide (prompts/scope-rules.json)", () => {
 		const { report } = decide(broad, context, rules);
 		expect(report.score).toBeGreaterThanOrEqual(rules.broadScore);
 		expect(report.rule).toBe("useful_question");
+	});
+
+	test("skipping clarification any number of times cannot publish a placeholder", () => {
+		const pending = estimate({ title: "待確認的政策議題", normalizedIssue: "待釐清的政策問題" });
+		for (const turns of [0, 1, rules.maxClarifyingTurns, 8]) {
+			expect(decide(pending, { ...context, turns, forced: true, duplicate: true }, rules)).toMatchObject({ decision: "clarify", canSkip: false, report: { rule: "needs_topic" } });
+		}
+		expect(hasPolicyTopic("待確認的政策議題")).toBe(false);
+		expect(hasPolicyTopic("租金補貼：申請資格")).toBe(true);
+		expect(isGenerationCommand("直接幫我生成")).toBe(true);
+		expect(isGenerationCommand("先直接幫我整理。")).toBe(true);
+		expect(isGenerationCommand("幫我整理失業給付的申請條件")).toBe(false);
 	});
 
 	test("too many clusters for one page become an overview", () => {

@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, useState, type Ref } from "react";
 import { Navigate, useParams } from "react-router-dom";
 import { api, type Models } from "./api";
 import { DailyArt } from "./DailyArt";
+import { legalInsights } from "./legal-insights";
 import { Link, transitionContent, useNavigate } from "./motion";
 import { Button, cardPath, Header, SourceLink } from "./parts";
 
@@ -132,13 +133,19 @@ function QuizEntry({ question, to }: { question: Models["QuizQuestion"]; to: str
 }
 
 export function WaitingInsight() {
-	const content = useDaily("timeline").data;
-	if (content?.feature !== "timeline") return null;
+	const [index, setIndex] = useState(() => Math.floor(Math.random() * legalInsights.length));
+	const { topic, question, answer, source, url } = legalInsights[index]!;
 	return (
-		<aside className="surface daily-edition" aria-label="你知道嗎？">
-			<p className="metadata">你知道嗎？</p>
-			<h3>{content.data.home.title}</h3>
-			<p>{content.data.home.summary}</p>
+		<aside className="surface daily-edition waiting-insight" aria-label="你知道嗎？">
+			<p className="metadata">你知道嗎？ · {topic}</p>
+			<h3>{question}</h3>
+			<p>{answer}</p>
+			<div className="waiting-insight-actions">
+				<SourceLink source={{ url, publisher: source }} />
+				<button className="chip" type="button" onClick={() => setIndex(previous => (previous + 1) % legalInsights.length)}>
+					換一則
+				</button>
+			</div>
 		</aside>
 	);
 }

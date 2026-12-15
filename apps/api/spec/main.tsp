@@ -86,6 +86,7 @@ model PolicyCover {
   creditUrl?: url;
   license?: string;
   licenseUrl?: url;
+  provider?: "unsplash";
 }
 
 model PolicyCard {
@@ -229,7 +230,7 @@ model ScopeReport {
   /** The six 0-4 ratings behind the score. */
   dimensions: ScopeDimensions;
   /** Which decision rule applied first (apps/api/src/features/pages/scope.ts). */
-  rule: "not_relevant" | "duplicate" | "user_skipped" | "overview" | "clear_and_fits" | "turn_limit" | "useful_question" | "no_useful_question";
+  rule: "not_relevant" | "needs_topic" | "duplicate" | "user_skipped" | "overview" | "clear_and_fits" | "turn_limit" | "useful_question" | "no_useful_question";
   clusters: ScopeCluster[];
 }
 

@@ -7,9 +7,11 @@ import { readPrompt, readPromptJson } from "../ai/prompts.js";
 import { choiceFor } from "../ai/settings.js";
 import { findQuestionCover } from "../policies/commons-photo.js";
 import { pageWithPhoto } from "../policies/photo-covers.js";
+import { findUnsplashCover } from "../policies/unsplash-cover.js";
 import { assemblePage } from "./assemble.js";
 import { generatedPageSchema, jsonSchema } from "./schema.js";
 import { publishedQuestionId, questionPublicationKey, saveQuestionPage } from "./store.js";
+import { hasPolicyTopic } from "./topic.js";
 
 type Plan = ApiModels["PagePlan"];
 type Event = ApiModels["GenerationEvent"];
@@ -42,6 +44,7 @@ function progressReporter(report: (event: Event) => void) {
  * (pipeline.ts, `pnpm policy page`) both come here. `accountId` is the requesting user, or null for a program.
  */
 export async function generateQuestionPage(db: Pool, plan: Plan, accountId: string | null, options: { signal?: AbortSignal; report?: (event: Event) => void; photoStorage?: S3Client } = {}) {
+	if (!hasPolicyTopic(plan.title) || !hasPolicyTopic(plan.question)) throw new Error("Generation requires a concrete policy question");
 	const { signal } = options;
 	const publicationKey = questionPublicationKey(plan);
 	const existing = await publishedQuestionId(db, publicationKey);
@@ -78,20 +81,17 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 	const parsed = generatedPageSchema.safeParse(output);
 	if (!parsed.success) throw new Error(`Model output does not match the page schema: ${parsed.error.issues[0]?.message ?? "invalid"}`);
 
+	if (!hasPolicyTopic(parsed.data.title)) throw new Error("The generated title has no concrete topic");
+
 	report({ type: "progress", stage: "photo", percent: 86, message: "尋找政策主題照片" });
+	const photo = {
+		title: parsed.data.title,
+		category: parsed.data.category,
+		queries: parsed.data.coverQueries?.length ? parsed.data.coverQueries : [parsed.data.title],
+		categories: parsed.data.coverCategories
+	};
 	const cover =
-		options.photoStorage &&
-		(await findQuestionCover(
-			db,
-			options.photoStorage,
-			{
-				title: parsed.data.title,
-				category: parsed.data.category,
-				queries: parsed.data.coverQueries?.length ? parsed.data.coverQueries : [parsed.data.title],
-				categories: parsed.data.coverCategories
-			},
-			signal
-		));
+		(await findUnsplashCover(db, { ...photo, queries: parsed.data.coverQueries ?? [] }, signal)) ?? (options.photoStorage && (await findQuestionCover(db, options.photoStorage, photo, signal)));
 	report({ type: "progress", stage: "checking", percent: 92, message: "檢查引用與數據" });
 	let built: Awaited<ReturnType<typeof assemblePage>> | undefined;
 	const id = await saveQuestionPage(db, {

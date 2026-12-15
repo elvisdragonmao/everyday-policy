@@ -31,7 +31,8 @@ The analysis model only rates the question. The server then decides with these r
 | -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
 | `not_relevant`       | The model says it isn't about public policy                                                                                                     | No results                |
 | `duplicate`          | An existing page answers the same question                                                                                                      | Show that page            |
-| `user_skipped`       | The user chose「直接幫我整理」                                                                                                                  | Generate                  |
+| `needs_topic`        | The current intent, confidence or title is too uncertain to publish                                                                             | Ask for a concrete topic  |
+| `user_skipped`       | The topic is clear, and the user chose「直接幫我整理」                                                                                          | Generate                  |
 | `overview`           | The user explicitly wants an overview                                                                                                           | Generate an overview page |
 | `clear_and_fits`     | Confidence ≥ `minIntentConfidence`, ambiguity rating ≤ `maxAmbiguity`, load ≤ `maxLoadRatio`, coverage ≥ `minCoverage` and score < `broadScore` | Generate                  |
 | `turn_limit`         | The user has already answered `maxClarifyingTurns` questions                                                                                    | Generate with assumptions |

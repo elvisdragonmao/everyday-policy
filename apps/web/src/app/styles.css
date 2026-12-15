@@ -293,6 +293,19 @@ h4 {
 	background: var(--white);
 	overflow: hidden;
 }
+.editorial-with-credit {
+	display: grid;
+	grid-template-rows: 1fr auto;
+	min-width: 0;
+	gap: 4px;
+}
+.editorial-photo-credit {
+	padding-inline: 2px;
+	overflow-wrap: anywhere;
+}
+.editorial-photo-credit a:hover {
+	color: var(--green);
+}
 .editorial-cover {
 	display: grid;
 	position: relative;
@@ -2031,4 +2044,12 @@ body:has(.analysis-started) {
 	.admin-models .admin-task-controls {
 		grid-template-columns: minmax(0, 1fr);
 	}
+}
+
+.waiting-insight-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 14px;
 }

@@ -108,8 +108,22 @@ export function PolicyLink({ policy, conversation, onClick }: { policy: Models["
 	);
 }
 
-export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["PolicyCard"]; lead?: boolean }) {
+export function UnsplashCredit({ cover }: { cover: NonNullable<Models["PolicyCover"]> }) {
 	return (
+		<>
+			<a href={cover.creditUrl} target="_blank" rel="noreferrer">
+				{cover.credit}
+			</a>
+			{" · "}
+			<a href="https://unsplash.com/?utm_source=everyday_policy&utm_medium=referral" target="_blank" rel="noreferrer">
+				Unsplash
+			</a>
+		</>
+	);
+}
+
+export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["PolicyCard"]; lead?: boolean }) {
+	const card = (
 		<Link className={lead ? "editorial-card editorial-lead" : "editorial-card"} to={cardPath(policy.id)}>
 			<div className="editorial-cover">
 				{policy.cover ? <img src={policy.cover.src} alt={policy.cover.alt} loading={lead ? "eager" : "lazy"} decoding="async" /> : <FileTextIcon size={29} aria-hidden="true" />}
@@ -120,5 +134,14 @@ export function EditorialPolicyCard({ policy, lead = false }: { policy: Models["
 				{policy.summary && <p>{policy.summary}</p>}
 			</div>
 		</Link>
+	);
+	if (policy.cover?.provider !== "unsplash") return card;
+	return (
+		<div className="editorial-with-credit">
+			{card}
+			<div className="metadata editorial-photo-credit">
+				<UnsplashCredit cover={policy.cover} />
+			</div>
+		</div>
 	);
 }

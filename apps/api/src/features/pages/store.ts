@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { readModel, type ApiModels } from "../../validation.js";
 
+import { hasPolicyTopic } from "./topic.js";
+
 type Card = ApiModels["PolicyCard"];
 type Page = ApiModels["PolicyPage"];
 
@@ -22,7 +24,7 @@ type Row = { id: string; content_json: unknown; question: string; aspect: string
 
 function readPage(row: Row): Page | undefined {
 	const page = readModel("PolicyPage", row.content_json);
-	if (!page || page.policy.id !== pageKey(row.id)) return;
+	if (!page || page.policy.id !== pageKey(row.id) || !hasPolicyTopic(page.policy.title)) return;
 	const cover = page.cover ?? page.policy.cover;
 	if (cover && /^\/api\/photo-covers\/(?!commons-)/.test(cover.src)) {
 		return { ...page, cover: undefined, policy: { ...page.policy, cover: undefined } };

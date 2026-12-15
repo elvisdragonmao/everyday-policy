@@ -94,6 +94,17 @@ test("analysis reports an unavailable model without recording a turn or incremen
 	expect(rows).toEqual([{ analysis_count: 0, voice_count: 0 }]);
 });
 
+test("generation rejects a request without a policy topic", async () => {
+	const result = await app.inject({
+		method: "POST",
+		url: "/api/pages",
+		headers: { cookie },
+		payload: { title: "待確認的政策議題", question: "直接幫我整理", intent: "analysis", category: "其他", policyIds: [] }
+	});
+	expect(result.statusCode).toBe(400);
+	expect(result.json()).toMatchObject({ code: "topic_missing" });
+});
+
 test("the session check is anonymous but analysis requires a valid session", async () => {
 	const guest = await app.inject("/api/account/session");
 	expect(guest.statusCode).toBe(200);

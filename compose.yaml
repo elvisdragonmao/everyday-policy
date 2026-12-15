@@ -12,6 +12,7 @@ services:
       PGHOST: db
       COVER_S3_ENDPOINT: http://cover-storage:9000
       COVER_S3_CREDENTIALS_DIR: /run/cover-storage
+      UNSPLASH_ACCESS_KEY: ${UNSPLASH_ACCESS_KEY:-}
       DEMO_DATA: ${DEMO_DATA:-false}
       DEFAULT_AI_PROVIDER: ${DEFAULT_AI_PROVIDER:-codex}
       ADMIN_MASTER_PASSWORD: ${ADMIN_MASTER_PASSWORD:-}

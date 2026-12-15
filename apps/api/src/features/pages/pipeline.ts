@@ -55,6 +55,7 @@ export async function analyzeConversation(db: Pool, question: string, options: O
 		const answer = answers.shift();
 		if (answer === undefined && !options.force) return turns;
 		const choice = answer === undefined ? result.question.choices.find(item => item.id === generateChoice) : result.question.choices.find(item => sameText(item.label, answer));
+		if (answer === undefined && !choice) return turns;
 		context.push({ role: "user", text: said.slice(0, 600) }, { role: "assistant", text: result.question.prompt.slice(0, 600), state: "clarify" });
 		said = choice?.label ?? answer!;
 		chosen = choice?.id;
@@ -71,8 +72,13 @@ export type PageOutcome =
 export async function pageFromQuestion(db: Pool, question: string, options: Options = {}): Promise<PageOutcome> {
 	const turns = await analyzeConversation(db, question, options);
 	const last = turns.at(-1)!.result;
-	if (last.state === "clarify" && last.question) {
-		return { state: "clarify", question: last.question.prompt, choices: last.question.choices.filter(choice => choice.id !== generateChoice).map(choice => choice.label), turns };
+	if (last.state === "clarify") {
+		return {
+			state: "clarify",
+			question: last.question?.prompt ?? last.reply ?? "請補充想了解的政策問題",
+			choices: last.question?.choices.filter(choice => choice.id !== generateChoice).map(choice => choice.label) ?? [],
+			turns
+		};
 	}
 	if (last.state === "results" && last.policies[0]) {
 		const id = last.policies[0].id;
