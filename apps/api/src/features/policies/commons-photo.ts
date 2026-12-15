@@ -113,11 +113,12 @@ async function transcode(value: string, signal: AbortSignal) {
 		if (size > maxImageBytes) return;
 		parts.push(Buffer.from(part));
 	}
-	return sharp(Buffer.concat(parts), { limitInputPixels: 16_000_000 })
-		.autoOrient()
-		.resize({ width: 960, height: 720, fit: "inside", withoutEnlargement: true })
-		.avif({ quality: 75, effort: 4 })
-		.toBuffer();
+	const body = Buffer.concat(parts);
+	const jpeg = body[0] === 0xff && body[1] === 0xd8 && body[2] === 0xff;
+	const png = body.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+	const webp = body.toString("ascii", 0, 4) === "RIFF" && body.toString("ascii", 8, 12) === "WEBP";
+	if (!jpeg && !png && !webp) return;
+	return sharp(body, { limitInputPixels: 16_000_000 }).autoOrient().resize({ width: 960, height: 720, fit: "inside", withoutEnlargement: true }).avif({ quality: 75, effort: 4 }).toBuffer();
 }
 
 export async function findQuestionCover(db: Pool, storage: S3Client, input: { title: string; category: string; queries: string[] }, signal?: AbortSignal): Promise<Cover | undefined> {
