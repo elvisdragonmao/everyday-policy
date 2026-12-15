@@ -117,7 +117,7 @@ if (command && pageCommands.has(command)) {
 				if (page.live) {
 					console.info(JSON.stringify({ id: value, status: "existing" }));
 				} else {
-					const cover = await findQuestionCover(db, storage, { ...page, queries: process.argv.slice(4, 7) });
+					const cover = await findQuestionCover(db, storage, { ...page, queries: process.argv.slice(4, 7), exactTitles: true });
 					if (cover) {
 						await db.query(
 							`UPDATE question_page SET content_json=jsonb_set(jsonb_set(content_json,'{cover}',$2::jsonb),'{policy,cover}',$2::jsonb)

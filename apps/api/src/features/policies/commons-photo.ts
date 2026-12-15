@@ -71,14 +71,35 @@ function relevant(query: string, title: string, description: string) {
 	return subject.some(word => inTitle.has(word) || (/\p{Script=Han}/u.test(word) && name.includes(word))) && subject.filter(matches).length >= Math.min(2, subject.length);
 }
 
-async function search(query: string, signal: AbortSignal) {
+export function photoSeriesKey(fileTitle: string) {
+	const canonical = fileTitle
+		.normalize("NFKC")
+		.toLowerCase()
+		.replace(/^file:/, "")
+		.replace(/\.[a-z0-9]+$/, "")
+		.replace(/[\p{P}\s]+/gu, " ")
+		.trim()
+		.replace(/\s+(?:[a-z]\d{0,3}|[0-9]{1,3})$/, "");
+	return createHash("sha256").update(canonical).digest("hex");
+}
+
+export async function photoVisualHash(body: Buffer) {
+	const pixels = await sharp(body).resize(9, 8, { fit: "fill" }).toColourspace("b-w").removeAlpha().raw().toBuffer();
+	return Array.from({ length: 8 }, (_, y) => Array.from({ length: 8 }, (_, x) => (pixels[y * 9 + x]! > pixels[y * 9 + x + 1]! ? "1" : "0")).join("")).join("");
+}
+
+async function search(query: string, signal: AbortSignal, exact: boolean) {
 	const url = new URL(`https://${commonsHost}/w/api.php`);
 	url.search = new URLSearchParams({
 		action: "query",
-		generator: "search",
-		gsrsearch: query.replace(/[:"|]/g, " ") + " filetype:bitmap",
-		gsrnamespace: "6",
-		gsrlimit: "10",
+		...(exact
+			? { titles: query }
+			: {
+					generator: "search",
+					gsrsearch: query.replace(/[:"|]/g, " ") + " filetype:bitmap",
+					gsrnamespace: "6",
+					gsrlimit: "10"
+				}),
 		prop: "imageinfo",
 		iiprop: "url|extmetadata|size|mime",
 		iiurlwidth: "960",
@@ -96,13 +117,13 @@ async function search(query: string, signal: AbortSignal) {
 			if (!photo?.thumburl || !allowedImageTypes.has(photo.mime) || (photo.thumbwidth ?? 0) < 500 || (photo.thumbheight ?? 0) < 300) return [];
 			const info = photo.extmetadata;
 			const description = excerpt(info.ImageDescription?.value ?? "");
-			if (info.Restrictions?.value || !relevant(query, candidate.title, description)) return [];
+			if (info.Restrictions?.value || (!exact && !relevant(query, candidate.title, description))) return [];
 			const license = licenseFor(info.LicenseShortName?.value ?? "");
 			const author = excerpt(info.Attribution?.value ?? info.Artist?.value ?? "").slice(0, 220);
 			if (!license || (!author && license.license.startsWith("CC BY"))) return [];
 			const source = new URL(photo.descriptionurl);
 			if (source.protocol !== "https:" || source.hostname !== commonsHost || !source.pathname.startsWith("/wiki/File:")) return [];
-			return [{ sourceId: "commons:" + candidate.pageid, url: photo.thumburl, credit: author || "Wikimedia Commons", creditUrl: source.href, ...license }];
+			return [{ sourceId: "commons:" + candidate.pageid, series: photoSeriesKey(candidate.title), url: photo.thumburl, credit: author || "Wikimedia Commons", creditUrl: source.href, ...license }];
 		});
 }
 
@@ -130,7 +151,12 @@ async function transcode(value: string, signal: AbortSignal) {
 	return sharp(body, { limitInputPixels: 16_000_000 }).autoOrient().resize({ width: 960, height: 720, fit: "inside", withoutEnlargement: true }).avif({ quality: 75, effort: 4 }).toBuffer();
 }
 
-export async function findQuestionCover(db: Pool, storage: S3Client, input: { title: string; category: string; queries: string[] }, signal?: AbortSignal): Promise<Cover | undefined> {
+export async function findQuestionCover(
+	db: Pool,
+	storage: S3Client,
+	input: { title: string; category: string; queries: string[]; exactTitles?: boolean },
+	signal?: AbortSignal
+): Promise<Cover | undefined> {
 	const deadline = AbortSignal.timeout(20_000);
 	const bounded = signal ? AbortSignal.any([signal, deadline]) : deadline;
 	const queries = [...new Set(input.queries.map(query => query.trim()).filter(Boolean))].slice(0, 3);
@@ -138,28 +164,43 @@ export async function findQuestionCover(db: Pool, storage: S3Client, input: { ti
 	for (const query of queries) {
 		if (bounded.aborted) break;
 		try {
-			const candidates = await search(query, bounded);
-			for (const { sourceId, url, ...credit } of candidates) {
+			const candidates = await search(query, bounded, Boolean(input.exactTitles && query.startsWith("File:")));
+			for (const { sourceId, series, url, ...credit } of candidates) {
 				if (bounded.aborted || attempted.size >= 10) break;
 				if (attempted.has(sourceId)) continue;
 				attempted.add(sourceId);
-				const used = await db.query("SELECT 1 FROM photo_cover WHERE source_id=$1", [sourceId]);
+				const used = await db.query("SELECT 1 FROM photo_cover WHERE source_id=$1 OR series_key=$2", [sourceId, series]);
 				if (used.rowCount) continue;
 				const body = await transcode(url, bounded).catch(() => undefined);
 				if (!body || body.length > 500_000) continue;
 				const checksum = createHash("sha256").update(body).digest("hex");
-				const duplicate = await db.query("SELECT 1 FROM photo_cover WHERE checksum=$1", [checksum]);
-				if (duplicate.rowCount) continue;
+				const visualHash = await photoVisualHash(body);
+				const similar = await db.query("SELECT 1 FROM photo_cover WHERE checksum=$1 OR bit_count(visual_hash # $2::bit(64)) <= 6 LIMIT 1", [checksum, visualHash]);
+				if (similar.rowCount) continue;
 				const key = "commons-" + checksum;
 				const filename = key + ".avif";
 				await storage.send(new PutObjectCommand({ Bucket: coverBucket, Key: filename, Body: body, ContentType: "image/avif" }), { abortSignal: bounded });
 				const alt = input.title + "的主題照片";
-				const inserted = await db.query(
-					`INSERT INTO photo_cover (key,category,keywords,alt,credit,credit_url,checksum,source_id,license,license_url)
-					VALUES ($1,$2,'{}',$3,$4,$5,$6,$7,$8,$9) ON CONFLICT DO NOTHING`,
-					[key, input.category, alt, credit.credit, credit.creditUrl, checksum, sourceId, credit.license, credit.licenseUrl ?? null]
-				);
-				if (inserted.rowCount) return { src: photoCoverPath + filename, alt, ...credit };
+				const client = await db.connect();
+				try {
+					await client.query("BEGIN");
+					// Recheck perceptual similarity after any concurrent cover reservation commits.
+					await client.query("SELECT pg_advisory_xact_lock(846371039)");
+					const inserted = await client.query(
+						`INSERT INTO photo_cover (key,category,keywords,alt,credit,credit_url,checksum,source_id,license,license_url,series_key,visual_hash)
+						SELECT $1,$2,'{}',$3,$4,$5,$6,$7,$8,$9,$10,$11::bit(64)
+						WHERE NOT EXISTS (SELECT 1 FROM photo_cover WHERE checksum=$6 OR bit_count(visual_hash # $11::bit(64)) <= 6)
+						ON CONFLICT DO NOTHING`,
+						[key, input.category, alt, credit.credit, credit.creditUrl, checksum, sourceId, credit.license, credit.licenseUrl ?? null, series, visualHash]
+					);
+					await client.query("COMMIT");
+					if (inserted.rowCount) return { src: photoCoverPath + filename, alt, ...credit };
+				} catch (error) {
+					await client.query("ROLLBACK");
+					throw error;
+				} finally {
+					client.release();
+				}
 			}
 		} catch (error) {
 			if (signal?.aborted) throw error;
