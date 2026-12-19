@@ -88,7 +88,7 @@ To see the full prompt and raw model answer for each step, set `AI_TRACE_DIR`. I
 AI_TRACE_DIR=/tmp/ai-trace pnpm policy analyze "公廁都很難用"
 ```
 
-Each model call writes one JSON file there. The `analysis` step holds the prompt and the answer. `analysis-decision` holds the estimate, the rules file and the decision. `question-page` and `policy-page` hold the generation prompts, answers and the tools called. These files contain users' questions, so leave `AI_TRACE_DIR` unset in production.
+Each model call writes one JSON file there. The `analysis` step holds the prompt and the answer. `analysis-decision` holds the estimate, the rules file and the decision. `digest` holds the card prompt, the cards and the tools called. `question-page` and `policy-page` hold the generation prompts, answers and the tools called. These files contain users' questions, so leave `AI_TRACE_DIR` unset in production.
 
 ## Tuning loop
 
@@ -99,6 +99,17 @@ Each model call writes one JSON file there. The `analysis` step holds the prompt
 2. Run `pnpm policy eval-analysis` and note the score.
 3. Edit `analysis.md` or `scope-rules.json`, then run it again. The model's ratings vary a little from run to run, so run it two or three times before trusting a change.
 4. For page quality, generate a few pages with `pnpm policy page … --force` and read them at `/pages/<id>`.
+
+## Checking answer cards
+
+No eval file scores the cards: whether a card is right can only be checked against the law or document it cites. Run `pnpm policy digest` on a range of messages (questions, complaints, ones with a deadline, ones only some people qualify for) with `AI_TRACE_DIR` set. The `digest` trace holds the hidden notes the model writes before the cards: `general` (the rule that applies to everyone) and, for each card, `evidence` (the source text it copied, with the scheme's dates). For each card, check:
+
+- Every amount, condition and eligibility name is in the cited source, spelled as the source spells it (中低收入戶 and 中低收入老人 are different).
+- Rates and formulas are turned into money, and an example amount says 「例如」.
+- A scheme whose period has ended is not shown; an old document's figure carries its year.
+- Phone numbers, offices and documents to bring come from the source, not from the model.
+
+The model must keep a card within `cardLength.asked` in `src/features/pages/schema.ts` and rewrites a longer one; the server still accepts up to `cardLength.fits`.
 
 ## Generating pages from a program
 

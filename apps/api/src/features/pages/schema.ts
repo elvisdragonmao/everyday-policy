@@ -50,10 +50,17 @@ export const generatedPageSchema = z.object({
 
 export type GeneratedPage = z.infer<typeof generatedPageSchema>;
 
-/** Answer cards (prompts/digest.md). The prompt asks for shorter text; the limits here only stop what would not fit a card. */
-export function digestSchema(cards: number) {
+/** Card lengths the model is held to (it must rewrite a longer card), and the lengths that still fit a card. */
+export const cardLength = { asked: { title: 18, text: 60 }, fits: { title: 24, text: 80 } };
+
+/**
+ * Answer cards (prompts/digest.md). Answers are read with the `fits` limits, so a slightly long card is not an error.
+ * `general` and `evidence` come first so the model writes down what the sources say before it writes a card; they are not shown.
+ */
+export function digestSchema(cards: number, length = cardLength.fits) {
 	return z.object({
-		cards: z.array(z.object({ title: z.string().min(1).max(24), text: z.string().min(1).max(80), sourceIds })).max(cards),
+		general: z.string().max(600),
+		cards: z.array(z.object({ evidence: z.string().max(800), title: z.string().min(1).max(length.title), text: z.string().min(1).max(length.text), sourceIds })).max(cards),
 		note: z.string().max(120)
 	});
 }

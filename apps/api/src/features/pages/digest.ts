@@ -9,7 +9,7 @@ import { runNative } from "../ai/native.js";
 import { readPrompt, readPromptJson } from "../ai/prompts.js";
 import { choiceFor } from "../ai/settings.js";
 import { citable, punctuateAll } from "./assemble.js";
-import { digestSchema, jsonSchema, type GeneratedDigest } from "./schema.js";
+import { cardLength, digestSchema, jsonSchema, type GeneratedDigest } from "./schema.js";
 
 type Digest = ApiModels["Digest"];
 type Event = ApiModels["GenerationEvent"];
@@ -29,9 +29,9 @@ export async function assembleDigest(db: Pool, generated: GeneratedDigest, optio
 	const output = punctuateAll(generated);
 	const documents = await citable(db, [...new Set(output.cards.flatMap(card => card.sourceIds))]);
 	const cards = output.cards
-		.flatMap(card => {
-			const sourceIds = [...new Set(card.sourceIds)].filter(id => documents.has(id));
-			return sourceIds.length ? [{ ...card, sourceIds }] : [];
+		.flatMap(({ title, text, sourceIds: cited }) => {
+			const sourceIds = [...new Set(cited)].filter(id => documents.has(id));
+			return sourceIds.length ? [{ title, text, sourceIds }] : [];
 		})
 		.slice(0, options.cards);
 	const cited = [...new Set(cards.flatMap(card => card.sourceIds))];
@@ -67,7 +67,7 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 		{
 			model: choice.model,
 			effort: choice.effort,
-			schema: jsonSchema(schema),
+			schema: jsonSchema(digestSchema(rules.cards, cardLength.asked)),
 			tools: true,
 			timeoutMs: 4 * 60_000,
 			signal: options.signal,
