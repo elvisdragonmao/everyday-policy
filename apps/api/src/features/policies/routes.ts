@@ -6,9 +6,11 @@ import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
 import { NativeRunError } from "../ai/native.js";
 import { analysisContext, readConversation, saveTurn } from "../pages/conversations.js";
+import { focusPage, followUp } from "../pages/follow-up.js";
 import { registerReactions } from "../pages/reactions.js";
 import { analyzeScope } from "../pages/scope.js";
-import { listQuestionPages, questionPage } from "../pages/store.js";
+import { listQuestionPages, questionPage, readPage } from "../pages/store.js";
+import { isGenerationCommand } from "../pages/topic.js";
 import { Catalog, isPolicyId } from "./catalog.js";
 import { cardWithPhoto, pageWithPhoto } from "./photo-covers.js";
 
@@ -65,8 +67,21 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		const abort = () => controller.abort();
 		reply.raw.once("close", abort);
 		let result: ApiModels["AnalysisResult"];
+		let standalone: string | undefined;
 		try {
-			result = await analyzeScope(db, catalog, input, controller.signal);
+			// After a completed answer, a message may be about the page just read, or lean on what was said before.
+			const last = prefix.at(-1)?.result.state;
+			const continues = last && last !== "clarify" && !body.answers?.length && !isGenerationCommand(input.description);
+			const focus = continues ? focusPage(prefix, body.focusPageId) : undefined;
+			const next = continues
+				? await followUp(db, { message: input.description, history: input.context ?? [], page: focus ? await readPage(db, catalog, focus) : undefined, image: body.image }, controller.signal)
+				: undefined;
+			if (next && "answer" in next) {
+				result = { state: "answer", policies: [], answer: next.answer };
+			} else {
+				if (next && next.standalone !== input.description) standalone = next.standalone;
+				result = await analyzeScope(db, catalog, { ...input, description: standalone ?? input.description }, controller.signal);
+			}
 		} catch (error) {
 			if (!controller.signal.aborted) request.log.warn({ err: error }, "Policy analysis model unavailable");
 			const reason = error instanceof NativeRunError ? error.reason : "analysis_unavailable";
@@ -78,7 +93,7 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		}
 		reply.header("x-policy-analysis-source", "model");
 		const enriched = { ...result, policies: result.policies.map(cardWithPhoto) };
-		const saved = await saveTurn(db, account.id, previous, prefix, { text: input.description, result: enriched }, Boolean(body.forkAt), body.input);
+		const saved = await saveTurn(db, account.id, previous, prefix, { text: input.description, ...(standalone ? { standalone } : {}), result: enriched }, Boolean(body.forkAt), body.input);
 		if (!saved) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
 		return reply.send({ ...enriched, conversationId: saved.id, revision: saved.revision });
 	});

@@ -6,10 +6,14 @@ import type { S3Client } from "@aws-sdk/client-s3";
  */
 import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
+import { readPromptJson } from "../ai/prompts.js";
 import { Catalog } from "../policies/catalog.js";
+import { writeDigest } from "./digest.js";
+import { followUp } from "./follow-up.js";
 import { generateQuestionPage } from "./generate-page.js";
+import { generatedPageSchema } from "./schema.js";
 import { analyzeScope, generateChoice } from "./scope.js";
-import { pageKey } from "./store.js";
+import { pageKey, readPage } from "./store.js";
 
 type Result = ApiModels["AnalysisResult"];
 type Event = ApiModels["GenerationEvent"];
@@ -62,6 +66,20 @@ export async function analyzeConversation(db: Pool, question: string, options: O
 	}
 }
 
+/** From a message to its answer cards, as the web chat shows them. Nothing is saved. */
+export async function digestFromMessage(db: Pool, message: string, options: Options = {}) {
+	const turns = await analyzeConversation(db, message, options);
+	const { state, plan, policies } = turns.at(-1)!.result;
+	if ((state !== "generate" && state !== "results") || !plan) return { turns };
+	const exact = state === "results" && policies[0] ? await readPage(db, new Catalog(db, false), policies[0].id) : undefined;
+	const messages = turns.map((turn, index) => {
+		const asked = index ? turns[index - 1]!.result.question?.prompt : undefined;
+		return { text: turn.said, ...(asked ? { asked } : {}) };
+	});
+	const digest = await writeDigest(db, { plan, messages, startingSources: exact?.documents.slice(0, 12) }, { signal: options.signal, report: options.report });
+	return { turns, digest };
+}
+
 export type PageOutcome =
 	| { state: "created"; pageId: string; url: string; turns: Turn[] }
 	| { state: "existing"; pageId: string; url: string; turns: Turn[] }
@@ -95,6 +113,32 @@ function pagePath(id: string) {
 
 /** One case of prompts/eval/analysis.jsonl: the conversation alternates user and assistant, starting and ending with the user. */
 export type EvalCase = { name: string; conversation: string[]; expect: Result["state"][]; intent?: "analysis" | "overview" };
+
+/** One case of prompts/eval/follow-up.jsonl: a message said after reading the example page, or after its cards only. */
+export type FollowUpCase = { name: string; message: string; page: boolean; expect: "answer" | "new"; /** Text the rewritten message must contain. */ mentions?: string };
+
+/** The follow-up step alone, on the example page (question-page.example.json), so results do not depend on the database's pages. */
+export async function followUpFixed(db: Pool, item: FollowUpCase, signal?: AbortSignal) {
+	const { title, category, summary, background, backgroundCharts, schemes } = await readPromptJson("question-page.example.json", generatedPageSchema);
+	const page: ApiModels["PolicyPage"] = {
+		schemaVersion: 1,
+		policy: { id: "page-example", title, tags: [category] },
+		asOf: "2026-01-01",
+		summary,
+		background,
+		backgroundCharts,
+		schemes,
+		viewpoints: [],
+		viewpointCharts: [],
+		documents: [],
+		relatedPolicies: []
+	};
+	const history: ApiModels["AnalysisTurn"][] = [
+		{ role: "user", text: "房租好貴，有什麼補助" },
+		{ role: "assistant", state: "generate", text: title }
+	];
+	return followUp(db, { message: item.message, history, page: item.page ? page : undefined }, signal ?? new AbortController().signal);
+}
 
 /** Analysis only, for a fixed conversation (no answers are invented): the decision on its last user message. */
 export async function analyzeFixed(db: Pool, conversation: string[], signal?: AbortSignal) {

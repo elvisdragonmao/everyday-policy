@@ -50,6 +50,32 @@ export const generatedPageSchema = z.object({
 
 export type GeneratedPage = z.infer<typeof generatedPageSchema>;
 
+/** Card lengths the model is held to (it must rewrite a longer card), and the lengths that still fit a card. */
+export const cardLength = { asked: { title: 18, text: 60 }, fits: { title: 24, text: 80 } };
+
+/**
+ * Answer cards (prompts/digest.md). Answers are read with the `fits` limits, so a slightly long card is not an error.
+ * `general` and `evidence` come first so the model writes down what the sources say before it writes a card; they are not shown.
+ */
+export function digestSchema(cards: number, length = cardLength.fits) {
+	return z.object({
+		general: z.string().max(600),
+		cards: z.array(z.object({ evidence: z.string().max(800), title: z.string().min(1).max(length.title), text: z.string().min(1).max(length.text), sourceIds })).max(cards),
+		note: z.string().max(120)
+	});
+}
+
+export type GeneratedDigest = z.infer<ReturnType<typeof digestSchema>>;
+
+/** A message after a completed answer: answered from the page, or rewritten to stand alone (prompts/follow-up.md). */
+export const followUpSchema = z.object({
+	kind: z.enum(["answer", "new"]),
+	paragraphs: z.array(z.object({ text: z.string().min(1).max(300), sections: z.array(z.string().max(30)).max(6) })).max(4),
+	message: z.string().max(300)
+});
+
+export type FollowUp = z.infer<typeof followUpSchema>;
+
 /** The scope estimate analysis asks the model for (page-generation.md, sections 2-7). */
 export const scopeSchema = z.object({
 	reply: z.string().max(150),
@@ -69,6 +95,7 @@ export const scopeSchema = z.object({
 	}),
 	clusters: z.array(z.object({ name: z.string().max(40), cost: z.number().int().min(1).max(3), policyIds: z.array(z.string().max(20)).max(8) })).max(10),
 	duplicateOf: z.string().max(30),
+	matchingPageIds: z.array(z.string().max(30)).max(3),
 	clarification: z.object({ question: z.string().max(80), options: z.array(z.string().max(30)).max(5), expectedReduction: z.number().min(0).max(1) }),
 	category: z.enum(policyCategories),
 	assumptions: z.array(z.string().max(80)).max(3)

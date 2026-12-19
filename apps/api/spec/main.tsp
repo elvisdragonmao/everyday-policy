@@ -184,7 +184,7 @@ model AnalysisImage {
 
 model AnalysisTurn {
   role: "user" | "assistant";
-  state?: "clarify" | "results" | "no_match" | "generate";
+  state?: "clarify" | "results" | "no_match" | "generate" | "answer";
   @maxLength(600) text: string;
 }
 
@@ -198,6 +198,8 @@ model AnalysisRequest {
   @minValue(1) revision?: int32;
   /** Number of turns to retain from the parent when starting a branch at a clarification. */
   @minValue(1) forkAt?: int32;
+  /** The page of this conversation the user last read; a follow-up is answered from it when it can be. */
+  @maxLength(30) focusPageId?: string;
 }
 
 /** What a generated page will cover: decided by analysis, sent back unchanged to start generation. */
@@ -243,20 +245,63 @@ model ScopeDimensions {
   time: int32;
 }
 
+/** A section of a page that an answer relies on. `anchor` is the section's element ID on the page. */
+model SectionReference {
+  anchor: string;
+  label: string;
+  /** Start of the section's text, to notice that the page has changed since. */
+  excerpt: string;
+}
+
+model AnswerParagraph {
+  text: string;
+  @minItems(1) sections: SectionReference[];
+}
+
+/** A reply written from one page the user was given in this conversation. */
+model PageAnswer {
+  pageId: string;
+  pageTitle: string;
+  paragraphs: AnswerParagraph[];
+  /** The official sources cited by the sections above. */
+  documents: Citation[];
+}
+
+model DigestCard {
+  title: string;
+  text: string;
+  @minItems(1) sourceIds: string[];
+}
+
+/** 懶人包: a few short cards saying what policy means for what this user said. */
+model Digest {
+  cards: DigestCard[];
+  documents: Citation[];
+  asOf: plainDate;
+  /** Shown when the official sources do not cover the issue. */
+  note?: string;
+}
+
 model AnalysisResult {
   conversationId?: string;
   @minValue(1) revision?: int32;
   @maxLength(150) reply?: string;
-  state: "clarify" | "results" | "no_match" | "generate";
+  /** `results`: an existing page covers this exact issue. `generate`: a page can be written from `plan`. `answer`: answered from a page of this conversation. */
+  state: "clarify" | "results" | "no_match" | "generate" | "answer";
   question?: FocusQuestion;
+  /** Existing pages to offer: the exact one first for `results`, similar ones for `generate`. */
   policies: PolicyCard[];
   plan?: PagePlan;
+  answer?: PageAnswer;
   scope?: ScopeReport;
 }
 
 model ConversationTurn {
   text: string;
   result: AnalysisResult;
+  /** The message rewritten to stand alone, when it only made sense after the earlier turns. */
+  standalone?: string;
+  digest?: Digest;
   generatedPageId?: string;
 }
 
@@ -273,6 +318,15 @@ model PageGenerationRequest {
   ...PagePlan;
   conversationId?: string;
   @minValue(1) revision?: int32;
+  /** Index of the conversation turn whose plan to use; the last turn by default. */
+  @minValue(0) turn?: int32;
+}
+
+model DigestRequest {
+  conversationId: string;
+  @minValue(1) revision: int32;
+  /** Index of the conversation turn to write cards for. */
+  @minValue(0) turn: int32;
 }
 
 /** One line of the generation stream (application/x-ndjson). */
@@ -283,6 +337,7 @@ model GenerationEvent {
   message?: string;
   errorId?: string;
   pageId?: string;
+  digest?: Digest;
   @minValue(1) revision?: int32;
 }
 
@@ -319,6 +374,11 @@ op photoCover(@path key: string, @header ifNoneMatch?: string):
 @tag("分析")
 @post @route("/analysis") @useAuth(Session)
 op analyze(@body input: AnalysisRequest): AnalysisResult | BadRequest | Unauthorized | NotFound | Conflict | PayloadTooLarge | TooManyRequests | Unavailable;
+
+@tag("分析")
+@post @route("/digests") @useAuth(Session)
+op digest(@body input: DigestRequest): { @header contentType: "application/x-ndjson"; @body events: GenerationEvent; }
+  | BadRequest | Unauthorized | NotFound | Conflict | TooManyRequests | Unavailable;
 
 @tag("分析頁")
 @route("/pages")

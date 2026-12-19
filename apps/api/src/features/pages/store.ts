@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool, PoolClient } from "pg";
 import { readModel, type ApiModels } from "../../validation.js";
+import type { Catalog } from "../policies/catalog.js";
 
 import { hasPolicyTopic } from "./topic.js";
 
@@ -22,7 +23,7 @@ export function pageId(value: string) {
 
 type Row = { id: string; content_json: unknown; question: string; aspect: string | null; intent: string; category: string };
 
-function readPage(row: Row): Page | undefined {
+function storedPage(row: Row): Page | undefined {
 	const page = readModel("PolicyPage", row.content_json);
 	if (!page || page.policy.id !== pageKey(row.id) || !hasPolicyTopic(page.policy.title)) return;
 	const cover = page.cover ?? page.policy.cover;
@@ -36,7 +37,12 @@ export async function questionPage(db: Pool, value: string): Promise<Page | unde
 	const id = pageId(value);
 	if (!id) return;
 	const { rows } = await db.query<Row>("SELECT id::text, content_json, question, aspect, intent, category FROM question_page WHERE id=$1", [id]);
-	return rows[0] && readPage(rows[0]);
+	return rows[0] && storedPage(rows[0]);
+}
+
+/** Any page a card can link to: a question page ("page-12") or a policy's own page ("12"). */
+export function readPage(db: Pool, catalog: Catalog, id: string): Promise<Page | undefined> {
+	return id.startsWith(pagePrefix) ? questionPage(db, id) : catalog.page(id);
 }
 
 export type PageMatch = { card: Card; question: string; aspect: string | null };
@@ -50,7 +56,7 @@ export async function searchQuestionPages(db: Pool, query: string, limit = 6): P
 		[query, limit]
 	);
 	return rows.flatMap(row => {
-		const page = readPage(row);
+		const page = storedPage(row);
 		return page ? [{ card: page.policy, question: row.question, aspect: row.aspect }] : [];
 	});
 }
@@ -67,7 +73,7 @@ export async function listQuestionPages(db: Pool, query = "", category = "", lim
 		ORDER BY created_at DESC, id DESC LIMIT $3`,
 		[search, category, limit]
 	);
-	return rows.flatMap(row => readPage(row)?.policy ?? []);
+	return rows.flatMap(row => storedPage(row)?.policy ?? []);
 }
 
 export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "question" | "aspect" | "intent">) {
