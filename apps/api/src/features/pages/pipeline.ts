@@ -7,9 +7,10 @@ import type { S3Client } from "@aws-sdk/client-s3";
 import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
 import { Catalog } from "../policies/catalog.js";
+import { writeDigest } from "./digest.js";
 import { generateQuestionPage } from "./generate-page.js";
 import { analyzeScope, generateChoice } from "./scope.js";
-import { pageKey } from "./store.js";
+import { pageKey, readPage } from "./store.js";
 
 type Result = ApiModels["AnalysisResult"];
 type Event = ApiModels["GenerationEvent"];
@@ -60,6 +61,20 @@ export async function analyzeConversation(db: Pool, question: string, options: O
 		said = choice?.label ?? answer!;
 		chosen = choice?.id;
 	}
+}
+
+/** From a message to its answer cards, as the web chat shows them. Nothing is saved. */
+export async function digestFromMessage(db: Pool, message: string, options: Options = {}) {
+	const turns = await analyzeConversation(db, message, options);
+	const { state, plan, policies } = turns.at(-1)!.result;
+	if ((state !== "generate" && state !== "results") || !plan) return { turns };
+	const exact = state === "results" && policies[0] ? await readPage(db, new Catalog(db, false), policies[0].id) : undefined;
+	const messages = turns.map((turn, index) => {
+		const asked = index ? turns[index - 1]!.result.question?.prompt : undefined;
+		return { text: turn.said, ...(asked ? { asked } : {}) };
+	});
+	const digest = await writeDigest(db, { plan, messages, startingSources: exact?.documents.slice(0, 12) }, { signal: options.signal, report: options.report });
+	return { turns, digest };
 }
 
 export type PageOutcome =

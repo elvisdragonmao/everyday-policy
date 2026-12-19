@@ -1,5 +1,6 @@
 import type { Pool } from "pg";
 import type { ApiModels } from "../../validation.js";
+import type { Said } from "./digest.js";
 
 type Turn = ApiModels["ConversationTurn"];
 type Row = { id: string; parent_id: string | null; title: string; turns: Turn[]; revision: number };
@@ -33,15 +34,33 @@ export async function saveTurn(db: Pool, accountId: string, previous: Row | unde
 	return rows[0];
 }
 
-export async function attachGeneratedPage(db: Pool, accountId: string, previous: Row, pageId: string) {
+/** Store what was made for one turn, unless the conversation changed meanwhile. */
+async function attach(db: Pool, accountId: string, previous: Row, turn: number, field: "generatedPageId" | "digest", value: unknown) {
 	const { rows } = await db.query<{ revision: number }>(
 		`UPDATE app_conversation
-		SET turns=jsonb_set(turns, ARRAY[(jsonb_array_length(turns)-1)::text, 'generatedPageId'], to_jsonb($1::text)),
+		SET turns=jsonb_set(turns, ARRAY[($5::int)::text, $6::text], $1::jsonb),
 		revision=revision+1, updated_at=now()
-		WHERE id=$2 AND account_id=$3 AND revision=$4 RETURNING revision`,
-		[pageId, previous.id, accountId, previous.revision]
+		WHERE id=$2 AND account_id=$3 AND revision=$4 AND jsonb_array_length(turns) > $5::int RETURNING revision`,
+		[JSON.stringify(value), previous.id, accountId, previous.revision, turn, field]
 	);
 	return rows[0]?.revision;
+}
+
+export function attachGeneratedPage(db: Pool, accountId: string, previous: Row, pageId: string, turn = previous.turns.length - 1) {
+	return attach(db, accountId, previous, turn, "generatedPageId", pageId);
+}
+
+export function attachDigest(db: Pool, accountId: string, previous: Row, digest: ApiModels["Digest"], turn: number) {
+	return attach(db, accountId, previous, turn, "digest", digest);
+}
+
+/** The user's own words behind one turn: its message, and the clarifying exchange that led to it. */
+export function wordsFor(turns: Turn[], index: number): Said[] {
+	const start = turns.slice(0, index).findLastIndex(turn => turn.result.state !== "clarify") + 1;
+	return turns.slice(start, index + 1).map((turn, offset) => {
+		const asked = offset ? turns[start + offset - 1]!.result.question?.prompt : undefined;
+		return { text: turn.text, ...(asked ? { asked } : {}) };
+	});
 }
 
 export function analysisContext(turns: Turn[]): ApiModels["AnalysisTurn"][] {

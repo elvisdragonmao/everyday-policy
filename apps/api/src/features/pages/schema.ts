@@ -50,6 +50,16 @@ export const generatedPageSchema = z.object({
 
 export type GeneratedPage = z.infer<typeof generatedPageSchema>;
 
+/** Answer cards (prompts/digest.md). The prompt asks for shorter text; the limits here only stop what would not fit a card. */
+export function digestSchema(cards: number) {
+	return z.object({
+		cards: z.array(z.object({ title: z.string().min(1).max(24), text: z.string().min(1).max(80), sourceIds })).max(cards),
+		note: z.string().max(120)
+	});
+}
+
+export type GeneratedDigest = z.infer<ReturnType<typeof digestSchema>>;
+
 /** The scope estimate analysis asks the model for (page-generation.md, sections 2-7). */
 export const scopeSchema = z.object({
 	reply: z.string().max(150),

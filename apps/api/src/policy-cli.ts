@@ -11,7 +11,7 @@ import { generateCards, listCards, prefilter, readCardSettings, reviewCard, scre
 import { cardStatuses, type CardStatus } from "./features/cards/schema.js";
 import { cardDirectory, cardFileName, exportCard, importCard } from "./features/cards/transfer.js";
 import { publishDailyPages } from "./features/pages/daily.js";
-import { analyzeConversation, analyzeFixed, pageFromQuestion, type EvalCase, type Turn } from "./features/pages/pipeline.js";
+import { analyzeConversation, analyzeFixed, digestFromMessage, pageFromQuestion, type EvalCase, type Turn } from "./features/pages/pipeline.js";
 import { isPolicyId } from "./features/policies/catalog.js";
 import { findQuestionCover } from "./features/policies/commons-photo.js";
 import { importCover } from "./features/policies/covers.js";
@@ -39,6 +39,7 @@ const usage = `Usage:
   policy-cli publish <file.json>
   policy-cli smoke <codex|claude>
   policy-cli analyze "<question>" [--answer "<reply>"]... [--json]       analysis only: scores, rule and decision per turn
+  policy-cli digest "<message>" [--answer "<reply>"]... [--force] [--json] analysis, then write the answer cards (not saved)
   policy-cli page "<question>" [--answer "<reply>"]... [--force] [--json] analysis, then generate and save the page
   policy-cli pages [--force] < questions.txt                            one question (or {"question","answers"}) per line; JSON lines out
   policy-cli eval-analysis [cases.jsonl]                                 run prompts/eval/analysis.jsonl and compare decisions
@@ -71,7 +72,7 @@ const usage = `Usage:
   policy-cli timeline export <card>... [--dir D]                         save written cards as files (default apps/api/data/timeline)
   policy-cli timeline import [file or folder]                            put card files into this database`;
 
-const pageCommands = new Set(["analyze", "page", "pages", "eval-analysis"]);
+const pageCommands = new Set(["analyze", "digest", "page", "pages", "eval-analysis"]);
 const [command, value, mode = "mock", model] = process.argv.slice(2);
 if (command && pageCommands.has(command)) {
 	process.exitCode = await runPageCommand(command);
@@ -181,6 +182,19 @@ async function runPageCommand(name: string): Promise<number> {
 			if (values.json) console.info(JSON.stringify(turns, null, 2));
 			else turns.forEach(printTurn);
 			return 0;
+		}
+		if (name === "digest") {
+			const started = performance.now();
+			const { turns, digest } = await digestFromMessage(db, question, options);
+			if (values.json) {
+				console.info(JSON.stringify({ turns, digest }, null, 2));
+			} else {
+				turns.forEach(printTurn);
+				for (const [index, card] of (digest?.cards ?? []).entries()) console.info(`\n【${index + 1}】${card.title}\n  ${card.text}\n  來源 ${card.sourceIds.join(", ")}`);
+				if (digest?.note) console.info(`\n${digest.note}`);
+				console.info(digest ? `\n共 ${((performance.now() - started) / 1000).toFixed(1)} 秒` : '\n還沒有明確的主題：加上 --answer "<選項>" 再執行。');
+			}
+			return digest ? 0 : 2;
 		}
 		const outcome = await pageFromQuestion(db, question, { ...options, photoStorage: storage });
 		if (values.json) {
