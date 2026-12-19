@@ -2019,8 +2019,25 @@ body:has(.analysis-started) {
 }
 
 .policy-chapter,
+.policy-page [tabindex="-1"],
+#summary,
 #contents {
 	scroll-margin-block-start: 85px;
+}
+
+/* The section an answer in the chat came from. */
+.policy-page [data-cited] {
+	background: var(--bookmark-bg);
+	box-shadow: -4px 0 0 var(--bookmark-green);
+	outline: none;
+}
+.policy-page .paragraph[data-cited]:not(.surface),
+.policy-page .summary li[data-cited] {
+	padding: 10px;
+}
+.policy-page .summary li[data-cited],
+.policy-page .summary li[data-cited] .source-links {
+	color: var(--ink);
 }
 
 .source-links-inline {

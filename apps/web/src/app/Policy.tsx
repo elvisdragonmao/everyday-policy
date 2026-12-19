@@ -1,7 +1,7 @@
-import { isPolicyCategory } from "@everyday-policy/contracts";
+import { isPolicyCategory, pageSections, sectionAnchor } from "@everyday-policy/contracts";
 import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BookmarkSimpleIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { Link, useNavigate } from "./motion";
@@ -71,7 +71,23 @@ function ChapterLink({ id, children, className }: { id: string; children: string
 	);
 }
 
-function Chart({ data, references }: { data: Models["Chart"]; references: References }) {
+/** Attributes of a section that an answer can link to; the linked one is highlighted and takes focus. */
+type SectionProps = { id: string; tabIndex: -1; "data-cited"?: true };
+
+/** The chapter a section belongs to, for links whose text has changed since the answer was written. */
+const chapterOf: Record<string, string> = { summary: "summary", background: "background", chart: "background", scheme: "schemes" };
+
+/** Where a link from the chat points: the cited section, or only its chapter if the page was rewritten. */
+function jumpTarget(page: Page, hash: string, excerpt: unknown) {
+	const anchor = hash.slice(1);
+	const chapter = chapterOf[anchor.replace(/-\d+$/, "")];
+	if (!chapter || anchor === chapter) return;
+	const section = pageSections(page).find(item => item.anchor === anchor);
+	const same = section && (typeof excerpt !== "string" || section.excerpt === excerpt);
+	return same ? { id: anchor, cited: true } : { id: chapter, cited: false };
+}
+
+function Chart({ data, references, section }: { data: Models["Chart"]; references: References; section: SectionProps }) {
 	const isPie = data.kind === "pie" || data.kind === "distribution";
 	const table = (
 		<table aria-label={data.title}>
@@ -90,7 +106,7 @@ function Chart({ data, references }: { data: Models["Chart"]; references: Refere
 		</table>
 	);
 	return (
-		<figure className="surface chart">
+		<figure className="surface chart" {...section}>
 			{data.kind === "metric" &&
 				(data.headline ? (
 					<strong className="chart-number">{data.headline}</strong>
@@ -138,7 +154,19 @@ function Timeline({ scheme, popup = false }: { scheme: Models["Scheme"]; popup?:
 	);
 }
 
-function Disclosure({ title, children, initiallyOpen = false, surface = false }: { title: ReactNode; children: ReactNode; initiallyOpen?: boolean; surface?: boolean }) {
+function Disclosure({
+	title,
+	children,
+	initiallyOpen = false,
+	surface = false,
+	section
+}: {
+	title: ReactNode;
+	children: ReactNode;
+	initiallyOpen?: boolean;
+	surface?: boolean;
+	section?: SectionProps;
+}) {
 	const details = useRef<HTMLDetailsElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
 	const running = useRef<Animation>(null);
@@ -176,7 +204,7 @@ function Disclosure({ title, children, initiallyOpen = false, surface = false }:
 	}
 
 	return (
-		<details ref={details} className={surface ? "surface disclosure" : "disclosure"} open={initiallyOpen} data-expanded={initiallyOpen}>
+		<details ref={details} {...section} className={surface ? "surface disclosure" : "disclosure"} open={initiallyOpen} data-expanded={initiallyOpen}>
 			<summary
 				onClick={event => {
 					event.preventDefault();
@@ -196,7 +224,7 @@ function Disclosure({ title, children, initiallyOpen = false, surface = false }:
 /** A policy page, or with `questionPage` a page generated from a user's question (same layout). */
 export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	const { id = "" } = useParams();
-	const { pathname } = useLocation();
+	const { pathname, hash, state } = useLocation();
 	// Following and the card ID use "page-<id>" for question pages.
 	const key = questionPage ? "page-" + id : id;
 	const navigate = useNavigate();
@@ -250,6 +278,29 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	});
 
 	const page = pageQuery.data;
+	const jump = useMemo(() => page && jumpTarget(page, hash, state?.excerpt), [page, hash, state?.excerpt]);
+	useEffect(() => {
+		const target = jump && document.getElementById(jump.id);
+		const article = target?.closest("article");
+		if (!target || !article) return;
+		if (jump.cited) target.focus({ preventScroll: true });
+		// The cover and charts load after the text and move it, so hold the position until the reader takes over.
+		const observer = new ResizeObserver(() => target.scrollIntoView({ block: "start", behavior: "instant" }));
+		const release = () => observer.disconnect();
+		const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+		observer.observe(article);
+		for (const input of inputs) window.addEventListener(input, release, { once: true, passive: true });
+		const timer = setTimeout(release, 4000);
+		return () => {
+			release();
+			clearTimeout(timer);
+			for (const input of inputs) window.removeEventListener(input, release);
+		};
+	}, [jump]);
+	const section = (...[kind, index]: Parameters<typeof sectionAnchor>): SectionProps => {
+		const anchor = sectionAnchor(kind, index);
+		return { id: anchor, tabIndex: -1, ...(jump?.cited && jump.id === anchor ? { "data-cited": true } : {}) };
+	};
 	const back = <BackButton fallback="/explore" />;
 	if (!page)
 		return (
@@ -325,11 +376,11 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 					</figure>
 				)}
 				{page.summary.length > 0 && (
-					<section className="summary">
+					<section className="summary" id="summary">
 						<h3>重點摘要</h3>
 						<ul>
-							{page.summary.map(item => (
-								<li key={item.text}>
+							{page.summary.map((item, index) => (
+								<li key={item.text} {...section("summary", index)}>
 									{item.text}
 									<SourceLinks ids={item.sourceIds} references={references} inline />
 								</li>
@@ -372,13 +423,13 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 				<section className="policy-chapter" id="background">
 					<h3>議題背景</h3>
 					{page.background.map((item, index) => (
-						<div className={index ? "surface paragraph" : "paragraph"} key={item.text}>
+						<div className={index ? "surface paragraph" : "paragraph"} key={item.text} {...section("background", index)}>
 							<p>{item.text}</p>
 							<SourceLinks ids={item.sourceIds} references={references} />
 						</div>
 					))}
-					{page.backgroundCharts.map(data => (
-						<Chart key={data.title} data={data} references={references} />
+					{page.backgroundCharts.map((data, index) => (
+						<Chart key={data.title} section={section("chart", index)} data={data} references={references} />
 					))}
 				</section>
 
@@ -388,7 +439,8 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 						<Disclosure
 							surface
 							key={scheme.title}
-							initiallyOpen={index === 0}
+							section={section("scheme", index)}
+							initiallyOpen={index === 0 || jump?.id === sectionAnchor("scheme", index)}
 							title={
 								<span>
 									<span className="metadata">{scheme.state}</span>
