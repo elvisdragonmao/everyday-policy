@@ -6,7 +6,7 @@ import { api, useAccount, type Models } from "./api";
 import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
 import { Link, transitionContent, useNavigate } from "./motion";
-import { Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
+import { cardPath, Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
@@ -231,6 +231,55 @@ function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: ()
 		</section>
 	);
 }
+/**
+ * The page last opened from a conversation, so a later message can be answered from it. Forgotten once a
+ * newer turn offers other pages; the server then uses those.
+ */
+const openedKey = (conversationId: string) => "opened-page:" + conversationId;
+function rememberPage(conversationId: string, pageId: string, turns: number) {
+	sessionStorage.setItem(openedKey(conversationId), JSON.stringify({ pageId, turns }));
+}
+function openedPage(conversationId: string, turns: Turn[]): string | undefined {
+	const saved = sessionStorage.getItem(openedKey(conversationId));
+	if (!saved) return;
+	const { pageId, turns: seen } = JSON.parse(saved) as { pageId: string; turns: number };
+	return turns.slice(seen).some(turn => turn.generatedPageId || turn.result?.policies.length) ? undefined : pageId;
+}
+
+/** A reply written from a page, each paragraph linking to the sections it came from. */
+function Answer({ answer, onOpen }: { answer: Models["PageAnswer"]; onOpen: (pageId: string) => void }) {
+	return (
+		<section className="conversation-answer page-answer">
+			<p className="metadata">根據「{answer.pageTitle}」</p>
+			{answer.paragraphs.map(paragraph => (
+				<div key={paragraph.text}>
+					<p>{paragraph.text}</p>
+					<p className="section-links">
+						{paragraph.sections.map(section => (
+							<Link
+								key={section.anchor}
+								className="chip"
+								to={cardPath(answer.pageId) + "#" + section.anchor}
+								state={{ backConversation: true, excerpt: section.excerpt }}
+								onClick={() => onOpen(answer.pageId)}
+							>
+								{section.label}
+							</Link>
+						))}
+					</p>
+				</div>
+			))}
+			{answer.documents.length > 0 && (
+				<p className="source-links">
+					{answer.documents.map(doc => (
+						<SourceLink key={doc.id} source={doc} />
+					))}
+				</p>
+			)}
+		</section>
+	);
+}
+
 /** What a clear topic gets: answer cards, the full analysis on request, and existing pages about it. */
 function TurnResult({
 	result,
@@ -238,7 +287,8 @@ function TurnResult({
 	generatedPageId,
 	generation,
 	busy,
-	onMake
+	onMake,
+	onOpen
 }: {
 	result: Models["AnalysisResult"];
 	digest?: Models["Digest"];
@@ -246,6 +296,7 @@ function TurnResult({
 	generation?: Generation;
 	busy: boolean;
 	onMake?: (making: Making) => void;
+	onOpen: (pageId: string) => void;
 }) {
 	const exact = result.state === "results";
 	const making = generation?.making;
@@ -266,7 +317,7 @@ function TurnResult({
 			{generatedPageId ? (
 				<section className="conversation-answer">
 					<p>我整理好了。你可以打開分析，查看相關政策、適用條件與資料來源。</p>
-					<PageRow page={{ id: generatedPageId, title: result.plan?.title ?? "閱讀完整分析" }} />
+					<PageRow page={{ id: generatedPageId, title: result.plan?.title ?? "閱讀完整分析" }} onOpen={() => onOpen(generatedPageId)} />
 				</section>
 			) : making === "page" ? (
 				<div className="conversation-answer">
@@ -285,7 +336,7 @@ function TurnResult({
 				<section className="conversation-answer page-rows">
 					<h3>{exact ? "這件事已經有完整分析" : "相關的分析頁"}</h3>
 					{existing.map(policy => (
-						<PageRow key={policy.id} page={policy} />
+						<PageRow key={policy.id} page={policy} onOpen={() => onOpen(policy.id)} />
 					))}
 				</section>
 			)}
@@ -582,6 +633,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					image: attached ?? previousImage,
 					conversationId: active?.revision ? active.id : undefined,
 					revision: active?.revision,
+					focusPageId: active?.revision && !forkAt ? openedPage(active.id, turns) : undefined,
 					forkAt
 				}
 			});
@@ -635,6 +687,9 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const lastTurn = pending ?? failedTurn;
 	const messages = lastTurn ? [...turns.slice(0, pending?.forkAt), lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
+	function openPage(pageId: string) {
+		if (active) rememberPage(active.id, pageId, turns.length);
+	}
 	const hasResult = turns.some(turn => turn.result && !["clarify", "no_match"].includes(turn.result.state));
 	const label = started ? "補充說明" : inputLabel;
 	function leaveConversation() {
@@ -725,6 +780,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									</div>
 								</section>
 							)}
+							{result?.answer && <Answer answer={result.answer} onOpen={openPage} />}
 							{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
 							{result && (result.state === "generate" || result.state === "results") && (
 								<TurnResult
@@ -733,6 +789,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									generatedPageId={generatedPageId}
 									generation={generation?.turn === index ? generation : undefined}
 									busy={busy}
+									onOpen={openPage}
 									onMake={result.plan && active?.revision ? making => void make(making, index, result.plan!, { id: active.id, revision: active.revision! }) : undefined}
 								/>
 							)}

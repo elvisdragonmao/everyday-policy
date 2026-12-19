@@ -494,6 +494,23 @@ h4 {
 	max-width: 680px;
 	min-height: 48px;
 }
+.page-answer {
+	display: grid;
+	gap: 14px;
+}
+.page-answer p {
+	margin: 0;
+}
+.section-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding-top: 8px;
+}
+.section-links .chip {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
 .page-rows {
 	display: grid;
 	gap: 8px;

@@ -64,8 +64,15 @@ export function wordsFor(turns: Turn[], index: number): Said[] {
 }
 
 export function analysisContext(turns: Turn[]): ApiModels["AnalysisTurn"][] {
-	return turns.slice(-4).flatMap(({ text, result }) => [
-		{ role: "user", text: text.slice(0, 600) },
-		{ role: "assistant", state: result.state, text: (result.question?.prompt ?? result.plan?.title ?? result.reply ?? result.policies.map(policy => policy.title).join("、")).slice(0, 600) }
-	]);
+	return turns.slice(-4).flatMap(({ text, standalone, result, digest }) => {
+		const cards = digest?.cards.map(card => `${card.title}：${card.text}`) ?? [];
+		const said =
+			result.question?.prompt ??
+			result.answer?.paragraphs.map(paragraph => paragraph.text).join("\n") ??
+			([result.plan?.title, ...cards].filter(Boolean).join("\n") || result.reply || result.policies.map(policy => policy.title).join("、"));
+		return [
+			{ role: "user", text: (standalone ?? text).slice(0, 600) },
+			{ role: "assistant", state: result.state, text: said.slice(0, 600) }
+		];
+	});
 }

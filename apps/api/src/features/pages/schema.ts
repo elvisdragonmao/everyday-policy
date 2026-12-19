@@ -60,6 +60,15 @@ export function digestSchema(cards: number) {
 
 export type GeneratedDigest = z.infer<ReturnType<typeof digestSchema>>;
 
+/** A message after a completed answer: answered from the page, or rewritten to stand alone (prompts/follow-up.md). */
+export const followUpSchema = z.object({
+	kind: z.enum(["answer", "new"]),
+	paragraphs: z.array(z.object({ text: z.string().min(1).max(300), sections: z.array(z.string().max(30)).max(6) })).max(4),
+	message: z.string().max(300)
+});
+
+export type FollowUp = z.infer<typeof followUpSchema>;
+
 /** The scope estimate analysis asks the model for (page-generation.md, sections 2-7). */
 export const scopeSchema = z.object({
 	reply: z.string().max(150),
