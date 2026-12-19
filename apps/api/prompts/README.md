@@ -6,10 +6,14 @@ Every prompt and tuning number used by the AI steps is in this folder. You can t
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `analysis.md`                | Reads the user's question and rates its scope: six dimensions, policy clusters, a proposed clarifying question  | `src/features/pages/scope.ts`         |
 | `scope-rules.json`           | The numbers that decide between asking a question and generating                                                | `scope.ts` → `decide()`               |
+| `digest.md`                  | Writes the answer cards (懶人包) that connect policy to what the user said                                      | `src/features/pages/digest.ts`        |
+| `digest-rules.json`          | `cards`: the most cards to write (1 to 8)                                                                       | same                                  |
+| `follow-up.md`               | After an answer: replies from the page just read, or rewrites the message to stand alone for analysis           | `src/features/pages/follow-up.ts`     |
 | `question-page.md`           | Writes a page from a question, searching the database through the policy tools                                  | `src/features/pages/generate-page.ts` |
 | `question-page.example.json` | The example page shown inside `question-page.md` (`{{example}}`)                                                | same                                  |
 | `policy-page.md`             | Writes the page for one policy (`pnpm policy generate`)                                                         | `src/features/policies/generate.ts`   |
 | `eval/analysis.jsonl`        | Test questions with the expected decision                                                                       | `pnpm policy eval-analysis`           |
+| `eval/follow-up.jsonl`       | Follow-up messages, questions and remarks, with the expected kind of reply                                      | `pnpm policy eval-follow-up`          |
 | `crisis-screen.md`           | 人生慘局卡: decides whether a news story fits a card, quotes its facts and files it on the two axes             | `src/features/cards/pipeline.ts`      |
 | `crisis-card.md`             | 人生慘局卡: matches remedies through the policy tools and writes the front and back                             | same                                  |
 | `crisis-audit.md`            | 人生慘局卡: independent audit of a written card against the story and the official evidence                     | `src/features/cards/audit.ts`         |
@@ -22,6 +26,12 @@ Every prompt and tuning number used by the AI steps is in this folder. You can t
 | `quiz.json`                  | 每日一政策: which policies may be selected, the 「近期題目」 window, banned titles and the illustration library | same                                  |
 
 `{{name}}` placeholders are filled by the server. `{{categories}}` is the fixed category list (`packages/contracts/src/categories.ts`), and `{{example}}` is the example page. If you remove a placeholder or add an unknown one, the next call fails with an error that names the file. The models must still reply in the JSON shapes defined in `src/features/pages/schema.ts`. If a prompt asks for a field that isn't in that schema, the reply fails validation.
+
+## What the web chat does with a decision
+
+A message can be a question or just a complaint. When analysis reaches a clear topic (`generate` or `results`), the chat writes the answer cards straight away, with the `generation` model setting. The full page is written only when the user presses 「生成深入分析頁面」. Below, "Generate" therefore means "ready to write". Up to three existing pages that analysis named in `matchingPageIds` are offered next to the cards.
+
+A message sent after a completed answer goes to `follow-up.md` first, with the `analysis` model setting. It gets the page the user last opened from that conversation, or the latest one offered. An answer must name the page sections it used; the server drops unknown ones, and the chat links to them. Everything else is rewritten to stand alone and analysed as usual.
 
 ## How analysis decides
 
@@ -60,6 +70,12 @@ pnpm policy analyze "新竹交通很爛" --answer "大眾運輸不便" --answer 
 
 # Run every case in eval/analysis.jsonl and report how many match
 pnpm policy eval-analysis
+
+# Follow-up messages on the example page
+pnpm policy eval-follow-up
+
+# Analysis, then the answer cards, with the time they took. Nothing is saved
+pnpm policy digest "房租一直漲，吃不消" --answer "申請資格"
 
 # The whole pipeline: analysis, then write and save the page (prints its /pages/<id> link)
 pnpm policy page "在外租屋，房租補貼我能申請嗎？" --answer "申請資格"

@@ -16,7 +16,7 @@
 | 爬蟲（政策、報告、法規等）      | 各來源一個模組，`uv run --project packages/crawler crawler <來源>`                       | `packages/crawler/README.md`、`crawl-data-plan.md`          |
 | 新聞（三立 `setn`、公視 `pts`） | 人生慘局卡的故事來源，存成非官方 `source`                                                | `packages/crawler/README.md`                                |
 | 救濟管道清單（`remedies`）      | 人工整理的救濟管道與其依據條文，檔案在 `packages/crawler/src/crawler/data/remedies.json` | `packages/crawler/README.md`                                |
-| 問題分析與分析頁                | `pnpm policy analyze / page / pages`                                                     | `apps/api/prompts/README.md`、`docs/prompt-tuning-setup.md` |
+| 問題分析與分析頁                | `pnpm policy analyze / digest / page / pages`                                            | `apps/api/prompts/README.md`、`docs/prompt-tuning-setup.md` |
 | 人生慘局卡                      | 新聞 → 篩選 → 寫卡 → 查核 → 人工核准，`pnpm policy cards …`                              | `apps/api/prompts/README.md`「人生慘局卡」                  |
 | 每日一政策（選擇題）            | 政策 → 挑選 → 出題 → 查核 → 人工核准，`pnpm policy quiz …`                               | `apps/api/prompts/README.md`「每日一政策」                  |
 | 政策時光機                      | 法規沿革中的一個歷史事件 → 寫卡 → 查核 → 人工核准，`pnpm policy timeline …`              | `apps/api/prompts/README.md`「政策時光機」                  |
