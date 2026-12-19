@@ -108,6 +108,27 @@ export function PolicyLink({ policy, conversation, onClick }: { policy: Models["
 	);
 }
 
+/** A page offered in the conversation: small cover, title, arrow. */
+export function PageRow({ page, onOpen }: { page: Pick<Models["PolicyCard"], "id" | "title" | "cover">; onOpen?: () => void }) {
+	const { cover } = page;
+	return (
+		<div className="page-row">
+			<Link className="surface policy-link" to={cardPath(page.id)} state={{ backConversation: true }} onClick={onOpen}>
+				{cover && <img src={cover.src} alt="" width={42} height={42} loading="lazy" decoding="async" />}
+				<strong>{page.title}</strong>
+				<Icon name="next" />
+			</Link>
+			{cover?.provider === "unsplash" ? (
+				<p className="metadata">
+					照片 · <UnsplashCredit cover={cover} />
+				</p>
+			) : (
+				cover?.credit && <p className="metadata">照片 · {cover.credit}</p>
+			)}
+		</div>
+	);
+}
+
 export function UnsplashCredit({ cover }: { cover: NonNullable<Models["PolicyCover"]> }) {
 	return (
 		<>

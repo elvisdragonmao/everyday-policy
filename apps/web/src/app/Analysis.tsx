@@ -6,7 +6,7 @@ import { api, useAccount, type Models } from "./api";
 import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
 import { Link, transitionContent, useNavigate } from "./motion";
-import { cardPath, Header, Icon, PolicyLink } from "./parts";
+import { Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
@@ -79,18 +79,12 @@ function readImage(file: File): Promise<Models["AnalysisImage"]> {
 	});
 }
 
-type Turn = {
-	text: string;
-	image?: Models["AnalysisImage"];
-	result?: Models["AnalysisResult"];
-	generatedPageId?: string;
-};
+type Turn = Omit<Models["ConversationTurn"], "result"> & { image?: Models["AnalysisImage"]; result?: Models["AnalysisResult"] };
 
 const conversationKey = (email: string | undefined, id: string | null) => ["account", "conversation", email, id] as const;
 type Conversation = Models["Conversation"];
 type Reference = { id: string; revision: number };
 
-const resultsHeading = "以下是你可能感興趣的公共政策";
 const generationSteps = [
 	{ stage: "policies", label: "找到相關政策" },
 	{ stage: "evidence", label: "追溯相關法規與統計數據" },
@@ -98,7 +92,9 @@ const generationSteps = [
 	{ stage: "photo", label: "尋找政策主題照片" }
 ] as const;
 type FeedbackError = { message: string; errorId?: string };
-type Generation = { percent: number; stage: Models["GenerationEvent"]["stage"]; error?: FeedbackError };
+/** What is being made for one turn: its answer cards, or a full analysis page. */
+type Making = "digest" | "page";
+type Generation = { making: Making; turn: number; percent: number; stage: Models["GenerationEvent"]["stage"]; message?: string; error?: FeedbackError };
 
 function ErrorMessage({ error }: { error: FeedbackError }) {
 	return (
@@ -113,14 +109,19 @@ function ErrorMessage({ error }: { error: FeedbackError }) {
 	);
 }
 
-/** POST the plan and read the NDJSON progress stream until the page is done. */
-async function streamPage(plan: Models["PageGenerationRequest"], signal: AbortSignal, onEvent: (event: Models["GenerationEvent"]) => void) {
-	const response = await fetch("/api/pages", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(plan), signal, credentials: "same-origin" });
+/** POST a generation request and read its NDJSON progress stream to the end. Returns the HTTP status. */
+async function streamGeneration(
+	path: "/api/pages" | "/api/digests",
+	body: Models["PageGenerationRequest"] | Models["DigestRequest"],
+	signal: AbortSignal,
+	onEvent: (event: Models["GenerationEvent"]) => void
+) {
+	const response = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal, credentials: "same-origin" });
 	const errorId = response.headers.get("x-error-id") ?? response.headers.get("x-request-id") ?? undefined;
 	if (!response.ok || !response.body) {
 		const problem = (await response.json().catch(() => undefined)) as Models["Problem"] | undefined;
-		onEvent({ type: "error", message: problem?.message ?? "暫時無法生成分析頁", errorId: problem?.errorId ?? errorId });
-		return;
+		onEvent({ type: "error", message: problem?.message ?? "暫時無法生成", errorId: problem?.errorId ?? errorId });
+		return response.status;
 	}
 	const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
 	let buffer = "";
@@ -146,15 +147,64 @@ async function streamPage(plan: Models["PageGenerationRequest"], signal: AbortSi
 		reader.releaseLock();
 	}
 	if (!terminal) onEvent({ type: "error", message: "生成連線已中斷，請再試一次。", errorId });
+	return response.status;
 }
 
-function GenerationProgress({ state, reply, onRetry }: { state: Generation; reply?: string; onRetry: () => void }) {
+function DigestCards({ digest }: { digest: Models["Digest"] }) {
+	if (!digest.cards.length) return <p className="conversation-answer">{digest.note}</p>;
+	return (
+		<ul className="digest-rail" aria-label="重點字卡" tabIndex={0}>
+			{digest.cards.map(card => (
+				<li className="digest-card" key={card.title}>
+					<h3>{card.title}</h3>
+					<p>{card.text}</p>
+					<span className="source-links">
+						{digest.documents
+							.filter(doc => card.sourceIds.includes(doc.id))
+							.slice(0, 2)
+							.map(doc => (
+								<SourceLink key={doc.id} source={doc} />
+							))}
+					</span>
+				</li>
+			))}
+		</ul>
+	);
+}
+
+/** Answer cards being written, or the reason they were not. */
+function DigestProgress({ state, onRetry }: { state: Generation; onRetry: () => void }) {
+	if (state.error) {
+		return (
+			<div className="conversation-answer digest-status">
+				<ErrorMessage error={state.error} />
+				<button className="secondary" type="button" onClick={onRetry}>
+					再試一次
+				</button>
+			</div>
+		);
+	}
+	return (
+		<div className="digest-status">
+			<p className="metadata" role="status">
+				{state.message ?? "整理重點"}⋯
+			</p>
+			<div className="digest-rail digest-loading" aria-hidden="true">
+				{[0, 1, 2].map(index => (
+					<div className="digest-card" key={index} />
+				))}
+			</div>
+		</div>
+	);
+}
+
+function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: () => void }) {
 	const reached = generationSteps.findIndex(step => step.stage === state.stage);
 	const current = state.stage === "checking" ? generationSteps.length : Math.max(0, reached);
 	return (
 		<section className="surface generation" aria-live="polite">
 			<h2>{state.error ? "分析頁未生成" : "正在為你整理這個問題"}</h2>
-			{!state.error && <p>{reply || "我們正蒐集相關政策資料，並為你生成分析。"}</p>}
+			{!state.error && <p>我們正蒐集相關政策資料，並為你生成分析。請先留在這一頁，離開會中斷生成。</p>}
 			<div className="generation-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent} aria-label="生成進度">
 				<span style={{ width: state.percent + "%" }} />
 			</div>
@@ -181,6 +231,68 @@ function GenerationProgress({ state, reply, onRetry }: { state: Generation; repl
 		</section>
 	);
 }
+/** What a clear topic gets: answer cards, the full analysis on request, and existing pages about it. */
+function TurnResult({
+	result,
+	digest,
+	generatedPageId,
+	generation,
+	busy,
+	onMake
+}: {
+	result: Models["AnalysisResult"];
+	digest?: Models["Digest"];
+	generatedPageId?: string;
+	generation?: Generation;
+	busy: boolean;
+	onMake?: (making: Making) => void;
+}) {
+	const exact = result.state === "results";
+	const making = generation?.making;
+	const existing = result.policies.filter(policy => policy.id !== generatedPageId);
+	return (
+		<>
+			{digest ? (
+				<DigestCards digest={digest} />
+			) : making === "digest" ? (
+				<DigestProgress state={generation!} onRetry={() => onMake?.("digest")} />
+			) : (
+				onMake && (
+					<button className="secondary digest-request" type="button" disabled={busy} onClick={() => onMake("digest")}>
+						整理重點字卡
+					</button>
+				)
+			)}
+			{generatedPageId ? (
+				<section className="conversation-answer">
+					<p>我整理好了。你可以打開分析，查看相關政策、適用條件與資料來源。</p>
+					<PageRow page={{ id: generatedPageId, title: result.plan?.title ?? "閱讀完整分析" }} />
+				</section>
+			) : making === "page" ? (
+				<div className="conversation-answer">
+					<GenerationProgress state={generation!} onRetry={() => onMake?.("page")} />
+				</div>
+			) : (
+				!exact &&
+				onMake &&
+				(making !== "digest" || generation?.error) && (
+					<button className="primary digest-request" type="button" disabled={busy} onClick={() => onMake("page")}>
+						生成深入分析頁面
+					</button>
+				)
+			)}
+			{existing.length > 0 && (
+				<section className="conversation-answer page-rows">
+					<h3>{exact ? "這件事已經有完整分析" : "相關的分析頁"}</h3>
+					{existing.map(policy => (
+						<PageRow key={policy.id} page={policy} />
+					))}
+				</section>
+			)}
+		</>
+	);
+}
+
 const noMatchText = "你可以補充最想處理的是哪件事，例如申請資格、費用或辦理方式。";
 
 export function Analysis() {
@@ -392,40 +504,44 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		recorder.current?.stop();
 	}
 
-	async function generate(plan: Models["PagePlan"], ref: Reference) {
-		followLatest.current = true;
+	async function make(making: Making, turn: number, plan: Models["PagePlan"], ref: Reference) {
+		if (currentRequest.current) return;
+		followLatest.current = turn === turns.length - 1 || making === "digest";
 		const request = new AbortController();
 		currentRequest.current = request;
-		setGeneration({ percent: 0, stage: "policies" });
+		setError(undefined);
+		setGeneration({ making, turn, percent: 0, stage: "policies" });
+		const target = { conversationId: ref.id, revision: ref.revision, turn };
+		const fail = (error: FeedbackError) => setGeneration(previous => ({ making, turn, percent: previous?.percent ?? 0, stage: previous?.stage, error }));
 		let completed: Models["GenerationEvent"] | undefined;
-		let failure: FeedbackError | undefined;
+		let failure: FeedbackError = { message: "這次沒有生成成功，請再試一次" };
 		try {
-			await streamPage({ ...plan, conversationId: ref.id, revision: ref.revision }, request.signal, event => {
-				if (event.type === "progress") setGeneration({ percent: event.percent ?? 0, stage: event.stage });
+			const status = await streamGeneration(making === "page" ? "/api/pages" : "/api/digests", making === "page" ? { ...plan, ...target } : target, request.signal, event => {
+				if (event.type === "progress") setGeneration({ making, turn, percent: event.percent ?? 0, stage: event.stage, message: event.message });
 				else if (event.type === "done") completed = event;
-				else failure = { message: event.message ?? "這次沒有生成成功，請再試一次", errorId: event.errorId };
+				else failure = { message: event.message ?? failure.message, errorId: event.errorId };
 			});
-			if (!completed?.pageId || !completed.revision) {
-				setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: failure ?? { message: "這次沒有生成成功，請再試一次" } }));
+			const { pageId, digest, revision } = completed ?? {};
+			if (!revision || !(pageId || digest)) {
+				if (status === 409) void cache.invalidateQueries({ queryKey: conversationKey(email, ref.id) });
+				fail(failure);
 				return;
 			}
-			const { pageId, revision } = completed;
 			cache.setQueryData<Conversation>(
 				conversationKey(email, ref.id),
 				previous =>
 					previous && {
 						...previous,
 						revision,
-						turns: previous.turns.map((turn, index) => (index === previous.turns.length - 1 ? { ...turn, generatedPageId: pageId } : turn))
+						turns: previous.turns.map((item, index) => (index === turn ? { ...item, ...(pageId ? { generatedPageId: pageId } : { digest }) } : item))
 					}
 			);
 			setGeneration(undefined);
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
 		} catch (error) {
-			if (!request.signal.aborted)
-				setGeneration(previous => ({ percent: previous?.percent ?? 0, stage: previous?.stage, error: { message: error instanceof Error ? error.message : "暫時無法生成分析頁" } }));
+			if (!request.signal.aborted) fail({ message: error instanceof Error ? error.message : "暫時無法生成" });
 		} finally {
-			currentRequest.current = null;
+			if (currentRequest.current === request) currentRequest.current = null;
 		}
 	}
 
@@ -500,10 +616,10 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 				setInput("text");
 			}
 			void cache.invalidateQueries({ queryKey: ["account"] });
-			if (result.state === "generate" && result.plan) {
+			if ((result.state === "generate" || result.state === "results") && result.plan) {
 				currentRequest.current = null;
 				setPending(undefined);
-				await generate(result.plan, { id, revision });
+				await make("digest", prefix.length, result.plan, { id, revision });
 			}
 		} catch {
 			if (!request.signal.aborted) {
@@ -519,6 +635,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const lastTurn = pending ?? failedTurn;
 	const messages = lastTurn ? [...turns.slice(0, pending?.forkAt), lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
+	const hasResult = turns.some(turn => turn.result && !["clarify", "no_match"].includes(turn.result.state));
 	const label = started ? "補充說明" : inputLabel;
 	function leaveConversation() {
 		currentRequest.current?.abort();
@@ -559,7 +676,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 				</header>
 			) : (
 				<Header back backLabel={home ? "返回首頁" : undefined} onBack={home ? leaveConversation : undefined}>
-					{pending || (generation && !generation.error) ? "分析中" : active?.branched ? "分支對話" : active ? "政策對話" : "新的分析"}
+					{pending || (generation && !generation.error) ? "分析中" : active?.branched ? "分支對話" : hasResult ? "分析結果" : active ? "政策對話" : "新的分析"}
 				</Header>
 			)}
 			<div
@@ -581,13 +698,13 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							<PolicyLink policy={active.legacyResult} conversation />
 						</section>
 					)}
-					{messages.map(({ text, image, result, generatedPageId }, index) => (
+					{messages.map(({ text, image, result, digest, generatedPageId }, index) => (
 						<div className="conversation-turn" key={index}>
 							<div className="surface conversation-user">
 								{text && <p>{text}</p>}
 								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
 							</div>
-							{result?.reply && !(result.state === "generate" && index === turns.length - 1 && generation && !generation.error) && <p className="conversation-answer">{result.reply}</p>}
+							{result?.reply && <p className="conversation-answer">{result.reply}</p>}
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
 									<h2>{result.question.prompt}</h2>
@@ -608,36 +725,16 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									</div>
 								</section>
 							)}
-							{result?.state === "results" && (
-								<section className="conversation-answer">
-									<h2>{resultsHeading}</h2>
-									<div className="cards">
-										{result.policies.map(policy => (
-											<PolicyLink key={policy.id} policy={policy} conversation />
-										))}
-									</div>
-								</section>
-							)}
 							{result?.state === "no_match" && <p className="conversation-answer">{noMatchText}</p>}
-							{generatedPageId && (
-								<section className="conversation-answer">
-									<p>我整理好了。你可以打開分析，查看相關政策、適用條件與資料來源。</p>
-									<Link className="surface policy-link" to={cardPath(generatedPageId)} state={{ backConversation: true }}>
-										<strong>{result?.plan?.title ?? "閱讀完整分析"}</strong>
-										<Icon name="next" />
-									</Link>
-								</section>
-							)}
-							{result?.state === "generate" && result.plan && !generatedPageId && index === turns.length - 1 && active?.revision && (
-								<div className="conversation-answer">
-									{generation ? (
-										<GenerationProgress state={generation} reply={result.reply} onRetry={() => void generate(result.plan!, { id: active.id, revision: active.revision! })} />
-									) : (
-										<button className="secondary" type="button" disabled={busy} onClick={() => void generate(result.plan!, { id: active.id, revision: active.revision! })}>
-											重新開始生成
-										</button>
-									)}
-								</div>
+							{result && (result.state === "generate" || result.state === "results") && (
+								<TurnResult
+									result={result}
+									digest={digest}
+									generatedPageId={generatedPageId}
+									generation={generation?.turn === index ? generation : undefined}
+									busy={busy}
+									onMake={result.plan && active?.revision ? making => void make(making, index, result.plan!, { id: active.id, revision: active.revision! }) : undefined}
+								/>
 							)}
 						</div>
 					))}
