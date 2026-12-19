@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 import type { ScopeEstimate } from "./schema.js";
-import { activeInquiry, decide, guideBereavement, readScopeRules } from "./scope.js";
+import { activeInquiry, decide, guideBereavement, pickPages, readScopeRules } from "./scope.js";
 import { hasPolicyTopic, isGenerationCommand } from "./topic.js";
 
 const rules = await readScopeRules();
@@ -18,12 +18,19 @@ function estimate(change: Partial<ScopeEstimate> = {}): ScopeEstimate {
 		dimensions: { breadth: 1, ambiguity: 0, jurisdiction: 1, audience: 1, mechanism: 1, time: 0 },
 		clusters: [{ name: "租金補貼", cost: 2, policyIds: [] }],
 		duplicateOf: "",
+		matchingPageIds: [],
 		clarification: { question: "你屬於哪一類租屋者？", options: ["單身青年", "新婚", "育兒家庭"], expectedReduction: 0.5 },
 		category: "居住交通",
 		assumptions: [],
 		...change
 	};
 }
+
+test("only offered pages are returned, the exact one first and without repeats", () => {
+	const offered = new Map(["page-1", "page-2", "7", "8"].map(id => [id, id]));
+	expect(pickPages(offered, ["page-2", "page-99", "7", " page-2 ", "page-1", "8"])).toEqual(["page-2", "7", "page-1"]);
+	expect(pickPages(offered, ["", "made-up"])).toEqual([]);
+});
 
 describe("decide (prompts/scope-rules.json)", () => {
 	test("a clear question that fits one page is generated", () => {

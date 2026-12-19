@@ -125,6 +125,11 @@ export function guideBereavement(estimate: ScopeEstimate, description: string, h
 	};
 }
 
+/** The offered pages the model named, without repeats or IDs it was not given. */
+export function pickPages<T>(offered: Map<string, T>, ids: string[]): T[] {
+	return [...new Set(ids.map(id => id.trim()))].flatMap(id => offered.get(id) ?? []).slice(0, 3);
+}
+
 export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, signal: AbortSignal): Promise<Result> {
 	const answers = input.answers ?? [];
 	const isControl = isGenerationCommand(input.description);
@@ -164,12 +169,12 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	const candidateIds = new Set(policies.map(policy => policy.id));
 	const clusters = estimate.clusters.map(cluster => ({ ...cluster, policyIds: cluster.policyIds.filter(id => candidateIds.has(id)) }));
 	const duplicate = cards.get(estimate.duplicateOf.trim());
+	const matching = pickPages(cards, [estimate.duplicateOf, ...estimate.matchingPageIds]);
 	const turns = history.filter(turn => turn.role === "assistant" && turn.state === "clarify").length;
 	const { decision, intent, canSkip, canAsk, report: scope } = decide({ ...estimate, clusters }, { turns, forced, duplicate: Boolean(duplicate) }, rules);
 	await writeTrace("analysis-decision", { promptVersion: prompt.version, rules, conversation, turns, forced, estimate, decision, scope });
 
 	if (decision === "no_match") return { state: "no_match", reply: estimate.reply.trim() || undefined, policies: [], scope };
-	if (decision === "duplicate") return { state: "results", reply, policies: [duplicate!], scope };
 	if (decision === "clarify") {
 		if (!canAsk) return { state: "clarify", reply: topicPrompt, policies: [], scope };
 		const options = [...new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean))].slice(0, 5);
@@ -186,9 +191,9 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	const clustered = clusters.flatMap(cluster => cluster.policyIds);
 	const policyIds = [...new Set(clustered.length ? clustered : policies.slice(0, 5).map(policy => policy.id))].slice(0, 12);
 	return {
-		state: "generate",
+		state: decision === "duplicate" ? "results" : "generate",
 		reply,
-		policies: [],
+		policies: matching,
 		plan: {
 			title: estimate.title.trim().slice(0, 120),
 			question: estimate.normalizedIssue.trim().slice(0, 300),

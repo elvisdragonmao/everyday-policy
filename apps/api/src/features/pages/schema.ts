@@ -69,6 +69,7 @@ export const scopeSchema = z.object({
 	}),
 	clusters: z.array(z.object({ name: z.string().max(40), cost: z.number().int().min(1).max(3), policyIds: z.array(z.string().max(20)).max(8) })).max(10),
 	duplicateOf: z.string().max(30),
+	matchingPageIds: z.array(z.string().max(30)).max(3),
 	clarification: z.object({ question: z.string().max(80), options: z.array(z.string().max(30)).max(5), expectedReduction: z.number().min(0).max(1) }),
 	category: z.enum(policyCategories),
 	assumptions: z.array(z.string().max(80)).max(3)

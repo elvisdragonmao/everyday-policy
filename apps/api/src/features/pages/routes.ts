@@ -40,7 +40,8 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, photoStorage?
 		const conversation = submitted.conversationId ? await readConversation(db, account.id, submitted.conversationId) : undefined;
 		if (submitted.conversationId && !conversation) return problem(reply, 404, "conversation_missing", "找不到這段對話");
 		if (conversation && conversation.revision !== submitted.revision) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
-		const plan = conversation ? conversation.turns.at(-1)?.result.plan : submitted;
+		const result = conversation?.turns.at(-1)?.result;
+		const plan = conversation ? (result?.state === "generate" ? result.plan : undefined) : submitted;
 		if (!plan || !isPolicyCategory(plan.category) || plan.policyIds.some(id => !/^[1-9]\d{0,18}$/.test(id))) return problem(reply, 400, "plan", "分析範圍有誤，請重新分析");
 		if (!hasPolicyTopic(plan.title) || !hasPolicyTopic(plan.question)) return problem(reply, 400, "topic_missing", "請先說明你最想了解的政策問題，再開始生成。");
 		if (running.has(account.id)) return problem(reply, 409, "generating", "你已經有一頁正在生成");
