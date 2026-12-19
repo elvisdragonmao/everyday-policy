@@ -110,20 +110,47 @@ export async function searchDocuments(db: Pool, query: string, limit = 8): Promi
 
 export type LawHit = { id: string; name: string; amended: string | null; url: string; articles: { no: string; text: string }[] };
 
-/** Articles of current (not repealed) laws that match the query, grouped by law. */
+/**
+ * Articles of current (not repealed) laws that match the query, grouped by law. The index holds only article
+ * text, which rarely repeats the law's own name, so laws named in the query are looked up by name: they come
+ * first, with more and longer articles.
+ */
 export async function searchLaws(db: Pool, query: string, limit = 6): Promise<LawHit[]> {
+	const { rows: candidates } = await db.query<{ id: string; name: string }>(
+		`SELECT id::text, name FROM law
+		WHERE NOT abandoned AND moj_pcode IS NOT NULL AND char_length(name) >= 3 AND position(name IN $1) > 0
+		ORDER BY char_length(name) DESC, id LIMIT 8`,
+		[query]
+	);
+	// Longest name first, removed once found: 「全民健康保險法」 must not also count as 「保險法」.
+	let terms = query;
+	const named = candidates.filter(law => {
+		if (!terms.includes(law.name)) return false;
+		terms = terms.replaceAll(law.name, " ");
+		return true;
+	});
+	terms = terms.trim();
 	const { rows } = await db.query<{ law_id: string; name: string; amended: string | null; pcode: string; no: string; text: string }>(
-		`WITH hits AS (
+		`WITH named AS (
+			SELECT c.owner_id AS article_id, pdb.score(c.id) AS score FROM chunk c
+			WHERE c.text ||| $2 AND c.owner_type = 'law_article'
+				AND c.owner_id IN (SELECT id FROM law_article WHERE law_id = ANY($3::bigint[]))
+			ORDER BY pdb.score(c.id) DESC, c.id LIMIT 20
+		), matched AS (
 			SELECT c.owner_id AS article_id, pdb.score(c.id) AS score FROM chunk c
 			WHERE c.text ||| $1 AND c.owner_type = 'law_article'
 			ORDER BY pdb.score(c.id) DESC, c.id LIMIT 80
+		), hits AS (
+			SELECT article_id, max(score) AS score, bool_or(is_named) AS is_named
+			FROM (SELECT *, true AS is_named FROM named UNION ALL SELECT *, false FROM matched) x GROUP BY article_id
 		)
 		SELECT l.id::text AS law_id, l.name, l.last_amended::text AS amended, l.moj_pcode AS pcode, a.article_no AS no, a.text
 		FROM hits h JOIN law_article a ON a.id = h.article_id JOIN law l ON l.id = a.law_id
 		WHERE NOT l.abandoned AND l.moj_pcode IS NOT NULL
-		ORDER BY h.score DESC, a.id`,
-		[query]
+		ORDER BY h.is_named DESC, h.score DESC, a.id`,
+		[query, terms || query, named.map(law => law.id)]
 	);
+	const isNamed = new Set(named.map(law => "law-" + law.id));
 	const laws = new Map<string, LawHit>();
 	for (const row of rows) {
 		const id = "law-" + row.law_id;
@@ -132,7 +159,7 @@ export async function searchLaws(db: Pool, query: string, limit = 6): Promise<La
 			laws.set(id, { id, name: row.name, amended: row.amended, url: lawUrl(row.pcode), articles: [] });
 		}
 		const law = laws.get(id)!;
-		if (law.articles.length < 3) law.articles.push({ no: row.no, text: clip(row.text, 400) });
+		if (law.articles.length < (isNamed.has(id) ? 5 : 3)) law.articles.push({ no: row.no, text: clip(row.text, isNamed.has(id) ? 1500 : 400) });
 	}
 	return [...laws.values()];
 }
@@ -202,7 +229,8 @@ export const toolDefinitions = [
 	},
 	{
 		name: "search_laws",
-		description: "搜尋現行法規條文（已廢止的法規不會出現）。回傳法規 ID (law-<id>，引用時使用)、名稱、最近修正日與條文。",
+		description:
+			"搜尋現行法規條文（已廢止的法規不會出現）。query 寫出法規全名時，會先回傳那部法規裡最相關的條文，內容也較完整，例如「就業保險法 給付期間」。回傳法規 ID (law-<id>，引用時使用)、名稱、最近修正日與條文。",
 		inputSchema: { type: "object", properties: { query: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 10 } }, required: ["query"] },
 		run: (db: Pool, input: Record<string, unknown>) => searchLaws(db, String(input.query ?? ""), limitOf(input.limit, 6, 10))
 	},
