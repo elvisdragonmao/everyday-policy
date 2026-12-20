@@ -1,0 +1,183 @@
+/**
+ * 懶人包: a few short cards that connect policy to what this user said. The model looks the evidence up with
+ * the policy tools; the server keeps only cards that cite an official source (prompts/digest.md).
+ */
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { Pool } from "pg";
+import { z } from "zod";
+import type { ApiModels } from "../../validation.js";
+import { effortSchema, runNative } from "../ai/native.js";
+import { readPrompt, readPromptJson } from "../ai/prompts.js";
+import { choiceFor } from "../ai/settings.js";
+import { citable, punctuateAll } from "./assemble.js";
+import { colors, pictureChars, plainPicture, type Canvas, type CardWords } from "./card-canvas.js";
+import { cardWordsFile, checkedPictureFile, checkPicture, type CheckedPicture } from "./card-tools.js";
+import { cardDrawSchema, digestSchema, jsonSchema, type GeneratedDigest } from "./schema.js";
+
+type Digest = ApiModels["Digest"];
+type Event = ApiModels["GenerationEvent"];
+
+/** What the user said, and the clarifying question it answered, if any. */
+export type Said = { text: string; asked?: string };
+export type DigestInput = { plan: ApiModels["PagePlan"]; messages: Said[]; startingSources?: ApiModels["Citation"][] };
+
+const rulesSchema = z.object({
+	cards: z.number().int().min(1).max(8),
+	drawWith: z.enum(["analysis", "generation"]).default("generation"),
+	drawEffort: effortSchema.default("low")
+});
+/**
+ * From prompts/digest-rules.json: how many cards to write at most, which model setting draws them (analysis or
+ * generation), and how hard that model thinks while drawing (the setting's own effort is for its main task).
+ */
+export const readDigestRules = () => readPromptJson("digest-rules.json", rulesSchema);
+
+const noEvidence = "目前找到的官方資料還沒辦法回應這件事。你可以補充更多狀況，或生成深入分析頁面再查一次。";
+
+/** What a card is drawn from: its words, and the evidence notes behind them. */
+export type CardToDraw = { words: CardWords; evidence: string };
+
+const ending = /[，。；、]+$/;
+
+/** Keep the cards whose citations are official documents in the database: the digest to store, and what each of its cards is drawn from. */
+export async function assembleDigest(db: Pool, generated: GeneratedDigest, options: { asOf: string; cards: number }): Promise<{ digest: Digest; toDraw: CardToDraw[] }> {
+	const output = punctuateAll(generated);
+	const documents = await citable(db, [...new Set(output.cards.flatMap(card => card.sourceIds))]);
+	const kept = output.cards
+		.flatMap(({ sourceIds: cited, evidence, topic, figure, point, detail }) => {
+			const sourceIds = [...new Set(cited)].filter(id => documents.has(id));
+			const words = { topic, figure, point: point.replace(ending, ""), detail: detail.replace(ending, "") };
+			return sourceIds.length ? [{ sourceIds, evidence, words }] : [];
+		})
+		.slice(0, options.cards);
+	// The same words as text, for screen readers and for later messages in the conversation.
+	const cards = kept.map(({ words, sourceIds }) => ({ title: words.topic, text: [words.figure, words.point, words.detail].filter(Boolean).join("，") + "。", sourceIds }));
+	const cited = [...new Set(cards.flatMap(card => card.sourceIds))];
+	return {
+		digest: { cards, documents: cited.map(id => documents.get(id)!), asOf: options.asOf, ...(cards.length ? {} : { note: output.note.trim() || noEvidence }) },
+		toDraw: kept.map(({ words, evidence }) => ({ words, evidence }))
+	};
+}
+
+/** One drawing attempt: given the card and, after a failed attempt, that picture and its problems, the picture the model checked. */
+export type Draw = (card: CardToDraw, previous?: CheckedPicture) => Promise<CheckedPicture>;
+
+const drawAttempts = 2;
+
+/**
+ * A canvas for each card, drawn in parallel. The server checks each picture again; one that is invalid or does not
+ * fit is drawn again with what is wrong, up to drawAttempts in all. After that the card gets a plain icon, so its
+ * words are never lost.
+ */
+export function drawCards(cards: CardToDraw[], draw: Draw): Promise<Canvas[]> {
+	return Promise.all(
+		cards.map(async card => {
+			let previous: CheckedPicture | undefined;
+			for (let attempt = 1; attempt <= drawAttempts; attempt++) {
+				try {
+					const { picture } = await draw(card, previous);
+					const result = await checkPicture(card.words, picture);
+					if (result.canvas && !result.problems.length) return result.canvas;
+					previous = { picture, problems: result.problems };
+					console.error(JSON.stringify({ event: "digest_card_picture_rejected", attempt, problems: result.problems.slice(0, 5) }));
+				} catch (error) {
+					console.error(JSON.stringify({ event: "digest_card_draw_failed", attempt, message: error instanceof Error ? error.message : String(error) }));
+				}
+			}
+			const plain = await checkPicture(card.words, plainPicture);
+			if (plain.problems.length) console.error(JSON.stringify({ event: "digest_card_words_do_not_fit", problems: plain.problems }));
+			if (!plain.canvas) throw new Error(`The plain card cannot be built: ${plain.problems.join("; ")}`);
+			return plain.canvas;
+		})
+	);
+}
+
+type Choice = Awaited<ReturnType<typeof choiceFor>>;
+
+/** Ask the model to draw the picture of one card (prompts/card-draw.md). It answers with the ID of a picture check_card saved. */
+async function drawWithModel(choice: Choice, card: CardToDraw, previous: CheckedPicture | undefined, signal?: AbortSignal): Promise<CheckedPicture> {
+	const { accent, muted, ink, second } = colors;
+	const layoutRules = await readPrompt("card-layout.md", { accent, muted, ink, second, chars: String(pictureChars) });
+	const prompt = await readPrompt("card-draw.md", { layout: layoutRules.text });
+	const toolDir = await mkdtemp(join(tmpdir(), "everyday-policy-card-"));
+	try {
+		await writeFile(cardWordsFile(toolDir), JSON.stringify(card.words));
+		const output = await runNative(choice.provider, prompt.text + "\n\n## 這張卡\n" + JSON.stringify({ ...card.words, evidence: card.evidence, ...(previous ? { previous } : {}) }), {
+			model: choice.model,
+			effort: choice.effort,
+			schema: jsonSchema(cardDrawSchema),
+			tools: "cards",
+			toolDir,
+			timeoutMs: 2 * 60_000,
+			signal,
+			trace: "digest-draw"
+		});
+		const { layoutId } = cardDrawSchema.parse(output);
+		const saved = await readFile(checkedPictureFile(toolDir, layoutId), "utf8").catch(() => {
+			throw new Error(`The model answered with a layout ID check_card never gave: ${layoutId}`);
+		});
+		return JSON.parse(saved) as CheckedPicture;
+	} finally {
+		await rm(toolDir, { recursive: true, force: true });
+	}
+}
+
+export async function writeDigest(db: Pool, input: DigestInput, options: { signal?: AbortSignal; report?: (event: Event) => void } = {}): Promise<Digest> {
+	const rules = await readDigestRules();
+	const [choice, drawChoice, prompt] = await Promise.all([
+		choiceFor(db, "generation"),
+		choiceFor(db, rules.drawWith).then(choice => ({ ...choice, effort: rules.drawEffort })),
+		readPrompt("digest.md", { cards: String(rules.cards) })
+	]);
+	const { plan } = input;
+	const { rows: candidatePolicies } = await db.query<{ id: string; name: string; summary: string | null }>(
+		"SELECT id::text, name, short_summary AS summary FROM policy WHERE id = ANY($1::bigint[]) ORDER BY array_position($1::bigint[], id)",
+		[plan.policyIds]
+	);
+	const asOf = new Date().toISOString().slice(0, 10);
+	const schema = digestSchema(rules.cards);
+	const report = options.report ?? (() => {});
+	report({ type: "progress", stage: "policies", percent: 5, message: "找到相關政策" });
+	let calls = 0;
+	const started = Date.now();
+	const output = await runNative(
+		choice.provider,
+		prompt.text +
+			"\n\n## 這次的輸入\n" +
+			JSON.stringify({
+				today: asOf,
+				messages: input.messages,
+				issue: plan.question,
+				aspect: plan.aspect ?? "",
+				assumptions: plan.assumptions ?? [],
+				candidatePolicies,
+				startingSources: (input.startingSources ?? []).map(({ id, title }) => ({ id, title }))
+			}),
+		{
+			model: choice.model,
+			effort: choice.effort,
+			schema: jsonSchema(schema),
+			tools: true,
+			timeoutMs: 4 * 60_000,
+			signal: options.signal,
+			onEvent: event =>
+				report(
+					event.kind === "writing"
+						? { type: "progress", stage: "writing", percent: 85, message: "整理成字卡" }
+						: { type: "progress", stage: "evidence", percent: Math.min(75, 10 + ++calls * 12), message: "查證官方資料" }
+				),
+			trace: "digest"
+		}
+	);
+	const parsed = schema.safeParse(output);
+	if (!parsed.success) throw new Error(`Model output does not match the digest schema: ${parsed.error.issues[0]?.message ?? "invalid"}`);
+	const written = Date.now();
+	const { digest, toDraw } = await assembleDigest(db, parsed.data, { asOf, cards: rules.cards });
+	if (digest.cards.length < parsed.data.cards.length) console.error(JSON.stringify({ event: "digest_cards_removed", removed: parsed.data.cards.length - digest.cards.length }));
+	report({ type: "progress", stage: "checking", percent: 90, message: "畫成圖卡" });
+	const canvases = await drawCards(toDraw, (card, previous) => drawWithModel(drawChoice, card, previous, options.signal));
+	console.error(JSON.stringify({ event: "digest_timing", writeMs: written - started, drawMs: Date.now() - written, cards: digest.cards.length }));
+	return { ...digest, cards: digest.cards.map((card, index) => ({ ...card, canvas: canvases[index]! })) };
+}

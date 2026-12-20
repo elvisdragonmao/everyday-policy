@@ -26,10 +26,12 @@ FROM node:24.15.0-bookworm-slim AS runtime
 ENV NODE_ENV=production \
     WEB_ROOT=/app/public \
     CODEX_HOME=/app/.codex \
-    CLAUDE_CONFIG_DIR=/app/.claude
+    CLAUDE_CONFIG_DIR=/app/.claude \
+    CHROMIUM_PATH=/usr/bin/chromium
 
 WORKDIR /app
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
+# chromium and the CJK fonts measure answer cards before they are shown (apps/api card-check.ts).
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium fonts-noto-cjk && rm -rf /var/lib/apt/lists/*
 # `script` (bsdutils) gives `claude setup-token` the terminal it needs for the admin-panel login.
 RUN npm install -g @openai/codex@0.174.0 @anthropic-ai/claude-code@2.1.341 \
     && install -d -m 700 -o node -g node /app/.codex /app/.claude

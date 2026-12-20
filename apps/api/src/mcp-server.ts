@@ -4,6 +4,7 @@
  * settings from the owner-only env file passed with --env-file.
  */
 import { createInterface } from "node:readline";
+import type { Pool } from "pg";
 import { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { toolDefinitions } from "./features/pages/tools.js";
@@ -11,6 +12,10 @@ import { toolDefinitions } from "./features/pages/tools.js";
 type Request = { jsonrpc: "2.0"; id?: number | string; method: string; params?: Record<string, unknown> };
 
 const db = createPool(readConfig());
+/** Card-drawing runs get only check_card, which needs a browser; other runs never load it. */
+const cards = process.env.POLICY_TOOLSET === "cards" ? await import("./features/pages/card-tools.js") : undefined;
+type Tool = { name: string; description: string; inputSchema: object; run: (db: Pool, input: Record<string, unknown>) => unknown };
+const tools: readonly Tool[] = cards ? cards.cardToolDefinitions : toolDefinitions;
 const maxResultChars = 30_000;
 
 function send(message: object) {
@@ -28,9 +33,9 @@ async function handle(request: Request) {
 		case "ping":
 			return {};
 		case "tools/list":
-			return { tools: toolDefinitions.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) };
+			return { tools: tools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) };
 		case "tools/call": {
-			const tool = toolDefinitions.find(item => item.name === request.params?.name);
+			const tool = tools.find(item => item.name === request.params?.name);
 			if (!tool) return { isError: true, content: [{ type: "text", text: `Unknown tool ${String(request.params?.name)}` }] };
 			try {
 				const result = await tool.run(db, (request.params?.arguments ?? {}) as Record<string, unknown>);
@@ -64,4 +69,4 @@ lines.on("line", line => {
 	pending.add(work);
 	void work.finally(() => pending.delete(work));
 });
-lines.on("close", () => void Promise.allSettled(pending).then(() => db.end()));
+lines.on("close", () => void Promise.allSettled(pending).then(() => Promise.allSettled([db.end(), cards?.closeCardBrowser()])));

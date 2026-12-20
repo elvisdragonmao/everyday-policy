@@ -6,10 +6,14 @@ Every prompt and tuning number used by the AI steps is in this folder. You can t
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `analysis.md`                | Reads the user's question and rates its scope: six dimensions, policy clusters, a proposed clarifying question  | `src/features/pages/scope.ts`         |
 | `scope-rules.json`           | The numbers that decide between asking a question and generating                                                | `scope.ts` → `decide()`               |
+| `digest.md`                  | Writes the answer cards (懶人包) that connect policy to what the user said                                      | `src/features/pages/digest.ts`        |
+| `digest-rules.json`          | `cards`: the most cards to write (1 to 8)                                                                       | same                                  |
+| `follow-up.md`               | After an answer: replies from the page just read, or rewrites the message to stand alone for analysis           | `src/features/pages/follow-up.ts`     |
 | `question-page.md`           | Writes a page from a question, searching the database through the policy tools                                  | `src/features/pages/generate-page.ts` |
 | `question-page.example.json` | The example page shown inside `question-page.md` (`{{example}}`)                                                | same                                  |
 | `policy-page.md`             | Writes the page for one policy (`pnpm policy generate`)                                                         | `src/features/policies/generate.ts`   |
 | `eval/analysis.jsonl`        | Test questions with the expected decision                                                                       | `pnpm policy eval-analysis`           |
+| `eval/follow-up.jsonl`       | Follow-up messages, questions and remarks, with the expected kind of reply                                      | `pnpm policy eval-follow-up`          |
 | `crisis-screen.md`           | 人生慘局卡: decides whether a news story fits a card, quotes its facts and files it on the two axes             | `src/features/cards/pipeline.ts`      |
 | `crisis-card.md`             | 人生慘局卡: matches remedies through the policy tools and writes the front and back                             | same                                  |
 | `crisis-audit.md`            | 人生慘局卡: independent audit of a written card against the story and the official evidence                     | `src/features/cards/audit.ts`         |
@@ -22,6 +26,12 @@ Every prompt and tuning number used by the AI steps is in this folder. You can t
 | `quiz.json`                  | 每日一政策: which policies may be selected, the 「近期題目」 window, banned titles and the illustration library | same                                  |
 
 `{{name}}` placeholders are filled by the server. `{{categories}}` is the fixed category list (`packages/contracts/src/categories.ts`), and `{{example}}` is the example page. If you remove a placeholder or add an unknown one, the next call fails with an error that names the file. The models must still reply in the JSON shapes defined in `src/features/pages/schema.ts`. If a prompt asks for a field that isn't in that schema, the reply fails validation.
+
+## What the web chat does with a decision
+
+A message can be a question or just a complaint. When analysis reaches a clear topic (`generate` or `results`), the chat writes the answer cards straight away, with the `generation` model setting. The full page is written only when the user presses 「生成深入分析頁面」. Below, "Generate" therefore means "ready to write". Up to three existing pages that analysis named in `matchingPageIds` are offered next to the cards.
+
+A message sent after a completed answer goes to `follow-up.md` first, with the `analysis` model setting. It gets the page the user last opened from that conversation, or the latest one offered. An answer must name the page sections it used; the server drops unknown ones, and the chat links to them. Everything else is rewritten to stand alone and analysed as usual.
 
 ## How analysis decides
 
@@ -61,6 +71,12 @@ pnpm policy analyze "新竹交通很爛" --answer "大眾運輸不便" --answer 
 # Run every case in eval/analysis.jsonl and report how many match
 pnpm policy eval-analysis
 
+# Follow-up messages on the example page
+pnpm policy eval-follow-up
+
+# Analysis, then the answer cards, with the time they took. Nothing is saved
+pnpm policy digest "房租一直漲，吃不消" --answer "申請資格"
+
 # The whole pipeline: analysis, then write and save the page (prints its /pages/<id> link)
 pnpm policy page "在外租屋，房租補貼我能申請嗎？" --answer "申請資格"
 pnpm policy page "長照怎麼申請" --force      # skip any clarifying question
@@ -72,7 +88,7 @@ To see the full prompt and raw model answer for each step, set `AI_TRACE_DIR`. I
 AI_TRACE_DIR=/tmp/ai-trace pnpm policy analyze "公廁都很難用"
 ```
 
-Each model call writes one JSON file there. The `analysis` step holds the prompt and the answer. `analysis-decision` holds the estimate, the rules file and the decision. `question-page` and `policy-page` hold the generation prompts, answers and the tools called. These files contain users' questions, so leave `AI_TRACE_DIR` unset in production.
+Each model call writes one JSON file there. The `analysis` step holds the prompt and the answer. `analysis-decision` holds the estimate, the rules file and the decision. `digest` holds the card prompt, the cards and the tools called. `question-page` and `policy-page` hold the generation prompts, answers and the tools called. These files contain users' questions, so leave `AI_TRACE_DIR` unset in production.
 
 ## Tuning loop
 
@@ -83,6 +99,30 @@ Each model call writes one JSON file there. The `analysis` step holds the prompt
 2. Run `pnpm policy eval-analysis` and note the score.
 3. Edit `analysis.md` or `scope-rules.json`, then run it again. The model's ratings vary a little from run to run, so run it two or three times before trusting a change.
 4. For page quality, generate a few pages with `pnpm policy page … --force` and read them at `/pages/<id>`.
+
+## Checking answer cards
+
+No eval file scores the cards: whether a card is right can only be checked against the law or document it cites. Run `pnpm policy digest` on a range of messages (questions, complaints, ones with a deadline, ones only some people qualify for) with `AI_TRACE_DIR` set. The `digest` trace holds the hidden notes the model writes before the cards: `general` (the rule that applies to everyone) and, for each card, `evidence` (the source text it copied, with the scheme's dates). For each card, check:
+
+- Every amount, condition and eligibility name is in the cited source, spelled as the source spells it (中低收入戶 and 中低收入老人 are different).
+- Rates and formulas are turned into money, and an example amount says 「例如」.
+- A scheme whose period has ended is not shown; an old document's figure carries its year.
+- Phone numbers, offices and documents to bring come from the source, not from the model.
+
+Each line must be within `cardLength` in `src/features/pages/schema.ts`; the model rewrites a longer card. The prompt asks for much less than this limit, because a rewrite costs several seconds and an answer is lost after five.
+
+### How a card is drawn
+
+Each card is a 400×400 infographic with four short lines: `topic`, `figure` (the largest), `point` and `detail`. `digest.md` writes them, so how a card reads is decided there. The server sets them in fixed sizes and places (`cardLayout` in `card-canvas.ts`), so all cards match. Between `figure` and `point` is a picture, drawn by one model call per card (`card-draw.md`), all at the same time. `digest-rules.json` sets which model setting draws (`drawWith`) and how hard it thinks (`drawEffort`). The digest stores the same words as `title` (topic) and `text` (the other three).
+
+The drawing model writes the picture as a JSON string: a tree of `box`, `text`, `icon` (a Phosphor icon name) and `chart` (an ECharts option) nodes styled with Tailwind classes. `card-layout.md` says which kind of picture suits which fact: rows of icons for proportions, bars for amounts, a row of icons with arrows for steps.
+
+- `src/features/pages/card-canvas.ts` parses the layout. It reports broken JSON, unknown Tailwind classes, icons and chart types, images or URLs, and text that is too long. It then renders static HTML and CSS: icons are inlined and charts are drawn to SVG on the server.
+- `src/features/pages/card-check.ts` measures the card in headless Chromium, in a shadow root as the web app shows it. It reports content outside the canvas or clipped, text under 20px, headlines that wrap, a last line of one character, and chart labels outside their chart.
+- The drawing model must pass its picture through `check_card`, its only tool. `check_card` saves every picture under an ID, and the model answers with the ID instead of writing the picture again. The server checks the saved picture once more. A card that fails is drawn once more with the problems listed, and after that it gets a plain icon.
+- The web app (`apps/web/src/app/CardCanvas.tsx`) scales the 400×400 canvas to the card's width. It does not lay the card out again, so what was checked is what is shown.
+
+Chromium comes from `CHROMIUM_PATH` (the Docker image installs Debian's `chromium` and `fonts-noto-cjk`). Without it, the installed Google Chrome is used. Each answer logs a `digest_timing` line with the time spent writing and drawing. Cards are written by a background job (`digest-jobs.ts`): it finishes and saves them even if the reader opens another page, and a reader who comes back rejoins it. Jobs live in the API process, so a restart ends them. To look at cards, call `screenshotCanvases` in `card-check.ts` on `digest.cards[].canvas`.
 
 ## Generating pages from a program
 

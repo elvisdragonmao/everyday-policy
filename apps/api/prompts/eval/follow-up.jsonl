@@ -1,0 +1,10 @@
+{"name":"問頁面寫過的金額","message":"一個月可以領多少","page":true,"expect":"answer"}
+{"name":"抱怨房租還是貴","message":"有補貼房租還是一直漲","page":true,"expect":"answer"}
+{"name":"感想：新婚有加碼","message":"原來剛結婚有比較多","page":true,"expect":"answer"}
+{"name":"問進度","message":"青年婚育那個開始了嗎","page":true,"expect":"answer"}
+{"name":"問年齡條件","message":"我才二十歲也可以嗎","page":true,"expect":"answer"}
+{"name":"換主題的提問","message":"那長照要怎麼申請","page":true,"expect":"new","mentions":"長照"}
+{"name":"換主題的抱怨","message":"公車都等不到，很煩","page":true,"expect":"new","mentions":"公車"}
+{"name":"頁面沒寫的細節","message":"申請要帶哪些文件去哪個窗口","page":true,"expect":"new","mentions":"租"}
+{"name":"沒有頁面時補上主題","message":"那我媽媽呢","page":false,"expect":"new","mentions":"租"}
+{"name":"沒有頁面的抱怨","message":"這樣根本不夠","page":false,"expect":"new","mentions":"租"}

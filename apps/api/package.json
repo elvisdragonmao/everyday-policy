@@ -20,12 +20,17 @@
 		"@fastify/cookie": "^11.1.5",
 		"@fastify/rate-limit": "^11.3.0",
 		"@fastify/static": "^10",
+		"@phosphor-icons/core": "^2.1.1",
+		"@tailwindcss/node": "^4.3.5",
 		"ajv": "^8.20.0",
 		"ajv-formats": "^3.0.1",
+		"echarts": "^6.1.0",
 		"fastify": "^5",
 		"pg": "^8",
+		"playwright-core": "^1.66.1",
 		"prom-client": "15.1.3",
 		"sharp": "0.35.6",
+		"tailwindcss": "^4.3.5",
 		"zod": "^4"
 	},
 	"devDependencies": {

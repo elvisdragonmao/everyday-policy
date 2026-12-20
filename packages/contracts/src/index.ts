@@ -17,3 +17,4 @@ export { crisisTypeCodes, crisisTypes, lifeDomains, solutionTypes, type CrisisTy
 export type { components, paths } from "./generated/api.js";
 export { default as apiSpecification } from "./generated/openapi.json" with { type: "json" };
 export { policyStatuses, quizTypeCodes, quizTypes, type PolicyStatus, type QuizType } from "./quiz.js";
+export { pageSections, sectionAnchor, type PageSection, type SectionKind } from "./sections.js";

@@ -11,7 +11,7 @@ import { generateCards, listCards, prefilter, readCardSettings, reviewCard, scre
 import { cardStatuses, type CardStatus } from "./features/cards/schema.js";
 import { cardDirectory, cardFileName, exportCard, importCard } from "./features/cards/transfer.js";
 import { publishDailyPages } from "./features/pages/daily.js";
-import { analyzeConversation, analyzeFixed, pageFromQuestion, type EvalCase, type Turn } from "./features/pages/pipeline.js";
+import { analyzeConversation, analyzeFixed, digestFromMessage, followUpFixed, pageFromQuestion, type EvalCase, type FollowUpCase, type Turn } from "./features/pages/pipeline.js";
 import { isPolicyId } from "./features/policies/catalog.js";
 import { findQuestionCover } from "./features/policies/commons-photo.js";
 import { importCover } from "./features/policies/covers.js";
@@ -39,9 +39,11 @@ const usage = `Usage:
   policy-cli publish <file.json>
   policy-cli smoke <codex|claude>
   policy-cli analyze "<question>" [--answer "<reply>"]... [--json]       analysis only: scores, rule and decision per turn
+  policy-cli digest "<message>" [--answer "<reply>"]... [--force] [--json] analysis, then write the answer cards (not saved)
   policy-cli page "<question>" [--answer "<reply>"]... [--force] [--json] analysis, then generate and save the page
   policy-cli pages [--force] < questions.txt                            one question (or {"question","answers"}) per line; JSON lines out
   policy-cli eval-analysis [cases.jsonl]                                 run prompts/eval/analysis.jsonl and compare decisions
+  policy-cli eval-follow-up [cases.jsonl]                                run prompts/eval/follow-up.jsonl: answered from the page, or rewritten
   policy-cli cards prefilter [--since YYYY-MM-DD] [--limit N]            人生慘局卡: news stories that pass the keyword prefilter (no model)
   policy-cli cards screen [--since YYYY-MM-DD] [--limit N] [--news ID]...  screen stories with the analysis model (default 10; --news: these stories, no prefilter)
   policy-cli cards generate [--limit N] [--id CARD]...                   write cards for candidates, least-used category first (default 3)
@@ -71,7 +73,7 @@ const usage = `Usage:
   policy-cli timeline export <card>... [--dir D]                         save written cards as files (default apps/api/data/timeline)
   policy-cli timeline import [file or folder]                            put card files into this database`;
 
-const pageCommands = new Set(["analyze", "page", "pages", "eval-analysis"]);
+const pageCommands = new Set(["analyze", "digest", "page", "pages", "eval-analysis", "eval-follow-up"]);
 const [command, value, mode = "mock", model] = process.argv.slice(2);
 if (command && pageCommands.has(command)) {
 	process.exitCode = await runPageCommand(command);
@@ -157,6 +159,7 @@ async function runPageCommand(name: string): Promise<number> {
 	const progress = (event: { message?: string; percent?: number }) => event.message && console.error(`… ${event.percent ?? ""}% ${event.message}`);
 	try {
 		if (name === "eval-analysis") return await evaluate(db, positionals[0] ?? join(promptDirectory, "eval", "analysis.jsonl"));
+		if (name === "eval-follow-up") return await evaluateFollowUps(db, positionals[0] ?? join(promptDirectory, "eval", "follow-up.jsonl"));
 		if (name === "pages") {
 			let failed = 0;
 			for await (const line of createInterface({ input: process.stdin })) {
@@ -181,6 +184,19 @@ async function runPageCommand(name: string): Promise<number> {
 			if (values.json) console.info(JSON.stringify(turns, null, 2));
 			else turns.forEach(printTurn);
 			return 0;
+		}
+		if (name === "digest") {
+			const started = performance.now();
+			const { turns, digest } = await digestFromMessage(db, question, options);
+			if (values.json) {
+				console.info(JSON.stringify({ turns, digest }, null, 2));
+			} else {
+				turns.forEach(printTurn);
+				for (const [index, card] of (digest?.cards ?? []).entries()) console.info(`\n【${index + 1}】${card.title}\n  ${card.text}\n  來源 ${card.sourceIds.join(", ")}`);
+				if (digest?.note) console.info(`\n${digest.note}`);
+				console.info(digest ? `\n共 ${((performance.now() - started) / 1000).toFixed(1)} 秒` : '\n還沒有明確的主題：加上 --answer "<選項>" 再執行。');
+			}
+			return digest ? 0 : 2;
 		}
 		const outcome = await pageFromQuestion(db, question, { ...options, photoStorage: storage });
 		if (values.json) {
@@ -442,6 +458,29 @@ async function evaluate(db: ReturnType<typeof createPool>, file: string) {
 				`${ok ? "✓" : "✗"} ${item.name}：預期 ${item.expect.join("/")}${item.intent ? ` (${item.intent})` : ""}，得到 ${result.state}${intent ? ` (${intent})` : ""}` +
 					(scope ? `｜規則 ${scope.rule}｜分數 ${scope.score}｜信心 ${scope.intentConfidence}｜負載 ${scope.loadRatio}｜追問效用 ${scope.questionUtility}` : "｜未經模型")
 			);
+		} catch (error) {
+			console.info(`✗ ${item.name}：${String(error)}`);
+		}
+	}
+	console.info(`\n${passed}/${cases.length} 符合預期`);
+	return passed === cases.length ? 0 : 1;
+}
+
+async function evaluateFollowUps(db: ReturnType<typeof createPool>, file: string) {
+	const cases = (await readFile(file, "utf8"))
+		.split("\n")
+		.filter(line => line.trim())
+		.map(line => JSON.parse(line) as FollowUpCase);
+	let passed = 0;
+	for (const item of cases) {
+		try {
+			const result = await followUpFixed(db, item);
+			const got = "answer" in result ? "answer" : "new";
+			const ok = got === item.expect && ("answer" in result || !item.mentions || result.standalone.includes(item.mentions));
+			if (ok) passed++;
+			console.info(`${ok ? "✓" : "✗"} ${item.name}：預期 ${item.expect}，得到 ${got}`);
+			if ("answer" in result) for (const paragraph of result.answer.paragraphs) console.info(`    ${paragraph.text}  [${paragraph.sections.map(section => section.label).join("、")}]`);
+			else console.info(`    ${result.standalone}`);
 		} catch (error) {
 			console.info(`✗ ${item.name}：${String(error)}`);
 		}

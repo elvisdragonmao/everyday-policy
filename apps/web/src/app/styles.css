@@ -429,6 +429,128 @@ h4 {
 .conversation-answer {
 	max-width: 680px;
 }
+.digest-status {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	justify-items: start;
+	gap: 10px;
+}
+.digest-rail {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: min(280px, 78vw);
+	justify-content: start;
+	gap: 20px;
+	width: 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 2px;
+	list-style: none;
+	overflow-x: auto;
+	scroll-snap-type: x proximity;
+}
+.digest-card {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-height: 194px;
+	padding: 16px;
+	border: 1px solid var(--line);
+	border-radius: 16px;
+	background: var(--soft);
+	scroll-snap-align: start;
+}
+.digest-card.drawn {
+	padding: 0 0 12px;
+	overflow: hidden;
+	background: var(--paper);
+}
+.digest-card.drawn .source-links {
+	padding: 0 14px;
+}
+.card-canvas {
+	aspect-ratio: 1;
+	overflow: hidden;
+}
+.card-canvas > div {
+	transform-origin: 0 0;
+}
+.digest-card h3 {
+	margin: 0;
+	font-size: 1.06rem;
+	line-height: 1.4;
+}
+.digest-card p {
+	margin: 0;
+	font-size: 0.95rem;
+	line-height: 1.5;
+}
+.digest-card .source-links {
+	margin-top: auto;
+}
+.digest-loading {
+	overflow: hidden;
+}
+.digest-loading .digest-card {
+	aspect-ratio: 1;
+	animation: digest-wait 1.6s ease-in-out infinite alternate;
+}
+@keyframes digest-wait {
+	to {
+		opacity: 0.45;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.digest-loading .digest-card {
+		animation: none;
+	}
+}
+.digest-request {
+	width: 100%;
+	max-width: 680px;
+	min-height: 48px;
+}
+.page-answer {
+	display: grid;
+	gap: 14px;
+}
+.page-answer p {
+	margin: 0;
+}
+.section-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	padding-top: 8px;
+}
+.section-links .chip {
+	max-width: 100%;
+	overflow-wrap: anywhere;
+}
+.page-rows {
+	display: grid;
+	gap: 8px;
+}
+.page-rows h3 {
+	margin: 0;
+	font-size: 0.95rem;
+}
+.page-row .policy-link {
+	justify-content: flex-start;
+	padding: 12px;
+}
+.page-row .policy-link strong {
+	flex: 1;
+	min-width: 0;
+}
+.page-row img {
+	flex: none;
+	border-radius: 4px;
+	object-fit: cover;
+}
+.page-row .metadata {
+	margin: 4px 0 0;
+}
 .composer.docked {
 	flex: none;
 	min-width: 0;
@@ -1930,8 +2052,25 @@ body:has(.analysis-started) {
 }
 
 .policy-chapter,
+.policy-page [tabindex="-1"],
+#summary,
 #contents {
 	scroll-margin-block-start: 85px;
+}
+
+/* The section an answer in the chat came from. */
+.policy-page [data-cited] {
+	background: var(--bookmark-bg);
+	box-shadow: -4px 0 0 var(--bookmark-green);
+	outline: none;
+}
+.policy-page .paragraph[data-cited]:not(.surface),
+.policy-page .summary li[data-cited] {
+	padding: 10px;
+}
+.policy-page .summary li[data-cited],
+.policy-page .summary li[data-cited] .source-links {
+	color: var(--ink);
 }
 
 .source-links-inline {

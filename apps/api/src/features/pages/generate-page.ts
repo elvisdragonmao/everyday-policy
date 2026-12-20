@@ -43,7 +43,12 @@ function progressReporter(report: (event: Event) => void) {
  * Write, check and save one question page from an analysis plan. The web flow (routes.ts) and programs
  * (pipeline.ts, `pnpm policy page`) both come here. `accountId` is the requesting user, or null for a program.
  */
-export async function generateQuestionPage(db: Pool, plan: Plan, accountId: string | null, options: { signal?: AbortSignal; report?: (event: Event) => void; photoStorage?: S3Client } = {}) {
+export async function generateQuestionPage(
+	db: Pool,
+	plan: Plan,
+	accountId: string | null,
+	options: { signal?: AbortSignal; report?: (event: Event) => void; photoStorage?: S3Client; startingSources?: ApiModels["Citation"][] } = {}
+) {
 	if (!hasPolicyTopic(plan.title) || !hasPolicyTopic(plan.question)) throw new Error("Generation requires a concrete policy question");
 	const { signal } = options;
 	const publicationKey = questionPublicationKey(plan);
@@ -66,7 +71,8 @@ export async function generateQuestionPage(db: Pool, plan: Plan, accountId: stri
 		intent: plan.intent,
 		assumptions: plan.assumptions ?? [],
 		suggestedCategory: plan.category,
-		candidatePolicies: candidates
+		candidatePolicies: candidates,
+		startingSources: (options.startingSources ?? []).map(({ id, title }) => ({ id, title }))
 	};
 	const output = await runNative(choice.provider, prompt.text + "\n\n## 這次的問題\n" + JSON.stringify(input), {
 		model: choice.model,

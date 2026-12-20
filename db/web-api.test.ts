@@ -5,7 +5,7 @@ import { Pool } from "pg";
 import { afterAll, beforeAll, expect, test } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
-import { attachGeneratedPage, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
+import { attachDigest, attachGeneratedPage, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
 const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false, CODEX_HOME: undefined, ADMIN_MASTER_PASSWORD: "local-web-api-test-password" };
@@ -159,6 +159,35 @@ test("conversation branches keep the original and check ownership and revision",
 	expect(await readConversation(db, "0", branch!.id)).toBeUndefined();
 	const history = await app.inject({ url: "/api/account/history", headers: { cookie } });
 	expect(history.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: first!.id, branched: false }), expect.objectContaining({ id: branch!.id, branched: true })]));
+});
+
+test("cards and pages attach to their own turn; cards written in the background survive later changes, pages do not", async () => {
+	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
+	const owner = rows[0]!.id;
+	const headers = { cookie };
+	const plan = { title: "租金補貼：申請資格", question: "租屋的人可以領多少補貼", intent: "analysis" as const, category: "居住交通", policyIds: [] };
+	const first = await saveTurn(db, owner, undefined, [], { text: "房租好貴", result: { state: "generate", policies: [], plan } }, false, "text");
+	const opened = await readConversation(db, owner, first!.id);
+	await saveTurn(db, owner, opened, opened!.turns, { text: "今天天氣很好", result: { state: "no_match", policies: [] } }, false, "text");
+	const digest = { cards: [], documents: [], asOf: "2026-01-01", note: "查不到資料" };
+	expect(await attachGeneratedPage(db, owner, opened!, "page-42", 0)).toBeUndefined();
+	expect(await attachDigest(db, owner, first!.id, digest, 5)).toBeUndefined();
+	expect(await attachDigest(db, owner, first!.id, digest, 0)).toBe(3);
+	const withDigest = (await readConversation(db, owner, first!.id))!;
+	expect(await attachGeneratedPage(db, owner, withDigest, "page-42", 0)).toBe(4);
+	const saved = (await app.inject({ url: "/api/account/conversations/" + first!.id, headers })).json();
+	expect(saved.turns[0]).toMatchObject({ digest, generatedPageId: "page-42" });
+	expect(saved.turns[1].digest).toBeUndefined();
+
+	const ask = (payload: object, session: object = headers) =>
+		app.inject({ method: "POST", url: "/api/digests", headers: session, payload: { conversationId: first!.id, revision: 4, turn: 0, ...payload } });
+	expect((await ask({}, {})).statusCode).toBe(401);
+	expect((await ask({ revision: 1 })).json()).toMatchObject({ code: "conversation_changed" });
+	expect((await ask({ turn: 1 })).json()).toMatchObject({ code: "turn" });
+	expect((await ask({ turn: 9 })).json()).toMatchObject({ code: "turn" });
+	expect((await ask({})).json()).toMatchObject({ code: "digest_exists" });
+	const page = await app.inject({ method: "POST", url: "/api/pages", headers, payload: { ...plan, conversationId: first!.id, revision: 4, turn: 1 } });
+	expect(page.json()).toMatchObject({ code: "plan" });
 });
 
 test("follow membership remains available beyond the first hundred rows", async () => {

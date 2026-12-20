@@ -28,21 +28,26 @@ export class NativeRunError extends Error {
 
 // These named tools only query the public policy dataset. Keep new MCP tools out until reviewed.
 const automaticPolicyTools = ["search_policies", "get_policy_evidence", "search_documents", "search_laws", "search_statistics"] as const;
+// check_card renders a card layout in a local headless browser and reports what does not fit (pages/card-tools.ts).
+const cardTools = ["check_card"] as const;
 
-function codexPolicyTools(server: { command: string; args: string[] }) {
+function codexPolicyTools(server: { command: string; args: string[] }, toolset?: Toolset) {
+	const allowed = toolset === "cards" ? cardTools : automaticPolicyTools;
 	return [
 		"-c",
 		`mcp_servers.policy.command=${JSON.stringify(server.command)}`,
 		"-c",
 		`mcp_servers.policy.args=${JSON.stringify(server.args)}`,
 		"-c",
-		`mcp_servers.policy.enabled_tools=${JSON.stringify(automaticPolicyTools)}`,
-		...automaticPolicyTools.flatMap(tool => ["-c", `mcp_servers.policy.tools.${tool}.approval_mode="approve"`])
+		`mcp_servers.policy.enabled_tools=${JSON.stringify(allowed)}`,
+		...allowed.flatMap(tool => ["-c", `mcp_servers.policy.tools.${tool}.approval_mode="approve"`])
 	];
 }
 
 /** What the model is doing, for progress reports: a policy-tool call, or writing its final answer. */
 export type NativeEvent = { kind: "tool"; name: string } | { kind: "writing" };
+
+export type Toolset = "cards";
 
 export type RunOptions = {
 	image?: ApiModels["AnalysisImage"];
@@ -50,8 +55,10 @@ export type RunOptions = {
 	effort?: ApiModels["ThinkingEffort"];
 	/** JSON Schema of the answer; the CLI enforces it. */
 	schema?: Record<string, unknown>;
-	/** Give the model the read-only policy database tools (see mcp-server.ts). */
-	tools?: boolean;
+	/** Give the model the read-only policy database tools (see mcp-server.ts), or with `cards` only check_card, which draws answer cards. */
+	tools?: boolean | Toolset;
+	/** A directory the tools may write to, kept after the run: check_card saves each layout it checked there. */
+	toolDir?: string;
 	timeoutMs?: number;
 	signal?: AbortSignal;
 	onEvent?: (event: NativeEvent) => void;
@@ -60,8 +67,10 @@ export type RunOptions = {
 };
 
 /** Settings the policy-tools MCP server needs, written to an owner-only file instead of the command line. */
-function toolEnvironment() {
-	const lines = ["PGHOST", "PGPORT", "POSTGRES_PASSWORD", "EMBED_URL"].flatMap(name => (process.env[name] ? [`${name}=${JSON.stringify(process.env[name])}`] : []));
+function toolEnvironment(toolset: Toolset | undefined, toolDir: string | undefined) {
+	const lines = ["PGHOST", "PGPORT", "POSTGRES_PASSWORD", "EMBED_URL", "CHROMIUM_PATH"].flatMap(name => (process.env[name] ? [`${name}=${JSON.stringify(process.env[name])}`] : []));
+	if (toolset) lines.push(`POLICY_TOOLSET=${toolset}`);
+	if (toolDir) lines.push(`POLICY_TOOL_DIR=${JSON.stringify(toolDir)}`);
 	return lines.join("\n") + "\n";
 }
 
@@ -148,6 +157,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 	const { model, effort, schema, tools = false, timeoutMs = 120_000, signal, onEvent, image } = options;
 	if (model !== undefined) modelSchema.parse(model);
 	if (effort !== undefined) effortSchema.parse(effort);
+	const toolset = typeof tools === "string" ? tools : undefined;
 	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
 	const env = await nativeEnvironment(provider);
 	try {
@@ -165,7 +175,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		}
 		if (provider === "codex" && schema) await writeFile(schemaFile, JSON.stringify(codexOutputSchema(schema)));
 		if (tools) {
-			await writeFile(envFile, toolEnvironment(), { mode: 0o600 });
+			await writeFile(envFile, toolEnvironment(toolset, options.toolDir), { mode: 0o600 });
 			await chmod(envFile, 0o600);
 		}
 		const server = tools ? toolServer(envFile) : undefined;
@@ -181,7 +191,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 						'web_search="disabled"',
 						"-c",
 						'cli_auth_credentials_store="file"',
-						...(server ? codexPolicyTools(server) : []),
+						...(server ? codexPolicyTools(server, toolset) : []),
 						"--disable",
 						"shell_tool",
 						"--disable",
