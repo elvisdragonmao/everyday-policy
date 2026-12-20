@@ -438,7 +438,7 @@ h4 {
 .digest-rail {
 	display: grid;
 	grid-auto-flow: column;
-	grid-auto-columns: 194px;
+	grid-auto-columns: min(280px, 78vw);
 	justify-content: start;
 	gap: 20px;
 	width: 100%;
@@ -460,6 +460,21 @@ h4 {
 	background: var(--soft);
 	scroll-snap-align: start;
 }
+.digest-card.drawn {
+	padding: 0 0 12px;
+	overflow: hidden;
+	background: var(--paper);
+}
+.digest-card.drawn .source-links {
+	padding: 0 14px;
+}
+.card-canvas {
+	aspect-ratio: 1;
+	overflow: hidden;
+}
+.card-canvas > div {
+	transform-origin: 0 0;
+}
 .digest-card h3 {
 	margin: 0;
 	font-size: 1.06rem;
@@ -477,6 +492,7 @@ h4 {
 	overflow: hidden;
 }
 .digest-loading .digest-card {
+	aspect-ratio: 1;
 	animation: digest-wait 1.6s ease-in-out infinite alternate;
 }
 @keyframes digest-wait {

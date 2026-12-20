@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
+import { CardCanvas } from "./CardCanvas";
 import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
 import { Link, transitionContent, useNavigate } from "./motion";
@@ -154,10 +155,16 @@ function DigestCards({ digest }: { digest: Models["Digest"] }) {
 	if (!digest.cards.length) return <p className="conversation-answer">{digest.note}</p>;
 	return (
 		<ul className="digest-rail" aria-label="重點字卡" tabIndex={0}>
-			{digest.cards.map(card => (
-				<li className="digest-card" key={card.title}>
-					<h3>{card.title}</h3>
-					<p>{card.text}</p>
+			{digest.cards.map((card, index) => (
+				<li className={card.canvas ? "digest-card drawn" : "digest-card"} key={index}>
+					{card.canvas ? (
+						<CardCanvas canvas={card.canvas} label={`${card.title}：${card.text}`} />
+					) : (
+						<>
+							<h3>{card.title}</h3>
+							<p>{card.text}</p>
+						</>
+					)}
 					<span className="source-links">
 						{digest.documents
 							.filter(doc => card.sourceIds.includes(doc.id))
@@ -187,7 +194,7 @@ function DigestProgress({ state, onRetry }: { state: Generation; onRetry: () => 
 	return (
 		<div className="digest-status">
 			<p className="metadata" role="status">
-				{state.message ?? "整理重點"}⋯
+				{state.message ?? "整理重點"}⋯ 可以先逛逛別的頁面
 			</p>
 			<div className="digest-rail digest-loading" aria-hidden="true">
 				{[0, 1, 2].map(index => (
@@ -388,6 +395,8 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		queryKey: conversationKey(email, conversationId),
 		enabled: Boolean(email && conversationId),
 		staleTime: 30_000,
+		// Cards may have been finished, or still be in progress, since this conversation was left.
+		refetchOnMount: "always",
 		queryFn: async ({ signal }) => {
 			const response = await api.GET("/api/account/conversations/{id}", { params: { path: { id: conversationId! } }, signal });
 			if (!response.data) throw new Error(response.error?.message ?? "暫時無法開啟這段對話");
@@ -440,6 +449,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	useEffect(() => {
 		return () => {
 			currentRequest.current?.abort();
+			currentRequest.current = null;
 			if (recorder.current) {
 				recorder.current.onend = null;
 				recorder.current.onresult = null;
@@ -575,6 +585,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			const { pageId, digest, revision } = completed ?? {};
 			if (!revision || !(pageId || digest)) {
 				if (status === 409) void cache.invalidateQueries({ queryKey: conversationKey(email, ref.id) });
+				cache.setQueryData<Conversation>(conversationKey(email, ref.id), previous => previous && { ...previous, digestTurn: undefined });
 				fail(failure);
 				return;
 			}
@@ -584,6 +595,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					previous && {
 						...previous,
 						revision,
+						digestTurn: undefined,
 						turns: previous.turns.map((item, index) => (index === turn ? { ...item, ...(pageId ? { generatedPageId: pageId } : { digest }) } : item))
 					}
 			);
@@ -595,6 +607,15 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			if (currentRequest.current === request) currentRequest.current = null;
 		}
 	}
+
+	// Back in a conversation whose cards are still being written: follow that job instead of starting another.
+	// The cached conversation may be older than the job, so wait for the server's answer.
+	const unfinished = conversation.isFetching ? undefined : active?.digestTurn;
+	useEffect(() => {
+		const turn = unfinished === undefined ? undefined : turns[unfinished];
+		if (!active?.revision || !turn?.result?.plan || turn.digest || currentRequest.current) return;
+		void make("digest", unfinished!, turn.result.plan, { id: active.id, revision: active.revision });
+	}, [active?.id, unfinished]);
 
 	async function submit(choice?: Models["Choice"], forkAt?: number) {
 		if (currentRequest.current || readingImage || recording || finishing || account.isPending) return;
@@ -763,7 +784,6 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
 									<h2>{result.question.prompt}</h2>
-									{index < turns.length - 1 && <p className="metadata">另選一項可開啟新分支，原對話會保留。</p>}
 									<div className="cards">
 										{result.question.choices.map(choice => (
 											<button
