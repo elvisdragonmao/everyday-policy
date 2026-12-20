@@ -50,17 +50,34 @@ export const generatedPageSchema = z.object({
 
 export type GeneratedPage = z.infer<typeof generatedPageSchema>;
 
-/** Card lengths the model is held to (it must rewrite a longer card), and the lengths that still fit a card. */
-export const cardLength = { asked: { title: 18, text: 60 }, fits: { title: 24, text: 80 } };
+/**
+ * The longest lines a card can still show (card-canvas.ts): point and detail may then take two rows. The prompt asks
+ * for less. These are loose on purpose: a longer line makes the model rewrite the whole answer, and after five rewrites the answer is lost.
+ */
+export const cardLength = { topic: 14, figure: 11, point: 22, detail: 28 };
+
+/** What a drawing run returns (prompts/card-draw.md): the ID check_card gave the layout that passed, not the layout again. */
+export const cardDrawSchema = z.object({ layoutId: z.string().regex(/^L\d{1,3}$/) });
 
 /**
- * Answer cards (prompts/digest.md). Answers are read with the `fits` limits, so a slightly long card is not an error.
+ * Answer cards (prompts/digest.md): the words of each card are the four lines shown on it.
  * `general` and `evidence` come first so the model writes down what the sources say before it writes a card; they are not shown.
  */
-export function digestSchema(cards: number, length = cardLength.fits) {
+export function digestSchema(cards: number) {
 	return z.object({
 		general: z.string().max(600),
-		cards: z.array(z.object({ evidence: z.string().max(800), title: z.string().min(1).max(length.title), text: z.string().min(1).max(length.text), sourceIds })).max(cards),
+		cards: z
+			.array(
+				z.object({
+					evidence: z.string().max(800),
+					topic: z.string().min(1).max(cardLength.topic),
+					figure: z.string().min(1).max(cardLength.figure),
+					point: z.string().min(1).max(cardLength.point),
+					detail: z.string().max(cardLength.detail),
+					sourceIds
+				})
+			)
+			.max(cards),
 		note: z.string().max(120)
 	});
 }

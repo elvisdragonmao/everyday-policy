@@ -109,7 +109,20 @@ No eval file scores the cards: whether a card is right can only be checked again
 - A scheme whose period has ended is not shown; an old document's figure carries its year.
 - Phone numbers, offices and documents to bring come from the source, not from the model.
 
-The model must keep a card within `cardLength.asked` in `src/features/pages/schema.ts` and rewrites a longer one; the server still accepts up to `cardLength.fits`.
+Each line must be within `cardLength` in `src/features/pages/schema.ts`; the model rewrites a longer card. The prompt asks for much less than this limit, because a rewrite costs several seconds and an answer is lost after five.
+
+### How a card is drawn
+
+Each card is a 400×400 infographic with four short lines: `topic`, `figure` (the largest), `point` and `detail`. `digest.md` writes them, so how a card reads is decided there. The server sets them in fixed sizes and places (`cardLayout` in `card-canvas.ts`), so all cards match. Between `figure` and `point` is a picture, drawn by one model call per card (`card-draw.md`), all at the same time. `digest-rules.json` sets which model setting draws (`drawWith`) and how hard it thinks (`drawEffort`). The digest stores the same words as `title` (topic) and `text` (the other three).
+
+The drawing model writes the picture as a JSON string: a tree of `box`, `text`, `icon` (a Phosphor icon name) and `chart` (an ECharts option) nodes styled with Tailwind classes. `card-layout.md` says which kind of picture suits which fact: rows of icons for proportions, bars for amounts, a row of icons with arrows for steps.
+
+- `src/features/pages/card-canvas.ts` parses the layout. It reports broken JSON, unknown Tailwind classes, icons and chart types, images or URLs, and text that is too long. It then renders static HTML and CSS: icons are inlined and charts are drawn to SVG on the server.
+- `src/features/pages/card-check.ts` measures the card in headless Chromium, in a shadow root as the web app shows it. It reports content outside the canvas or clipped, text under 20px, headlines that wrap, a last line of one character, and chart labels outside their chart.
+- The drawing model must pass its picture through `check_card`, its only tool. `check_card` saves every picture under an ID, and the model answers with the ID instead of writing the picture again. The server checks the saved picture once more. A card that fails is drawn once more with the problems listed, and after that it gets a plain icon.
+- The web app (`apps/web/src/app/CardCanvas.tsx`) scales the 400×400 canvas to the card's width. It does not lay the card out again, so what was checked is what is shown.
+
+Chromium comes from `CHROMIUM_PATH` (the Docker image installs Debian's `chromium` and `fonts-noto-cjk`). Without it, the installed Google Chrome is used. Each answer logs a `digest_timing` line with the time spent writing and drawing. Cards are written by a background job (`digest-jobs.ts`): it finishes and saves them even if the reader opens another page, and a reader who comes back rejoins it. Jobs live in the API process, so a restart ends them. To look at cards, call `screenshotCanvases` in `card-check.ts` on `digest.cards[].canvas`.
 
 ## Generating pages from a program
 

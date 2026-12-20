@@ -267,10 +267,19 @@ model PageAnswer {
   documents: Citation[];
 }
 
+/** A card drawn by the server: static HTML (Tailwind classes, inlined icons and chart SVG) and its CSS, for a 400×400 canvas shown in a shadow root and scaled to fit. */
+model CardCanvas {
+  html: string;
+  css: string;
+}
+
 model DigestCard {
+  /** The card in words, for screen readers and later conversation turns. */
   title: string;
   text: string;
   @minItems(1) sourceIds: string[];
+  /** Missing on cards written before cards were drawn. */
+  canvas?: CardCanvas;
 }
 
 /** 懶人包: a few short cards saying what policy means for what this user said. */
@@ -310,6 +319,8 @@ model Conversation {
   title: string;
   @minValue(1) revision?: int32;
   branched?: boolean;
+  /** Index of the turn whose answer cards are being written in the background. */
+  @minValue(0) digestTurn?: int32;
   turns: ConversationTurn[];
   legacyResult?: PolicyCard;
 }
