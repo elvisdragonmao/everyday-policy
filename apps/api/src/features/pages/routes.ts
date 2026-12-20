@@ -9,6 +9,7 @@ import { NativeRunError } from "../ai/native.js";
 import { Catalog } from "../policies/catalog.js";
 import { pageWithPhoto } from "../policies/photo-covers.js";
 import { attachDigest, attachGeneratedPage, readConversation, wordsFor } from "./conversations.js";
+import { digestJobs } from "./digest-jobs.js";
 import { writeDigest } from "./digest.js";
 import { generateQuestionPage } from "./generate-page.js";
 import { registerReactions } from "./reactions.js";
@@ -19,8 +20,9 @@ import { hasPolicyTopic } from "./topic.js";
 const maxRunning = 2;
 /** Pages one account may generate in a rolling 24-hour window. */
 const dailyLimit = 100;
-/** Sets of answer cards written at once across all users. */
+/** Sets of answer cards written at once, across all users and for one account (which may start another after leaving one running). */
 const maxDigests = 4;
+const maxDigestsPerAccount = 2;
 
 const failureMessages: Record<NativeRunError["reason"], string> = {
 	not_signed_in: "AI 服務尚未登入，請通知管理員。",
@@ -35,7 +37,7 @@ type GenerationEvent = ApiModels["GenerationEvent"];
 /**
  * Run long work as a stream of GenerationEvent lines (application/x-ndjson) ending with `done` (carrying what
  * `work` returns) or `error`. `work` returns nothing when the conversation changed meanwhile. Closing the
- * request cancels it.
+ * request aborts `signal`.
  */
 async function stream(request: FastifyRequest, reply: FastifyReply, work: (signal: AbortSignal, send: (event: GenerationEvent) => void) => Promise<Partial<GenerationEvent> | undefined>) {
 	const controller = new AbortController();
@@ -50,6 +52,7 @@ async function stream(request: FastifyRequest, reply: FastifyReply, work: (signa
 	};
 	try {
 		const done = await work(controller.signal, send);
+		if (controller.signal.aborted) return;
 		if (!done) {
 			const errorId = markFailure(reply, "conversation_changed", "checking");
 			send({ type: "error", errorId, message: "對話已更新，請重新開啟再試。" });
@@ -71,7 +74,6 @@ async function stream(request: FastifyRequest, reply: FastifyReply, work: (signa
 
 export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean, photoStorage?: S3Client) {
 	const running = new Set<string>();
-	const digesting = new Set<string>();
 	const catalog = new Catalog(db, demo);
 	registerReactions(app, db, "pages", async id => /^[1-9]\d{0,17}$/.test(id) && questionPage(db, id));
 
@@ -81,7 +83,9 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean
 		return reply.send(pageWithPhoto(page));
 	});
 
-	/** Write the answer cards (懶人包) for one turn of a conversation. */
+	app.addHook("onClose", async () => digestJobs.stop());
+
+	/** Write the answer cards (懶人包) for one turn of a conversation, or join the job already writing them. Closing the request does not stop it. */
 	app.post("/api/digests", { config: { rateLimit: { max: 12, timeWindow: "1 minute" } } }, async (request, reply) => {
 		const account = await currentAccount(db, request);
 		if (!account) return problem(reply, 401, "sign_in", "請先登入");
@@ -89,26 +93,30 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean
 		if (!submitted) return problem(reply, 400, "turn", "找不到要整理的內容，請重新開啟對話");
 		const conversation = await readConversation(db, account.id, submitted.conversationId);
 		if (!conversation) return problem(reply, 404, "conversation_missing", "找不到這段對話");
+		const running = digestJobs.find(account.id, conversation.id, submitted.turn);
+		if (running) return stream(request, reply, (signal, send) => digestJobs.follow(running, signal, send));
 		if (conversation.revision !== submitted.revision) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
 		const turn = conversation.turns[submitted.turn];
 		const plan = turn && ["generate", "results"].includes(turn.result.state) ? turn.result.plan : undefined;
 		if (!turn || !plan) return problem(reply, 400, "turn", "這則訊息還沒有可以整理的主題");
 		if (turn.digest) return problem(reply, 409, "digest_exists", "這則訊息已經整理過了");
-		if (digesting.has(account.id)) return problem(reply, 409, "generating", "你有一組重點正在整理");
-		if (digesting.size >= maxDigests) return problem(reply, 429, "busy", "目前使用的人較多，請稍後再試");
+		if (digestJobs.count(account.id) >= maxDigestsPerAccount) return problem(reply, 409, "generating", "你還有其他重點正在整理，請稍後再試");
+		if (digestJobs.size >= maxDigests) return problem(reply, 429, "busy", "目前使用的人較多，請稍後再試");
 
-		digesting.add(account.id);
-		try {
-			await stream(request, reply, async (signal, send) => {
+		const job = digestJobs.start(
+			account.id,
+			conversation.id,
+			submitted.turn,
+			async (signal, report) => {
 				const exact = turn.result.state === "results" ? turn.result.policies[0] : undefined;
 				const page = exact && (await readPage(db, catalog, exact.id));
-				const digest = await writeDigest(db, { plan, messages: wordsFor(conversation.turns, submitted.turn), startingSources: page?.documents.slice(0, 12) }, { signal, report: send });
-				const revision = await attachDigest(db, account.id, conversation, digest, submitted.turn);
+				const digest = await writeDigest(db, { plan, messages: wordsFor(conversation.turns, submitted.turn), startingSources: page?.documents.slice(0, 12) }, { signal, report });
+				const revision = await attachDigest(db, account.id, conversation.id, digest, submitted.turn);
 				return revision ? { digest, revision } : undefined;
-			});
-		} finally {
-			digesting.delete(account.id);
-		}
+			},
+			error => app.log.error({ err: error }, "Answer cards failed")
+		);
+		return stream(request, reply, (signal, send) => digestJobs.follow(job, signal, send));
 	});
 
 	/** Generate a page from an analysis plan, when the user asks for the full analysis. */

@@ -161,7 +161,7 @@ test("conversation branches keep the original and check ownership and revision",
 	expect(history.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: first!.id, branched: false }), expect.objectContaining({ id: branch!.id, branched: true })]));
 });
 
-test("cards and pages attach to their own turn, and only to an unchanged conversation", async () => {
+test("cards and pages attach to their own turn; cards written in the background survive later changes, pages do not", async () => {
 	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
 	const owner = rows[0]!.id;
 	const headers = { cookie };
@@ -169,11 +169,10 @@ test("cards and pages attach to their own turn, and only to an unchanged convers
 	const first = await saveTurn(db, owner, undefined, [], { text: "房租好貴", result: { state: "generate", policies: [], plan } }, false, "text");
 	const opened = await readConversation(db, owner, first!.id);
 	await saveTurn(db, owner, opened, opened!.turns, { text: "今天天氣很好", result: { state: "no_match", policies: [] } }, false, "text");
-	const current = (await readConversation(db, owner, first!.id))!;
 	const digest = { cards: [], documents: [], asOf: "2026-01-01", note: "查不到資料" };
-	expect(await attachDigest(db, owner, opened!, digest, 0)).toBeUndefined();
-	expect(await attachDigest(db, owner, current, digest, 5)).toBeUndefined();
-	expect(await attachDigest(db, owner, current, digest, 0)).toBe(3);
+	expect(await attachGeneratedPage(db, owner, opened!, "page-42", 0)).toBeUndefined();
+	expect(await attachDigest(db, owner, first!.id, digest, 5)).toBeUndefined();
+	expect(await attachDigest(db, owner, first!.id, digest, 0)).toBe(3);
 	const withDigest = (await readConversation(db, owner, first!.id))!;
 	expect(await attachGeneratedPage(db, owner, withDigest, "page-42", 0)).toBe(4);
 	const saved = (await app.inject({ url: "/api/account/conversations/" + first!.id, headers })).json();

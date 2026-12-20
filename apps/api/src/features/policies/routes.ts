@@ -6,6 +6,7 @@ import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
 import { NativeRunError } from "../ai/native.js";
 import { analysisContext, readConversation, saveTurn } from "../pages/conversations.js";
+import { digestJobs } from "../pages/digest-jobs.js";
 import { focusPage, followUp } from "../pages/follow-up.js";
 import { registerReactions } from "../pages/reactions.js";
 import { analyzeScope } from "../pages/scope.js";
@@ -133,8 +134,10 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 			const card = row && (await legacyCard(row));
 			if (row && card) return reply.send({ id, title: row.title || card.title, turns: [], legacyResult: card });
 		} else {
+			// Looked up before the conversation is read: cards finished in between are then in what is read.
+			const digestTurn = digestJobs.turnOf(account.id, id);
 			const saved = await readConversation(db, account.id, id);
-			if (saved) return reply.send({ id, title: saved.title, turns: saved.turns, revision: saved.revision, branched: Boolean(saved.parent_id) });
+			if (saved) return reply.send({ id, title: saved.title, turns: saved.turns, revision: saved.revision, branched: Boolean(saved.parent_id), ...(digestTurn === undefined ? {} : { digestTurn }) });
 		}
 		return problem(reply, 404, "conversation_missing", "找不到這段對話");
 	});
