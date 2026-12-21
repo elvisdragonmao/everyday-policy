@@ -6,6 +6,7 @@ import { api, useAccount, type Models } from "./api";
 import { CardCanvas } from "./CardCanvas";
 import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
+import { CurrentLocation, useCurrentPosition } from "./location";
 import { Link, transitionContent, useNavigate } from "./motion";
 import { cardPath, Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
 
@@ -416,6 +417,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const [readingImage, setReadingImage] = useState(false);
 	const [finishing, setFinishing] = useState(false);
 	const [generation, setGeneration] = useState<Generation>();
+	const position = useCurrentPosition();
 	const finalTranscript = useRef("");
 	const keepOnEnd = useRef(false);
 	const recorder = useRef<Recognition | null>(null);
@@ -780,6 +782,16 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 								{text && <p>{text}</p>}
 								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
 							</div>
+							{pending && !result && index === messages.length - 1 && (
+								<p className="conversation-answer thinking" role="status">
+									思考中
+									<span className="thinking-dots" aria-hidden="true">
+										<span>.</span>
+										<span>.</span>
+										<span>.</span>
+									</span>
+								</p>
+							)}
 							{result?.reply && <p className="conversation-answer">{result.reply}</p>}
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
@@ -860,6 +872,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							))}
 						</div>
 					)}
+					<CurrentLocation state={position.state} region={position.region} onRetry={position.retry} />
 					<div className="form-actions">
 						<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => fileInput.current?.click()}>
 							<Icon name="camera" />
