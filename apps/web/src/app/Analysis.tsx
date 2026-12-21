@@ -718,6 +718,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const lastTurn = pending ?? failedTurn;
 	const messages = lastTurn ? [...turns.slice(0, pending?.forkAt), lastTurn] : turns;
 	const busy = Boolean(pending) || Boolean(generation && !generation.error);
+	const sendDisabled = busy || readingImage || recording || finishing || account.isPending;
 	function openPage(pageId: string) {
 		if (active) rememberPage(active.id, pageId, turns.length);
 	}
@@ -853,6 +854,13 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 						ref={inputRef}
 						value={description}
 						onChange={event => setDescription(event.target.value)}
+						onKeyDown={event => {
+							if (event.key !== "Enter" || (!event.metaKey && !event.shiftKey) || event.ctrlKey || event.altKey) return;
+							// Safari can end composition before the Enter that confirms a candidate.
+							if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return;
+							event.preventDefault();
+							if (!event.repeat && !sendDisabled) event.currentTarget.form?.requestSubmit();
+						}}
 						aria-label={label}
 						placeholder={started ? "補充說明⋯" : inputLabel}
 						maxLength={2000}
@@ -901,7 +909,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 								{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
 							</span>
 						)}
-						<button className="primary icon-button send" aria-label="送出" disabled={busy || readingImage || recording || finishing || account.isPending}>
+						<button className="primary icon-button send" aria-label="送出" aria-keyshortcuts="Meta+Enter Shift+Enter" disabled={sendDisabled}>
 							<Icon name="send" />
 						</button>
 					</div>
