@@ -1,7 +1,7 @@
 {
 	"uid": "everyday-policy",
 	"title": "日常政策所｜請求與錯誤",
-	"description": "正式站公開 API 的請求、HTTP 狀態與可排查故障。請求總數包含取消與既有統計。HTTP 狀態分類及需排查率從新版部署起收集。401 與其他 4xx 保留在明細。需排查率涵蓋 5xx 與已送出成功狀態後失敗的生成串流。",
+	"description": "正式站功能執行結果、依賴服務、模型用量與診斷日誌。時間範圍只影響歷史統計。健康度、版本及告警顯示所選時段末的狀態。",
 	"tags": ["everyday-policy", "production"],
 	"schemaVersion": 41,
 	"timezone": "browser",
@@ -46,7 +46,7 @@
 			},
 			{
 				"name": "error_id",
-				"label": "錯誤編號",
+				"label": "請求或工作編號",
 				"type": "textbox",
 				"query": "",
 				"current": {
@@ -58,13 +58,1632 @@
 	},
 	"panels": [
 		{
+			"id": 20,
+			"title": "API",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "up{job=\"everyday-policy\"}",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"mappings": [
+						{
+							"type": "value",
+							"options": {
+								"0": {
+									"text": "異常",
+									"color": "red"
+								},
+								"1": {
+									"text": "正常",
+									"color": "green"
+								}
+							}
+						}
+					]
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 21,
+			"title": "PostgreSQL",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 4,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "ep_dependency_up{component=\"postgres\"}",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"mappings": [
+						{
+							"type": "value",
+							"options": {
+								"0": {
+									"text": "異常",
+									"color": "red"
+								},
+								"1": {
+									"text": "正常",
+									"color": "green"
+								}
+							}
+						}
+					]
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 22,
+			"title": "Chromium",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 8,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "ep_dependency_up{component=\"chromium\"}",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"mappings": [
+						{
+							"type": "value",
+							"options": {
+								"0": {
+									"text": "異常",
+									"color": "red"
+								},
+								"1": {
+									"text": "正常",
+									"color": "green"
+								}
+							}
+						}
+					]
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 23,
+			"title": "日誌服務",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 12,
+				"y": 0,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "min(up{job=~\"alloy|loki\"})",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"mappings": [
+						{
+							"type": "value",
+							"options": {
+								"0": {
+									"text": "異常",
+									"color": "red"
+								},
+								"1": {
+									"text": "正常",
+									"color": "green"
+								}
+							}
+						}
+					]
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 24,
+			"title": "部署版本",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 16,
+				"y": 0,
+				"w": 5,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "ep_build_info",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{revision}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "name"
+			}
+		},
+		{
+			"id": 25,
+			"title": "告警",
+			"description": "Prometheus 規則，詳情見下方告警列表。",
+			"type": "stat",
+			"gridPos": {
+				"x": 21,
+				"y": 0,
+				"w": 3,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(ALERTS{alertstate=\"firing\"}) or vector(0)",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 1
+							},
+							{
+								"color": "red",
+								"value": 2
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 30,
+			"title": "問題分析成功率",
+			"description": "成功工作 ÷ 成功與失敗工作。未執行時顯示 —，排除取消、版本衝突與重連。每份懶人包只計一次，文字備援另外列出。",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 4,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"analysis\",outcome=~\"success\"}[$__range])) / (sum(increase(ep_task_runs_total{task=\"analysis\",outcome=~\"success|error\"}[$__range])) > 0)",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percentunit",
+					"decimals": 1,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "red",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 0.9
+							},
+							{
+								"color": "green",
+								"value": 0.99
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 33,
+			"title": "成功",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 4,
+				"y": 4,
+				"w": 2,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"analysis\",outcome=~\"success\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 36,
+			"title": "失敗",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 6,
+				"y": 4,
+				"w": 2,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"analysis\",outcome=~\"error\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 1
+							},
+							{
+								"color": "red",
+								"value": 2
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 31,
+			"title": "懶人包成功率",
+			"description": "成功工作 ÷ 成功與失敗工作。未執行時顯示 —，排除取消、版本衝突與重連。每份懶人包只計一次，文字備援另外列出。",
+			"type": "stat",
+			"gridPos": {
+				"x": 8,
+				"y": 4,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"digests\",outcome=~\"success\"}[$__range])) / (sum(increase(ep_task_runs_total{task=\"digests\",outcome=~\"success|error\"}[$__range])) > 0)",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percentunit",
+					"decimals": 1,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "red",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 0.9
+							},
+							{
+								"color": "green",
+								"value": 0.99
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 34,
+			"title": "成功",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 12,
+				"y": 4,
+				"w": 2,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"digests\",outcome=~\"success\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 37,
+			"title": "失敗",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 14,
+				"y": 4,
+				"w": 2,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"digests\",outcome=~\"error\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 1
+							},
+							{
+								"color": "red",
+								"value": 2
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 32,
+			"title": "深入分析頁成功率",
+			"description": "成功工作 ÷ 成功與失敗工作。未執行時顯示 —，排除取消、版本衝突與重連。每份懶人包只計一次，文字備援另外列出。",
+			"type": "stat",
+			"gridPos": {
+				"x": 16,
+				"y": 4,
+				"w": 4,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"pages\",outcome=~\"success\"}[$__range])) / (sum(increase(ep_task_runs_total{task=\"pages\",outcome=~\"success|error\"}[$__range])) > 0)",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "percentunit",
+					"decimals": 1,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "red",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 0.9
+							},
+							{
+								"color": "green",
+								"value": 0.99
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 35,
+			"title": "成功",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 20,
+				"y": 4,
+				"w": 2,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"pages\",outcome=~\"success\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 38,
+			"title": "失敗",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 22,
+				"y": 4,
+				"w": 2,
+				"h": 4
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{task=\"pages\",outcome=~\"error\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 1
+							},
+							{
+								"color": "red",
+								"value": 2
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 40,
+			"title": "最近異常與重試",
+			"description": "優先顯示工作錯誤。HTTP 詳情另列於下方。原始錯誤缺少原因時，事後查證的補充資料會標為 INFO。",
+			"type": "logs",
+			"gridPos": {
+				"x": 0,
+				"y": 8,
+				"w": 24,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "loki",
+				"type": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "loki",
+						"type": "loki"
+					},
+					"expr": "{service=\"everyday-policy\",level=~\"error|warn|info\"} |= \"$error_id\" | json kind=\"task\", ev=\"event\", rid=\"request_id\", eid=\"error_id\", why=\"cause\", msg=\"message\", path=\"route\", step=\"stage\", detail=\"code\", build=\"revision\", http=\"status\", frames=\"stack\" | http!~\"4..\" | level=\"error\" or level=\"warn\" or ev=\"incident_diagnosed\" | ev!=\"http_finished\" or kind=\"\" or detail=\"unavailable\" | line_format `{{if .msg}}{{.msg}}{{else}}{{.detail}} {{.ev}}{{end}}  {{.path}} {{.step}}  {{if .rid}}{{.rid}}{{else}}{{.eid}}{{end}}  {{.build}} {{.frames}}`",
+					"instant": false,
+					"range": true
+				}
+			],
+			"options": {
+				"showTime": true,
+				"sortOrder": "Descending",
+				"enableLogDetails": true,
+				"wrapLogMessage": true,
+				"prettifyLogMessage": false
+			}
+		},
+		{
+			"id": 6,
+			"title": "完整日誌與程式位置",
+			"description": "可貼上請求或工作編號。選「全部」可連同背景工作、模型、工具和重試一起看。其他篩選條件只限 HTTP 回應。",
+			"type": "logs",
+			"gridPos": {
+				"x": 0,
+				"y": 16,
+				"w": 24,
+				"h": 12
+			},
+			"datasource": {
+				"uid": "loki",
+				"type": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "loki",
+						"type": "loki"
+					},
+					"expr": "{service=\"everyday-policy\"} |= \"$error_id\" | json response_status=\"status\" | response_status=~\"${log_status:raw}\"",
+					"instant": false,
+					"range": true
+				}
+			],
+			"options": {
+				"showTime": true,
+				"sortOrder": "Descending",
+				"enableLogDetails": true,
+				"wrapLogMessage": true,
+				"prettifyLogMessage": false
+			}
+		},
+		{
+			"id": 54,
+			"title": "異常原因與次數",
+			"description": "統計含有原因代碼的工作失敗、圖卡降級、健康檢查與補查紀錄。同一工作在 HTTP 結束時不重複計入。",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 28,
+				"w": 12,
+				"h": 6
+			},
+			"datasource": {
+				"type": "loki",
+				"uid": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "loki",
+						"uid": "loki"
+					},
+					"expr": "sum by (component,cause)(count_over_time({service=\"everyday-policy\"} | json ev=\"event\", component=\"component\", cause=\"cause\", kind=\"task\",detail=\"code\" | cause!=\"\" | ev=~\"task_finished|probe_failed|database_connection_failed|incident_diagnosed|card_text_only|http_finished\" | ev!=\"http_finished\" or kind=\"\" or detail=\"unavailable\" [$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{component}} · {{cause}}",
+					"queryType": "instant"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value_and_name"
+			}
+		},
+		{
+			"id": 41,
+			"type": "table",
+			"title": "目前告警",
+			"description": "PolicyTaskFailed 為工作失敗，PolicyTextFallback 為圖卡轉文字，PolicyTargetDown 與 PolicyDependencyDown 表示服務或相依元件中斷，PolicyLogDeliveryFailed 表示日誌未送達。",
+			"gridPos": {
+				"x": 12,
+				"y": 28,
+				"w": 12,
+				"h": 6
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "ALERTS{alertstate=~\"firing|pending\"}",
+					"instant": true,
+					"range": false,
+					"format": "table"
+				}
+			],
+			"transformations": [
+				{
+					"id": "organize",
+					"options": {
+						"excludeByName": {
+							"Time": true,
+							"Value": true,
+							"__name__": true,
+							"instance": true
+						},
+						"renameByName": {
+							"alertname": "規則",
+							"alertstate": "狀態",
+							"component": "元件",
+							"task": "工作",
+							"severity": "等級",
+							"job": "服務"
+						}
+					}
+				}
+			],
+			"fieldConfig": {
+				"defaults": {},
+				"overrides": []
+			},
+			"options": {
+				"showHeader": true,
+				"sortBy": [
+					{
+						"displayName": "HTTP 狀態碼",
+						"desc": false
+					}
+				],
+				"footer": {
+					"show": false
+				}
+			}
+		},
+		{
+			"id": 42,
+			"title": "文字備援張數",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 34,
+				"w": 8,
+				"h": 6
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_card_events_total{event=\"card_text_only\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—",
+					"color": {
+						"mode": "thresholds"
+					},
+					"thresholds": {
+						"mode": "absolute",
+						"steps": [
+							{
+								"color": "green",
+								"value": null
+							},
+							{
+								"color": "orange",
+								"value": 1
+							},
+							{
+								"color": "red",
+								"value": 3
+							}
+						]
+					}
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "value",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 43,
+			"title": "圖卡重試次數",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 8,
+				"y": 34,
+				"w": 8,
+				"h": 6
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_card_events_total{event=\"card_retry\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 44,
+			"title": "取消或衝突",
+			"description": "",
+			"type": "stat",
+			"gridPos": {
+				"x": 16,
+				"y": 34,
+				"w": 8,
+				"h": 6
+			},
+			"datasource": {
+				"type": "prometheus",
+				"uid": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "prometheus",
+						"uid": "prometheus"
+					},
+					"expr": "sum(increase(ep_task_runs_total{outcome=~\"cancelled|conflict\"}[$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": ""
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "none",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value"
+			}
+		},
+		{
+			"id": 45,
+			"title": "工作耗時 P50",
+			"description": "包含問題分析、懶人包與深入分析頁，分開顯示成功和失敗。",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 0,
+				"y": 40,
+				"w": 12,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "histogram_quantile(0.50,sum by(le,task,outcome)(rate(ep_task_duration_seconds_bucket{outcome=~\"success|error\"}[$__rate_interval])))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "{{task}} · {{outcome}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s",
+					"decimals": 2
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom",
+					"showLegend": true
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 46,
+			"title": "工作耗時 P95",
+			"description": "包含問題分析、懶人包與深入分析頁，分開顯示成功和失敗。",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 12,
+				"y": 40,
+				"w": 12,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "histogram_quantile(0.95,sum by(le,task,outcome)(rate(ep_task_duration_seconds_bucket{outcome=~\"success|error\"}[$__rate_interval])))",
+					"instant": false,
+					"range": true,
+					"legendFormat": "{{task}} · {{outcome}}"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "s",
+					"decimals": 2
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom",
+					"showLegend": true
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 47,
+			"title": "API 程序 CPU",
+			"description": "",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 0,
+				"y": 48,
+				"w": 12,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "rate(ep_process_cpu_seconds_total[$__rate_interval])",
+					"instant": false,
+					"range": true,
+					"legendFormat": "CPU 核心數"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 2
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom",
+					"showLegend": true
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 48,
+			"title": "API 程序記憶體",
+			"description": "",
+			"type": "timeseries",
+			"gridPos": {
+				"x": 12,
+				"y": 48,
+				"w": 12,
+				"h": 8
+			},
+			"datasource": {
+				"uid": "prometheus",
+				"type": "prometheus"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"uid": "prometheus",
+						"type": "prometheus"
+					},
+					"expr": "ep_process_resident_bytes",
+					"instant": false,
+					"range": true,
+					"legendFormat": "常駐記憶體"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "bytes",
+					"decimals": 2
+				},
+				"overrides": []
+			},
+			"options": {
+				"legend": {
+					"displayMode": "list",
+					"placement": "bottom",
+					"showLegend": true
+				},
+				"tooltip": {
+					"mode": "multi",
+					"sort": "desc"
+				}
+			}
+		},
+		{
+			"id": 50,
+			"title": "模型執行次數",
+			"description": "依 Loki 已收到的模型回報加總。沒有回報則不顯示。金額只涵蓋供應商有提供的部分，實際費用請看帳單。",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 56,
+				"w": 12,
+				"h": 6
+			},
+			"datasource": {
+				"type": "loki",
+				"uid": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "loki",
+						"uid": "loki"
+					},
+					"expr": "sum by(provider,model,outcome)(count_over_time({service=\"everyday-policy\"} | json event=\"event\", provider=\"provider\", model=\"model\", outcome=\"outcome\" | event=\"model_finished\" [$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{provider}} · {{model}} · {{outcome}}",
+					"queryType": "instant"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value_and_name"
+			}
+		},
+		{
+			"id": 51,
+			"title": "工具呼叫次數",
+			"description": "依 Loki 已收到的模型回報加總。沒有回報則不顯示。金額只涵蓋供應商有提供的部分，實際費用請看帳單。",
+			"type": "stat",
+			"gridPos": {
+				"x": 12,
+				"y": 56,
+				"w": 12,
+				"h": 6
+			},
+			"datasource": {
+				"type": "loki",
+				"uid": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "loki",
+						"uid": "loki"
+					},
+					"expr": "sum by(tool)(count_over_time({service=\"everyday-policy\"} | json event=\"event\", tool=\"tool\" | event=\"tool_called\" [$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{tool}}",
+					"queryType": "instant"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value_and_name"
+			}
+		},
+		{
+			"id": 52,
+			"title": "模型 Token 用量",
+			"description": "依 Loki 已收到的模型回報加總。沒有回報則不顯示。金額只涵蓋供應商有提供的部分，實際費用請看帳單。",
+			"type": "stat",
+			"gridPos": {
+				"x": 0,
+				"y": 62,
+				"w": 12,
+				"h": 6
+			},
+			"datasource": {
+				"type": "loki",
+				"uid": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "loki",
+						"uid": "loki"
+					},
+					"expr": "sum by(provider,model)(sum_over_time({service=\"everyday-policy\"} | json event=\"event\", provider=\"provider\", model=\"model\", input_tokens=\"input_tokens\" | event=\"model_finished\" | input_tokens!=\"\" | unwrap input_tokens | __error__=\"\" [$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{provider}} · {{model}} · 輸入",
+					"queryType": "instant"
+				},
+				{
+					"refId": "B",
+					"datasource": {
+						"type": "loki",
+						"uid": "loki"
+					},
+					"expr": "sum by(provider,model)(sum_over_time({service=\"everyday-policy\"} | json event=\"event\", provider=\"provider\", model=\"model\", output_tokens=\"output_tokens\" | event=\"model_finished\" | output_tokens!=\"\" | unwrap output_tokens | __error__=\"\" [$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{provider}} · {{model}} · 輸出",
+					"queryType": "instant"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "short",
+					"decimals": 0,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value_and_name"
+			}
+		},
+		{
+			"id": 53,
+			"title": "模型回報金額（USD）",
+			"description": "依 Loki 已收到的模型回報加總。沒有回報則不顯示。金額只涵蓋供應商有提供的部分，實際費用請看帳單。",
+			"type": "stat",
+			"gridPos": {
+				"x": 12,
+				"y": 62,
+				"w": 12,
+				"h": 6
+			},
+			"datasource": {
+				"type": "loki",
+				"uid": "loki"
+			},
+			"targets": [
+				{
+					"refId": "A",
+					"datasource": {
+						"type": "loki",
+						"uid": "loki"
+					},
+					"expr": "sum by(provider,model)(sum_over_time({service=\"everyday-policy\"} | json event=\"event\", provider=\"provider\", model=\"model\", cost_usd=\"cost_usd\" | event=\"model_finished\" | cost_usd!=\"\" | unwrap cost_usd | __error__=\"\" [$__range]))",
+					"instant": true,
+					"range": false,
+					"legendFormat": "{{provider}} · {{model}}",
+					"queryType": "instant"
+				}
+			],
+			"fieldConfig": {
+				"defaults": {
+					"unit": "currencyUSD",
+					"decimals": 4,
+					"noValue": "—"
+				},
+				"overrides": []
+			},
+			"options": {
+				"reduceOptions": {
+					"calcs": ["lastNotNull"],
+					"values": false
+				},
+				"graphMode": "none",
+				"colorMode": "none",
+				"textMode": "value_and_name"
+			}
+		},
+		{
 			"id": 1,
 			"title": "請求總數",
 			"description": "所選時段內的公開 API 請求，包括已回應及取消。",
 			"type": "stat",
 			"gridPos": {
 				"x": 0,
-				"y": 0,
+				"y": 68,
 				"w": 6,
 				"h": 4
 			},
@@ -104,12 +1723,12 @@
 		},
 		{
 			"id": 8,
-			"title": "2xx 成功",
+			"title": "HTTP 2xx 回應",
 			"description": "回應 HTTP 2xx 的次數。生成串流失敗會另外列在下方。",
 			"type": "stat",
 			"gridPos": {
 				"x": 6,
-				"y": 0,
+				"y": 68,
 				"w": 4,
 				"h": 4
 			},
@@ -158,7 +1777,7 @@
 			"type": "stat",
 			"gridPos": {
 				"x": 10,
-				"y": 0,
+				"y": 68,
 				"w": 4,
 				"h": 4
 			},
@@ -207,7 +1826,7 @@
 			"type": "stat",
 			"gridPos": {
 				"x": 14,
-				"y": 0,
+				"y": 68,
 				"w": 5,
 				"h": 4
 			},
@@ -256,7 +1875,7 @@
 			"type": "stat",
 			"gridPos": {
 				"x": 19,
-				"y": 0,
+				"y": 68,
 				"w": 5,
 				"h": 4
 			},
@@ -317,7 +1936,7 @@
 			"description": "已記錄的實際狀態碼與各自的請求數，例如 304、401、404、503。",
 			"gridPos": {
 				"x": 0,
-				"y": 4,
+				"y": 72,
 				"w": 12,
 				"h": 11
 			},
@@ -389,7 +2008,7 @@
 			"type": "stat",
 			"gridPos": {
 				"x": 12,
-				"y": 4,
+				"y": 72,
 				"w": 4,
 				"h": 4
 			},
@@ -445,12 +2064,12 @@
 		},
 		{
 			"id": 3,
-			"title": "需排查率",
+			"title": "全站 API 需排查率",
 			"description": "需排查事件除以同一時段內已完成、且有 HTTP 狀態分類的公開 API 請求。",
 			"type": "stat",
 			"gridPos": {
 				"x": 16,
-				"y": 4,
+				"y": 72,
 				"w": 4,
 				"h": 4
 			},
@@ -511,7 +2130,7 @@
 			"type": "stat",
 			"gridPos": {
 				"x": 20,
-				"y": 4,
+				"y": 72,
 				"w": 4,
 				"h": 4
 			},
@@ -572,7 +2191,7 @@
 			"type": "timeseries",
 			"gridPos": {
 				"x": 12,
-				"y": 8,
+				"y": 76,
 				"w": 12,
 				"h": 7
 			},
@@ -639,7 +2258,7 @@
 			"type": "timeseries",
 			"gridPos": {
 				"x": 0,
-				"y": 15,
+				"y": 83,
 				"w": 12,
 				"h": 8
 			},
@@ -764,12 +2383,12 @@
 		},
 		{
 			"id": 7,
-			"title": "分析及生成延遲 P95",
-			"description": "串流以整個生成流程的耗時統計。",
+			"title": "HTTP 請求耗時 P95",
+			"description": "包含懶人包的 HTTP 請求時間，依結果分類，重連分開計算。",
 			"type": "timeseries",
 			"gridPos": {
 				"x": 12,
-				"y": 15,
+				"y": 83,
 				"w": 12,
 				"h": 8
 			},
@@ -784,10 +2403,10 @@
 						"uid": "prometheus",
 						"type": "prometheus"
 					},
-					"expr": "histogram_quantile(0.95, sum by (le, route) (rate(ep_http_request_duration_seconds_bucket{method=\"POST\",route=~\"/api/(analysis|pages)\",outcome=\"success\"}[$__rate_interval])))",
+					"expr": "histogram_quantile(0.95,sum by(le,route,outcome)(rate(ep_http_request_duration_seconds_bucket{method=\"POST\",route=~\"/api/(analysis|digests|pages)\"}[$__rate_interval])))",
 					"instant": false,
 					"range": true,
-					"legendFormat": "{{route}}"
+					"legendFormat": "{{route}} · {{outcome}}"
 				}
 			],
 			"fieldConfig": {
@@ -796,40 +2415,6 @@
 					"decimals": 1
 				},
 				"overrides": []
-			}
-		},
-		{
-			"id": 6,
-			"title": "回應與錯誤日誌",
-			"description": "可貼上錯誤編號，或用上方的日誌範圍縮小結果。401 顯示為資訊，其他 4xx 顯示為警告。",
-			"type": "logs",
-			"gridPos": {
-				"x": 0,
-				"y": 23,
-				"w": 24,
-				"h": 13
-			},
-			"datasource": {
-				"uid": "loki",
-				"type": "loki"
-			},
-			"targets": [
-				{
-					"refId": "A",
-					"datasource": {
-						"uid": "loki",
-						"type": "loki"
-					},
-					"expr": "{service=\"everyday-policy\",level=\"error\"} |= \"$error_id\" | json response_status=\"status\" | response_status=~\"${log_status:raw}\" | label_format level=`{{ if eq .response_status \"401\" }}info{{ else if hasPrefix \"4\" .response_status }}warn{{ else }}error{{ end }}` | label_format detected_level=`{{ .level }}`",
-					"instant": false,
-					"range": true
-				}
-			],
-			"options": {
-				"showTime": true,
-				"sortOrder": "Descending",
-				"enableLogDetails": true,
-				"wrapLogMessage": true
 			}
 		}
 	]

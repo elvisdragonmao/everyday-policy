@@ -4,11 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { record } from "../../diagnostics.js";
 import { runApi } from "./api-run.js";
 import { claudeToken } from "./claude-login.js";
 import { writeTrace } from "./prompts.js";
 import { automaticPolicyTools, cardTools, effortSchema, isApiProvider, modelSchema, NativeRunError, type CliProvider, type NativeProvider, type RunOptions, type Toolset } from "./providers.js";
 import { codexOutputSchema, decodeCodexOutput } from "./structured-output.js";
+import { observeModel, trackedTool } from "./usage.js";
 
 export { effortSchema, modelSchema, NativeRunError, providerSchema, type NativeEvent, type NativeProvider, type RunOptions, type Toolset } from "./providers.js";
 
@@ -77,6 +79,10 @@ function collect(command: string, args: string[], options: { cwd: string; env: N
  * only the read-only policy database tools.
  */
 export async function runNative(provider: NativeProvider, prompt: string, options: RunOptions = {}): Promise<unknown> {
+	return observeModel(provider, options, observed => runTraced(provider, prompt, observed));
+}
+
+async function runTraced(provider: NativeProvider, prompt: string, options: RunOptions) {
 	const { trace, onEvent, ...rest } = options;
 	if (!trace || !process.env.AI_TRACE_DIR) return runOnce(provider, prompt, options);
 	const started = Date.now();
@@ -239,6 +245,14 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		});
 
 		function readClaudeEvent(event: Record<string, unknown>) {
+			if (event.type === "system" && event.subtype === "init") options.onUsage?.(undefined, undefined, event.model);
+			if (event.type === "user") {
+				const content = (event.message as { content?: unknown })?.content;
+				if (Array.isArray(content))
+					for (const part of content)
+						if (part?.type === "tool_result" && part.is_error)
+							record("tool_failed", "warn", { provider, stage: "mcp", tool: toolset === "cards" ? "check_card" : "policy" }, new Error(typeof part.content === "string" ? part.content : ""));
+			}
 			if (event.type === "rate_limit_event") {
 				const info = event.rate_limit_info as { status?: string; resetsAt?: number; rateLimitType?: string } | undefined;
 				if (info?.status === "rejected") rateLimit = { resetsAt: info.resetsAt, rateLimitType: info.rateLimitType };
@@ -253,6 +267,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 					else onEvent?.({ kind: "tool", name: part.name.replace(/^mcp__policy__/, "") });
 				}
 			} else if (event.type === "result") {
+				options.onUsage?.(event.usage, event.total_cost_usd);
 				const usage = (event.usage ?? {}) as Record<string, number | undefined>;
 				const input = (usage.input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
 				console.error(
@@ -274,6 +289,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 		}
 
 		function readCodexEvent(event: Record<string, unknown>) {
+			if (event.type === "turn.completed") options.onUsage?.(event.usage);
 			if (event.type === "turn.failed") {
 				const failure = event.error as { message?: string } | undefined;
 				if (failure?.message?.includes("invalid_json_schema")) providerError = new NativeRunError("schema_rejected", provider);
@@ -283,6 +299,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 			if (event.type === "item.completed" && item?.type === "mcp_tool_call" && item.server === "policy") {
 				if (item.status === "completed") codexPolicyLookupCompleted = true;
 				const message = typeof item.error === "string" ? item.error : item.error?.message;
+				if (item.status === "failed" || message) record("tool_failed", "warn", { provider, stage: "mcp", tool: trackedTool(item.tool ?? "") }, new Error(message));
 				if (message && /approval.*unavailable|approval required/i.test(message)) codexPolicyApprovalRequired = true;
 			}
 			if (event.type === "item.completed" && item?.type === "agent_message") {

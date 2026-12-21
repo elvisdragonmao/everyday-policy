@@ -42,11 +42,21 @@ services:
       - --storage.tsdb.path=/prometheus
       - --storage.tsdb.retention.time=30d
     volumes:
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
       - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus-data:/prometheus
     networks:
       - default
       - application
+    restart: unless-stopped
+
+  alloy:
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy", "--disable-reporting", "/etc/alloy/config.alloy"]
+    volumes:
+      - ./config.alloy:/etc/alloy/config.alloy:ro
+      - events:/events:ro
+      - alloy-data:/var/lib/alloy
     restart: unless-stopped
 
   loki:
@@ -55,11 +65,6 @@ services:
     volumes:
       - ./loki.yml:/etc/loki/config.yaml:ro
       - loki-data:/loki
-    networks:
-      default:
-      application:
-        aliases:
-          - policy-loki
     restart: unless-stopped
 
 secrets:
@@ -75,6 +80,10 @@ networks:
     external: true
 
 volumes:
+  events:
+    external: true
+    name: ${EVENT_VOLUME:-service-everyday-policy-gazcd5_telemetry}
+  alloy-data:
   grafana-data:
   prometheus-data:
   loki-data:

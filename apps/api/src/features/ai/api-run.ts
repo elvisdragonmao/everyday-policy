@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { record } from "../../diagnostics.js";
 import { apiRequest } from "./api-client.js";
 import { apiDefaults, automaticPolicyTools, cardTools, NativeRunError, type ApiProvider, type RunOptions } from "./providers.js";
 import { anthropicOutputSchema, codexOutputSchema, decodeCodexOutput } from "./structured-output.js";
+import { trackedTool } from "./usage.js";
 
 type Tool = {
 	name: string;
@@ -32,10 +34,15 @@ async function callTool(provider: ApiProvider, tools: Tool[], name: string, args
 		const input = inputObject.parse(typeof args === "string" ? JSON.parse(args) : args);
 		const text = JSON.stringify(await tool.run(input));
 		return { text: text.length > 30_000 ? text.slice(0, 30_000) + "…(truncated: ask for fewer results)" : text, failed: false };
-	} catch {
+	} catch (error) {
+		record("tool_failed", "warn", { provider, stage: options.trace, tool: trackedTool(name) }, error);
 		// Never forward database exceptions, paths or browser errors to the provider.
 		return { text: "Tool failed. Check the arguments and try a different query.", failed: true };
 	}
+}
+
+function reportUsage(raw: unknown, options: RunOptions) {
+	if (raw && typeof raw === "object" && "usage" in raw) options.onUsage?.(raw.usage, undefined, "model" in raw ? raw.model : undefined);
 }
 
 const maxTurns = 16;
@@ -61,7 +68,9 @@ async function openAi(prompt: string, options: RunOptions, tools: Tool[], signal
 	};
 	for (let turn = 0; turn < maxTurns; turn++) {
 		signal.throwIfAborted();
-		const { output } = openAiResponse.parse(await apiRequest("openai", signal, body));
+		const raw = await apiRequest("openai", signal, body);
+		reportUsage(raw, options);
+		const { output } = openAiResponse.parse(raw);
 		const calls = output.filter(item => item.type === "function_call");
 		if (!calls.length) {
 			return output
@@ -106,7 +115,9 @@ async function anthropic(prompt: string, options: RunOptions, tools: Tool[], sig
 	};
 	for (let turn = 0; turn < maxTurns; turn++) {
 		signal.throwIfAborted();
-		const response = anthropicResponse.parse(await apiRequest("anthropic", signal, body));
+		const raw = await apiRequest("anthropic", signal, body);
+		reportUsage(raw, options);
+		const response = anthropicResponse.parse(raw);
 		if (response.stop_reason === "end_turn")
 			return response.content
 				.filter(part => part.type === "text")

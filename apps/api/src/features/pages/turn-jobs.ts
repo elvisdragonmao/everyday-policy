@@ -7,7 +7,7 @@ import type { ApiModels } from "../../validation.js";
 
 type Event = ApiModels["GenerationEvent"];
 type Result = Partial<Event> | undefined;
-type Job = { accountId: string; conversationId: string; turn: number; last?: Event; followers: Set<(event: Event) => void>; result: Promise<Result>; controller: AbortController };
+type Job = { requestId?: string; accountId: string; conversationId: string; turn: number; last?: Event; followers: Set<(event: Event) => void>; result: Promise<Result>; controller: AbortController };
 
 export class TurnJobs {
 	readonly #jobs = new Map<string, Job>();
@@ -30,17 +30,24 @@ export class TurnJobs {
 		return [...this.#jobs.values()].find(job => job.accountId === accountId && job.conversationId === conversationId)?.turn;
 	}
 
-	start(accountId: string, conversationId: string, turn: number, work: (signal: AbortSignal, report: (event: Event) => void) => Promise<Result>, failed: (error: unknown) => void) {
+	start(
+		accountId: string,
+		conversationId: string,
+		turn: number,
+		work: (signal: AbortSignal, report: (event: Event) => void) => Promise<Result>,
+		failed?: (error: unknown) => void,
+		requestId?: string
+	) {
 		const key = `${conversationId}:${turn}`;
 		const controller = new AbortController();
 		const followers: Job["followers"] = new Set();
-		const job: Job = { accountId, conversationId, turn, followers, controller, result: Promise.resolve(undefined) };
+		const job: Job = { requestId, accountId, conversationId, turn, followers, controller, result: Promise.resolve(undefined) };
 		this.#jobs.set(key, job);
 		job.result = work(controller.signal, event => {
 			job.last = event;
 			for (const follow of followers) follow(event);
 		}).finally(() => this.#jobs.delete(key));
-		job.result.catch(failed);
+		job.result.catch(failed ?? (() => {}));
 		return job;
 	}
 
@@ -63,8 +70,10 @@ export class TurnJobs {
 	}
 
 	/** Stop every job, when the server shuts down. */
-	stop() {
-		for (const job of this.#jobs.values()) job.controller.abort();
+	async stop() {
+		const running = [...this.#jobs.values()];
+		for (const job of running) job.controller.abort();
+		await Promise.allSettled(running.map(job => job.result));
 	}
 }
 

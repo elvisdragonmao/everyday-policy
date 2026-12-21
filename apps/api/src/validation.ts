@@ -29,6 +29,5 @@ export function problem(reply: FastifyReply, status: number, code: string, messa
 }
 
 export function jsonError(reply: FastifyReply, error: unknown) {
-	reply.log.error({ err: error }, "API request failed");
-	return problem(reply, 503, "unavailable", "暫時無法使用");
+	return reply.code(503).send({ code: "unavailable", message: "暫時無法使用", errorId: markFailure(reply, "unavailable", undefined, error) });
 }

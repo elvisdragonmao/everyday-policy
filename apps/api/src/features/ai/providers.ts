@@ -47,6 +47,7 @@ export type RunOptions = {
 	timeoutMs?: number;
 	signal?: AbortSignal;
 	onEvent?: (event: NativeEvent) => void;
+	onUsage?: (usage: unknown, cost?: unknown, model?: unknown) => void;
 	/** Name of the step for AI_TRACE_DIR (see prompts.ts): the prompt and answer are written there. */
 	trace?: string;
 };

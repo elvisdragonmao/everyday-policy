@@ -4,6 +4,7 @@ import fastifyStatic from "@fastify/static";
 import fastify from "fastify";
 import type { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
+import { diagnose } from "./diagnostics.js";
 import { registerAccountRoutes } from "./features/accounts/routes.js";
 import { registerAdminRoutes } from "./features/admin/routes.js";
 import { registerCardRoutes } from "./features/cards/routes.js";
@@ -22,9 +23,9 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 	const proxy = await loadProxy(config.TRUST_PROXY_HOST);
 	const app = fastify({ logger: true, trustProxy: proxy.trustProxy, genReqId: requestId, requestIdHeader: false });
 	const database = createPool(config);
-	await registerTelemetry(app, config);
+	const monitor = await registerTelemetry(app, config);
 
-	database.on("error", error => app.log.error({ err: error }, "Idle database connection failed"));
+	database.on("error", error => monitor.write({ event: "database_connection_failed", level: "error", stage: "postgres", ...diagnose(error) }));
 	app.addHook("onClose", async () => database.end());
 
 	await app.register(cookie);
@@ -48,7 +49,7 @@ export async function createApp(config: ReturnType<typeof readConfig>) {
 		return jsonError(reply, error);
 	});
 
-	registerHealthRoutes(app, database);
+	registerHealthRoutes(app, database, monitor, config.NODE_ENV === "production" && Boolean(process.env.CHROMIUM_PATH));
 	registerAccountRoutes(app, database, config.NODE_ENV === "production");
 	registerAdminRoutes(app, database, {
 		secure: config.NODE_ENV === "production",

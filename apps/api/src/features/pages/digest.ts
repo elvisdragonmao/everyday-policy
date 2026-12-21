@@ -1,3 +1,4 @@
+import { record } from "../../diagnostics.js";
 /**
  * 懶人包: a few short cards that connect policy to what this user said. The model looks the evidence up with
  * the policy tools; the server keeps only cards that cite an official source (prompts/digest.md).
@@ -13,7 +14,7 @@ import { readPrompt, readPromptJson } from "../ai/prompts.js";
 import { choiceFor } from "../ai/settings.js";
 import { citable, punctuateAll } from "./assemble.js";
 import { colors, pictureChars, plainPicture, type Canvas, type CardWords } from "./card-canvas.js";
-import { cardWordsFile, checkedPictureFile, checkPicture, type CheckedPicture } from "./card-tools.js";
+import { cardWordsFile, checkedPictureFile, checkPicture, checkRenderer, type CheckedPicture } from "./card-tools.js";
 import { cardDrawSchema, digestSchema, jsonSchema, type GeneratedDigest } from "./schema.js";
 
 type Digest = ApiModels["Digest"];
@@ -71,25 +72,43 @@ const drawAttempts = 2;
  * fit is drawn again with what is wrong, up to drawAttempts in all. After that the card gets a plain icon, so its
  * words are never lost.
  */
-export function drawCards(cards: CardToDraw[], draw: Draw): Promise<Canvas[]> {
+export async function drawCards(cards: CardToDraw[], draw: Draw, signal?: AbortSignal): Promise<(Canvas | undefined)[]> {
+	if (!cards.length) return [];
+	signal?.throwIfAborted();
+	// Keep the already verified words and citations when the browser is unavailable.
+	// No drawing calls should be billed while rendering is down.
+	try {
+		await checkRenderer();
+	} catch (error) {
+		record("card_text_only", "error", { stage: "card_rendering", count: cards.length }, error);
+		return cards.map(() => undefined);
+	}
 	return Promise.all(
 		cards.map(async card => {
 			let previous: CheckedPicture | undefined;
 			for (let attempt = 1; attempt <= drawAttempts; attempt++) {
+				signal?.throwIfAborted();
+				if (attempt > 1) record("card_retry", "info", { stage: "card_drawing", attempt });
 				try {
 					const { picture } = await draw(card, previous);
 					const result = await checkPicture(card.words, picture);
 					if (result.canvas && !result.problems.length) return result.canvas;
 					previous = { picture, problems: result.problems };
-					console.error(JSON.stringify({ event: "digest_card_picture_rejected", attempt, problems: result.problems.slice(0, 5) }));
+					record("card_rejected", "warn", { stage: "card_layout", attempt, count: result.problems.length });
 				} catch (error) {
-					console.error(JSON.stringify({ event: "digest_card_draw_failed", attempt, message: error instanceof Error ? error.message : String(error) }));
+					signal?.throwIfAborted();
+					record("card_draw_failed", "warn", { stage: "card_drawing", attempt }, error);
 				}
 			}
-			const plain = await checkPicture(card.words, plainPicture);
-			if (plain.problems.length) console.error(JSON.stringify({ event: "digest_card_words_do_not_fit", problems: plain.problems }));
-			if (!plain.canvas) throw new Error(`The plain card cannot be built: ${plain.problems.join("; ")}`);
-			return plain.canvas;
+			try {
+				const plain = await checkPicture(card.words, plainPicture);
+				if (!plain.canvas || plain.problems.length) throw new Error("The plain card cannot be built");
+				record("card_plain", "warn", { stage: "card_rendering" });
+				return plain.canvas;
+			} catch (error) {
+				record("card_text_only", "error", { stage: "card_rendering" }, error);
+				return undefined;
+			}
 		})
 	);
 }
@@ -141,7 +160,6 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 	const report = options.report ?? (() => {});
 	report({ type: "progress", stage: "policies", percent: 5, message: "找到相關政策" });
 	let calls = 0;
-	const started = Date.now();
 	const output = await runNative(
 		choice.provider,
 		prompt.text +
@@ -175,9 +193,10 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 	if (!parsed.success) throw new Error(`Model output does not match the digest schema: ${parsed.error.issues[0]?.message ?? "invalid"}`);
 	const written = Date.now();
 	const { digest, toDraw } = await assembleDigest(db, parsed.data, { asOf, cards: rules.cards });
-	if (digest.cards.length < parsed.data.cards.length) console.error(JSON.stringify({ event: "digest_cards_removed", removed: parsed.data.cards.length - digest.cards.length }));
+	if (digest.cards.length < parsed.data.cards.length) record("cards_removed", "warn", { stage: "citations", count: parsed.data.cards.length - digest.cards.length });
 	report({ type: "progress", stage: "checking", percent: 90, message: "畫成圖卡" });
-	const canvases = await drawCards(toDraw, (card, previous) => drawWithModel(drawChoice, card, previous, options.signal));
-	console.error(JSON.stringify({ event: "digest_timing", writeMs: written - started, drawMs: Date.now() - written, cards: digest.cards.length }));
-	return { ...digest, cards: digest.cards.map((card, index) => ({ ...card, canvas: canvases[index]! })) };
+	const canvases = await drawCards(toDraw, (card, previous) => drawWithModel(drawChoice, card, previous, options.signal), options.signal);
+	options.signal?.throwIfAborted();
+	record("cards_rendered", "info", { stage: "card_rendering", duration_ms: Date.now() - written, count: digest.cards.length });
+	return { ...digest, cards: digest.cards.map((card, index) => (canvases[index] ? { ...card, canvas: canvases[index] } : card)) };
 }

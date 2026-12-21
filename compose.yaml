@@ -19,7 +19,7 @@ services:
       ADMIN_MASTER_PASSWORD_FILE: /run/everyday-policy-admin/password
       # Optional: an embedding service for vector search in the page tools (BM25 works without it).
       EMBED_URL: ${EMBED_URL:-}
-      OBSERVABILITY_LOKI_URL: ${OBSERVABILITY_LOKI_URL:-http://policy-loki:3100}
+      OBSERVABILITY_LOG_DIR: /var/log/everyday-policy
       OBSERVABILITY_METRICS_PORT: ${OBSERVABILITY_METRICS_PORT:-9464}
       TRUST_PROXY_HOST: ${TRUST_PROXY_HOST:-dokploy-traefik}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the Compose environment}
@@ -34,6 +34,7 @@ services:
       - codex_home:/app/.codex
       - claude_home:/app/.claude
       - ai_api_keys:/home/node/.config/everyday-policy/api-keys
+      - telemetry:/var/log/everyday-policy
       - admin_secret:/run/everyday-policy-admin:ro
       - cover_credentials:/run/cover-storage:ro
     expose:
@@ -141,6 +142,7 @@ services:
     restart: unless-stopped
 
 volumes:
+  telemetry:
   postgres_data:
   codex_home:
   claude_home:
