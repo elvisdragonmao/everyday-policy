@@ -4,18 +4,20 @@
  * settings from the owner-only env file passed with --env-file.
  */
 import { createInterface } from "node:readline";
-import type { Pool } from "pg";
+
 import { readConfig } from "./config.js";
 import { createPool } from "./db/pool.js";
 import { toolDefinitions } from "./features/pages/tools.js";
 
 type Request = { jsonrpc: "2.0"; id?: number | string; method: string; params?: Record<string, unknown> };
 
-const db = createPool(readConfig());
-/** Card-drawing runs get only check_card, which needs a browser; other runs never load it. */
+/** Card-drawing runs get search_icons and check_card, which needs a browser; other runs never load it. */
 const cards = process.env.POLICY_TOOLSET === "cards" ? await import("./features/pages/card-tools.js") : undefined;
-type Tool = { name: string; description: string; inputSchema: object; run: (db: Pool, input: Record<string, unknown>) => unknown };
-const tools: readonly Tool[] = cards ? cards.cardToolDefinitions(process.env.POLICY_TOOL_DIR) : toolDefinitions;
+const db = cards ? undefined : createPool(readConfig());
+type Tool = { name: string; description: string; inputSchema: object; run: (input: Record<string, unknown>) => unknown };
+const tools: readonly Tool[] = cards
+	? cards.cardToolDefinitions(process.env.POLICY_TOOL_DIR).map(tool => ({ ...tool, run: input => tool.run(undefined, input) }))
+	: toolDefinitions.map(tool => ({ ...tool, run: input => tool.run(db!, input) }));
 const maxResultChars = 30_000;
 
 function send(message: object) {
@@ -38,7 +40,7 @@ async function handle(request: Request) {
 			const tool = tools.find(item => item.name === request.params?.name);
 			if (!tool) return { isError: true, content: [{ type: "text", text: `Unknown tool ${String(request.params?.name)}` }] };
 			try {
-				const result = await tool.run(db, (request.params?.arguments ?? {}) as Record<string, unknown>);
+				const result = await tool.run((request.params?.arguments ?? {}) as Record<string, unknown>);
 				let text = JSON.stringify(result);
 				if (text.length > maxResultChars) text = text.slice(0, maxResultChars) + "…(truncated: ask for fewer results)";
 				return { content: [{ type: "text", text }] };
@@ -69,4 +71,4 @@ lines.on("line", line => {
 	pending.add(work);
 	void work.finally(() => pending.delete(work));
 });
-lines.on("close", () => void Promise.allSettled(pending).then(() => Promise.allSettled([db.end(), cards?.closeCardBrowser()])));
+lines.on("close", () => void Promise.allSettled(pending).then(() => Promise.allSettled([db?.end(), cards?.closeCardBrowser()])));

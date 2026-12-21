@@ -7,12 +7,12 @@
  */
 import { compile } from "@tailwindcss/node";
 import * as echarts from "echarts";
-import { readdirSync } from "node:fs";
 import { readFile } from "node:fs/promises";
-import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import { iconFile, iconFiles, iconRoot, searchIcons, weights } from "./card-icons.js";
+import { chartKinds as chartTypes } from "./schema.js";
 
 export const canvasSize = 400;
 /** The smallest font size allowed on a card, in canvas pixels: cards are shown scaled down, often to about 75%. */
@@ -23,8 +23,6 @@ export const colors = { paper: "#fafaf8", ink: "#1c1b1b", accent: "#a8413a", mut
 export const pictureChars = 16;
 
 const fontStack = '"Noto Sans TC", "Noto Sans CJK TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
-const weights = ["regular", "bold", "fill", "duotone", "light", "thin"] as const;
-const chartTypes = ["bar", "line", "pie", "scatter", "gauge", "funnel", "radar"] as const;
 const chartKeys = new Set(["color", "textStyle", "grid", "xAxis", "yAxis", "series", "legend", "title", "radar", "polar", "angleAxis", "radiusAxis", "dataset"]);
 const limits = { depth: 8, nodes: 60, classChars: 400, layoutChars: 9000 };
 
@@ -54,12 +52,6 @@ const nodeSchema: z.ZodType<Node> = z.lazy(() =>
 
 export type Canvas = { html: string; css: string };
 export type Built = { ok: true; canvas: Canvas; chars: number } | { ok: false; problems: string[] };
-
-const require = createRequire(import.meta.url);
-/** Phosphor's SVG folders, found through an exported file (the package does not export package.json). */
-const iconRoot = dirname(dirname(require.resolve("@phosphor-icons/core/assets/regular/acorn.svg")));
-const iconFiles = new Map(weights.map(weight => [weight, new Set(readdirSync(join(iconRoot, weight)))]));
-const iconFile = (name: string, weight: (typeof weights)[number]) => (weight === "regular" ? `${name}.svg` : `${name}-${weight}.svg`);
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 
@@ -157,7 +149,13 @@ export async function buildCanvas(layout: string, options: { maxChars?: number }
 		if (node.type === "icon") {
 			const weight = node.weight ?? "regular";
 			if (!iconFiles.get(weight)!.has(iconFile(node.name, weight)))
-				problems.push(`節點 ${path}：Phosphor 沒有「${node.name}」這個 icon。名稱用 kebab-case，例如 piggy-bank、hand-coins、calendar-check、first-aid-kit`);
+				problems.push(
+					`節點 ${path}：Phosphor 沒有「${node.name}」這個 icon。請用 search_icons 查詢 kebab-case 名稱。相近圖示：${
+						searchIcons(node.name, 4)
+							.icons.map(icon => icon.name)
+							.join("、") || "無"
+					}`
+				);
 		}
 		if (node.type === "chart") problems.push(...chartProblems(node.option, `節點 ${path}`));
 		if (node.type === "box") node.children.forEach((child, index) => visit(child, `${path}.${index}`, depth + 1));

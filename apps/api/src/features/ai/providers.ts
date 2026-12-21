@@ -40,7 +40,7 @@ export type RunOptions = {
 	effort?: ApiModels["ThinkingEffort"];
 	/** JSON Schema of the answer, validated by the caller. */
 	schema?: Record<string, unknown>;
-	/** Give the model the read-only policy database tools (see mcp-server.ts), or with `cards` only check_card, which draws answer cards. */
+	/** Give the model the read-only policy database tools (see mcp-server.ts), or with `cards` icon search and card checking. */
 	tools?: Pool | Toolset;
 	/** A directory the tools may write to, kept after the run: check_card saves each layout it checked there. */
 	toolDir?: string;
@@ -55,4 +55,4 @@ export type RunOptions = {
 // These named tools only query the public policy dataset. Keep new MCP tools out until reviewed.
 export const automaticPolicyTools = ["search_policies", "get_policy_evidence", "search_documents", "search_laws", "search_statistics"] as const;
 // check_card renders a card layout in a local headless browser and reports what does not fit (pages/card-tools.ts).
-export const cardTools = ["check_card"] as const;
+export const cardTools = ["check_card", "search_icons"] as const;

@@ -48,7 +48,7 @@ export type Rule = ApiModels["ScopeReport"]["rule"];
  * The model only estimates; it never decides by itself. Its self-reported confidence must agree with its own
  * ambiguity rating before a page is generated directly (section 7: do not trust an LLM's confidence alone).
  */
-export function decide(estimate: ScopeEstimate, context: { turns: number; forced: boolean; duplicate: boolean }, rules: ScopeRules) {
+export function decide(estimate: ScopeEstimate, context: { turns: number; forced: boolean; duplicate: boolean; confirmed?: boolean }, rules: ScopeRules) {
 	const totalWeight = Object.values(rules.weights).reduce((sum, weight) => sum + weight, 0) || 1;
 	const score = (100 / totalWeight) * Object.entries(rules.weights).reduce((sum, [name, weight]) => sum + (weight * estimate.dimensions[name as keyof ScopeRules["weights"]]) / 4, 0);
 	const load = estimate.clusters.reduce((sum, cluster) => sum + cluster.cost, 0) / rules.pageBudget;
@@ -61,7 +61,7 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 
 	const ready =
 		estimate.intent !== "unspecified" &&
-		estimate.intentConfidence >= rules.minIntentConfidence &&
+		(estimate.intentConfidence >= rules.minIntentConfidence || (context.confirmed === true && estimate.intent === "specific" && estimate.dimensions.ambiguity <= 1)) &&
 		estimate.dimensions.ambiguity <= rules.maxAmbiguity &&
 		hasPolicyTopic(estimate.title) &&
 		hasPolicyTopic(estimate.normalizedIssue);
@@ -101,6 +101,73 @@ export function decide(estimate: ScopeEstimate, context: { turns: number; forced
 export function activeInquiry(history: NonNullable<Input["context"]>) {
 	const completed = history.findLastIndex(turn => turn.role === "assistant" && turn.state !== "clarify");
 	return history.slice(completed + 1);
+}
+
+type History = NonNullable<Input["context"]>;
+const genericAnswer = /^(其他|不知道|不確定|都可以|都好|對啊?|是的?|好啊?|沒錯|隨便|以上皆是|就是剛才那個)[。！!？?]*$/;
+const normalize = (text: string) => text.normalize("NFKC").replace(/[\s\p{P}]+/gu, "");
+
+/** Require two distinct pieces of user evidence. An assistant suggestion alone never counts. */
+export function confirmedFocus(estimate: ScopeEstimate, words: string[]) {
+	const aspect = normalize(estimate.aspect);
+	const issue = normalize(estimate.normalizedIssue);
+	if (aspect.length < 2 || genericAnswer.test(aspect) || !issue.includes(aspect)) return false;
+	const answers = words.map(normalize);
+	if (genericAnswer.test(answers.at(-1) ?? "")) return false;
+	const focus = answers.findLastIndex(word => word.length >= 2 && !genericAnswer.test(word) && aspect.includes(word));
+	if (focus < 1) return false;
+	const topic = issue.replaceAll(aspect, "");
+	return answers.slice(0, focus).some(word => word.length >= 2 && !genericAnswer.test(word) && topic.includes(word) && !aspect.includes(word));
+}
+
+const formats: Record<string, NonNullable<ApiModels["PagePlan"]["chartPreference"]>> = {
+	圓餅圖: "pie",
+	餅圖: "pie",
+	環狀圖: "pie",
+	甜甜圈圖: "pie",
+	長條圖: "bar",
+	柱狀圖: "bar",
+	條形圖: "bar",
+	折線圖: "line",
+	趨勢圖: "line",
+	散佈圖: "scatter",
+	散布圖: "scatter",
+	散點圖: "scatter",
+	儀表圖: "gauge",
+	儀表板圖: "gauge",
+	漏斗圖: "funnel",
+	雷達圖: "radar",
+	蜘蛛網圖: "radar"
+};
+const formatPattern = new RegExp(
+	`(不要|不用|不想|取消|無需)?(?:再|用|看|畫|顯示|使用|呈現|幫我|\\s)*(${Object.keys(formats).join("|")}|圖表|\\b(?:pie|bar|line|scatter|gauge|funnel|radar)\\s*(?:chart|plot)\\b)`,
+	"gi"
+);
+export function chartPreference(words: string[]): ApiModels["PagePlan"]["chartPreference"] {
+	let preferred: ApiModels["PagePlan"]["chartPreference"];
+	for (const text of words) {
+		for (const match of text.matchAll(formatPattern)) {
+			const name = match[2]!.toLowerCase();
+			const kind = formats[name] ?? Object.values(formats).find(value => name.startsWith(value));
+			if (match[1]) {
+				if (!kind || kind === preferred) preferred = undefined;
+			} else if (kind) preferred = kind;
+		}
+	}
+	return preferred;
+}
+
+export function contextualQuestion(estimate: ScopeEstimate, history: History, words: string[]) {
+	const prompt = estimate.clarification.question.trim();
+	const repeated = history.some(turn => turn.role === "assistant" && turn.text.includes(prompt));
+	const topic = words.findLast(word => word.length >= 2 && word.length <= 32 && !genericAnswer.test(word));
+	if (prompt && !repeated) return prompt;
+	if (repeated && topic && history.some(turn => turn.role === "assistant" && turn.text.includes(`關於「${topic}」`))) {
+		const choices = estimate.clarification.options.filter(Boolean).slice(0, 2);
+		if (choices.length === 2) return `你比較在意「${choices[0]}」還是「${choices[1]}」？也可以補充其他方向。`;
+	}
+	if (topic) return `關於「${topic}」，你最想弄清楚哪一點？只要補充這一點就好。`;
+	return "你現在最想解決哪個問題？可以只說一個關鍵字。";
 }
 
 const bereavementTopics = new Map([
@@ -150,6 +217,9 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 
 	const [choice, prompt, rules] = await Promise.all([choiceFor(db, "analysis"), readPrompt("analysis.md", { categories: policyCategories.join("、") }), readScopeRules()]);
 	const conversation = description ? [...history, { role: "user" as const, text: description }] : history;
+	const words = conversation.filter(turn => turn.role === "user").map(turn => turn.text);
+	const turns = history.filter(turn => turn.role === "assistant" && turn.state === "clarify").length;
+	const preferred = chartPreference(words);
 	const raw = await runNative(
 		choice.provider,
 		prompt.text +
@@ -157,6 +227,8 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 			JSON.stringify({
 				conversation,
 				generationRequested: forced,
+				clarificationLimitReached: turns >= rules.maxClarifyingTurns,
+				chartPreference: preferred,
 				candidatePolicies: policies.map(({ id, name, summary }) => ({ id, name, summary: summary ?? "" })),
 				existingPages: existing
 			}),
@@ -168,15 +240,15 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 
 	const candidateIds = new Set(policies.map(policy => policy.id));
 	const clusters = estimate.clusters.map(cluster => ({ ...cluster, policyIds: cluster.policyIds.filter(id => candidateIds.has(id)) }));
-	const duplicate = cards.get(estimate.duplicateOf.trim());
+	const duplicate = preferred ? undefined : cards.get(estimate.duplicateOf.trim());
 	const matching = pickPages(cards, [estimate.duplicateOf, ...estimate.matchingPageIds]);
-	const turns = history.filter(turn => turn.role === "assistant" && turn.state === "clarify").length;
-	const { decision, intent, canSkip, canAsk, report: scope } = decide({ ...estimate, clusters }, { turns, forced, duplicate: Boolean(duplicate) }, rules);
+	const confirmed = turns > 0 && confirmedFocus(estimate, words);
+	const { decision, intent, canSkip, canAsk, report: scope } = decide({ ...estimate, clusters }, { turns, forced, confirmed, duplicate: Boolean(duplicate) }, rules);
 	await writeTrace("analysis-decision", { promptVersion: prompt.version, rules, conversation, turns, forced, estimate, decision, scope });
 
 	if (decision === "no_match") return { state: "no_match", reply: estimate.reply.trim() || undefined, policies: [], scope };
 	if (decision === "clarify") {
-		if (!canAsk) return { state: "clarify", reply: topicPrompt, policies: [], scope };
+		if (!canAsk) return { state: "clarify", reply: contextualQuestion(estimate, history, words), policies: [], scope };
 		const options = [...new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean))].slice(0, 5);
 		const choices = options.map(option => ({ id: option, label: option }));
 		if (canSkip) choices.push({ id: generateChoice, label: "直接幫我整理" });
@@ -192,9 +264,10 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	const policyIds = [...new Set(clustered.length ? clustered : policies.slice(0, 5).map(policy => policy.id))].slice(0, 12);
 	return {
 		state: decision === "duplicate" ? "results" : "generate",
-		reply,
+		reply: confirmed && estimate.intentConfidence < rules.minIntentConfidence ? `我會先整理「${estimate.title.trim()}」的相關資料。` : reply,
 		policies: matching,
 		plan: {
+			...(preferred ? { chartPreference: preferred } : {}),
 			title: estimate.title.trim().slice(0, 120),
 			question: estimate.normalizedIssue.trim().slice(0, 300),
 			...(estimate.aspect.trim() ? { aspect: estimate.aspect.trim() } : {}),

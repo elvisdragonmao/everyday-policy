@@ -60,13 +60,36 @@ export async function citable(db: Pool, ids: string[], options: { abandoned?: bo
 	return found;
 }
 
+export function validChartShape({ kind, points, unit, xAxisLabel }: Chart) {
+	const values = points.map(p => p.value);
+	const count = points.length;
+	const percentages = unit === "%" && values.every(v => v >= 0 && v <= 100);
+	switch (kind) {
+		case "scatter":
+			return count >= 2 && Boolean(xAxisLabel?.trim() && unit?.trim()) && points.every(p => p.xValue !== undefined);
+		case "gauge":
+			return count === 1 && percentages;
+		case "radar":
+			return count >= 3 && count <= 6 && percentages;
+		case "funnel":
+			return count >= 2 && count <= 6 && values[0]! > 0 && values.every((v, i) => v >= 0 && (!i || v <= values[i - 1]!));
+		case "pie":
+		case "distribution":
+			return count >= 2 && values.every(v => v >= 0) && values.some(v => v > 0) && (unit !== "%" || Math.abs(values.reduce((a, b) => a + b, 0) - 100) < 0.1);
+		case "line":
+			return count >= 3;
+		default:
+			return true;
+	}
+}
+
 /** A chart is kept only if every value is a recorded statistic from the sources it cites. */
 async function chartAllowed(db: Pool, chart: Chart) {
 	const sources = chart.sourceIds.filter(id => /^\d+$/.test(id));
-	if (!sources.length) return false;
+	if (!sources.length || !validChartShape(chart)) return false;
 	const { rows } = await db.query<{ number: string }>("SELECT DISTINCT number::text FROM statistic WHERE source_id = ANY($1::bigint[]) AND number IS NOT NULL", [sources]);
 	const recorded = new Set(rows.map(row => Number(row.number)));
-	return chart.points.every(point => recorded.has(point.value));
+	return chart.points.every(point => recorded.has(point.value) && (point.xValue === undefined || recorded.has(point.xValue)));
 }
 
 /**

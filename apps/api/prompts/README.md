@@ -35,19 +35,19 @@ A message sent after a completed answer goes to `follow-up.md` first, with the `
 
 ## How analysis decides
 
-The analysis model only rates the question. The server then decides with these rules, in order (page-generation.md §2, §5 and §7). The first rule that applies wins:
+An explicit subject and aspect from separate user replies can establish a specific intention despite a low confidence score when both appear in the normalized issue and ambiguity is at most 1. At the choice limit, unresolved topics get a contextual text question. Chart preferences travel with the plan and are part of the publication key. The server then decides with these rules, in order (page-generation.md §2, §5 and §7). The first rule that applies wins:
 
-| Rule                 | When                                                                                                                                            | Result                    |
-| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| `not_relevant`       | The model says it isn't about public policy                                                                                                     | No results                |
-| `duplicate`          | An existing page answers the same question                                                                                                      | Show that page            |
-| `needs_topic`        | The current intent, confidence or title is too uncertain to publish                                                                             | Ask for a concrete topic  |
-| `user_skipped`       | The topic is clear, and the user chose「直接幫我整理」                                                                                          | Generate                  |
-| `overview`           | The user explicitly wants an overview                                                                                                           | Generate an overview page |
-| `clear_and_fits`     | Confidence ≥ `minIntentConfidence`, ambiguity rating ≤ `maxAmbiguity`, load ≤ `maxLoadRatio`, coverage ≥ `minCoverage` and score < `broadScore` | Generate                  |
-| `turn_limit`         | The user has already answered `maxClarifyingTurns` questions                                                                                    | Generate with assumptions |
-| `useful_question`    | Question utility ≥ `minQuestionUtility`                                                                                                         | Ask the question          |
-| `no_useful_question` | None of the above                                                                                                                               | Generate with assumptions |
+| Rule                 | When                                                                                                                 | Result                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `not_relevant`       | The model says it isn't about public policy                                                                          | No results                |
+| `needs_topic`        | The current intent, confidence or title is too uncertain to publish                                                  | Ask for a concrete topic  |
+| `duplicate`          | An existing page answers the same question and no chart format was requested                                         | Show that page            |
+| `user_skipped`       | The topic is clear, and the user chose「直接幫我整理」                                                               | Generate                  |
+| `overview`           | The user explicitly wants an overview                                                                                | Generate an overview page |
+| `clear_and_fits`     | The topic meets the readiness checks above, load ≤ `maxLoadRatio`, coverage ≥ `minCoverage` and score < `broadScore` | Generate                  |
+| `turn_limit`         | The user has already answered `maxClarifyingTurns` questions                                                         | Generate with assumptions |
+| `useful_question`    | Question utility ≥ `minQuestionUtility`                                                                              | Ask the question          |
+| `no_useful_question` | None of the above                                                                                                    | Generate with assumptions |
 
 How the inputs to those rules are computed:
 
@@ -119,7 +119,8 @@ The drawing model writes the picture as a JSON string: a tree of `box`, `text`, 
 
 - `src/features/pages/card-canvas.ts` parses the layout. It reports broken JSON, unknown Tailwind classes, icons and chart types, images or URLs, and text that is too long. It then renders static HTML and CSS: icons are inlined and charts are drawn to SVG on the server.
 - `src/features/pages/card-check.ts` measures the card in headless Chromium, in a shadow root as the web app shows it. It reports content outside the canvas or clipped, text under 20px, headlines that wrap, a last line of one character, and chart labels outside their chart.
-- The drawing model must pass its picture through `check_card`, its only tool. `check_card` saves every picture under an ID, and the model answers with the ID instead of writing the picture again. The server checks the saved picture once more. A card that fails is drawn once more with the problems listed, and after that it gets a plain icon.
+- The digest writer proposes each card’s `visual` and `iconQuery`. After citation filtering the server assigns icon suggestions and shares the group plan with parallel drawing calls. Codex and Claude Code use MCP. The OpenAI and Anthropic APIs call the same two tools directly.
+- `search_icons` searches the installed Phosphor SVG catalog by name, English tag or curated Chinese topic. Browse with an empty keyword and offset. The drawing model must pass its picture through `check_card`. `check_card` saves every picture under an ID, and the model answers with the ID instead of writing the picture again. The server checks the saved picture once more. A card that fails is drawn once more with the problems listed, and after that it gets a plain icon.
 - The web app (`apps/web/src/app/CardCanvas.tsx`) scales the 400×400 canvas to the card's width. It does not lay the card out again, so what was checked is what is shown.
 
 Chromium comes from `CHROMIUM_PATH` (the Docker image installs Debian's `chromium` and `fonts-noto-cjk`). Without it, the installed Google Chrome is used. Each answer logs a `digest_timing` line with the time spent writing and drawing. Cards and analysis pages are made by background jobs (`turn-jobs.ts`): a job finishes and saves its result even if the reader opens another page, and a reader who comes back rejoins it. Jobs live in the API process, so a restart ends them. To look at cards, call `screenshotCanvases` in `card-check.ts` on `digest.cards[].canvas`.
@@ -270,3 +271,7 @@ What the server checks (`src/features/timeline/checks.ts`):
 
 - **Errors:** a 通過, 公布 or 施行 date that is neither in the law's history nor in a cited official document; neither a 公布 nor a 施行 date; a history entry that does not exist; an abolished law marked 現行; a section (以前的生活 / 歷史上的改變 / 與現在的關係) with no citable official source; an illustration outside the library.
 - **Warnings:** a 公布 date from another history entry than the event's; 通過 and 公布 on the same day; a 廢止 event on a law still in force; a summary outside 40–70 characters or a title outside 8–20; a status with no citable source; a repeat of a recent card.
+
+### Chart preferences
+
+Cards and pages accept pie, bar, line, scatter, gauge, funnel and radar preferences. Preferences yield to evidence. On full pages both scatter coordinates must occur in cited statistics. Gauge and radar require percentages, and funnels require nonincreasing counts. The writer must still verify units, pairing and cohort consistency. See `question-page.md` and `card-layout.md`.

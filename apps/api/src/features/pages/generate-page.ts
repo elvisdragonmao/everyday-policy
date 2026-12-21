@@ -67,6 +67,7 @@ export async function generateQuestionPage(
 		today: asOf,
 		question: plan.question,
 		draftTitle: plan.title,
+		chartPreference: plan.chartPreference,
 		aspect: plan.aspect ?? "",
 		intent: plan.intent,
 		assumptions: plan.assumptions ?? [],

@@ -3,13 +3,17 @@
 - 節點有四種：
   - `{"type":"box","class":"…","children":[…]}`：容器。
   - `{"type":"text","class":"…","text":"…"}`：短標籤。
-  - `{"type":"icon","name":"hand-coins","weight":"fill","class":"size-16 text-[{{accent}}]"}`：Phosphor icon。name 是 kebab-case 的英文名稱，例如 person、user、coins、piggy-bank、hand-coins、calendar-check、calendar-blank、first-aid-kit、house-line、plant、tooth、phone-call、identification-card、bank、arrow-right；weight 可以是 regular、bold、fill、duotone、light、thin。
+  - `{"type":"icon","name":"hand-coins","weight":"fill","class":"size-16 text-[{{accent}}]"}`：Phosphor icon。name 是 kebab-case 的英文名稱，從 iconCandidates 或 search_icons 選取；weight 可以是 regular、bold、fill、duotone、light、thin。
   - `{"type":"chart","width":320,"height":150,"option":{…}}`：Apache ECharts 圖表，width、height 是像素，option 是 ECharts 的 option。series.type 只能用 bar、line、pie、gauge、funnel、scatter、radar；option 只能用 series、xAxis、yAxis、grid、legend、title、color、textStyle、radar、polar、angleAxis、radiusAxis、dataset。圖表文字的 fontSize 至少 20。
 - class 只能寫 Tailwind CSS v4 的 class，可以用任意值。不要用圖片、網址或背景圖。
 
 ## 選哪一種圖
 
-先判斷 figure（最大的那行字）最需要解釋什麼，再選對應的一種畫法，不要混合：
+先判斷 figure（最大的那行字）最需要解釋什麼，再選對應的一種畫法，不要混合。
+
+折線圖 line 用同口徑至少三期的時間序列。長條圖 bar 比較同一單位的組別或地區。圓餅圖 pie 要能交代完整母體。散佈圖 scatter 要有至少兩個對象各自成對的兩項數值，不能把相關當因果。儀表圖 gauge 只畫單一有明確分母、介於 0 到 100 的百分比。漏斗圖 funnel 只用同一批對象依序經過的 2 到 6 個階段，數量不得增加。雷達圖 radar 限 3 到 6 個同尺度、方向一致的百分比指標，不可自行編分或換算。缺乏合適資料時改用有根據的形式，勿為符合偏好杜撰數值。
+
+非統計圖也可以用方塊和短標籤排出時間軸、前後對照或有明確目標的進度條。依資料和 group 選擇適合的畫法。
 
 - 數量差異：
   - 幾分之幾、幾成、每幾人有幾人：5 個相同的 icon 排一排，或 10 個排成兩排、每排 5 個，每個至少 size-14，符合的用 {{accent}}，其他用 {{muted}}。畫出來的數量要和數字一致，例如 2 成是 10 個裡面 2 個。

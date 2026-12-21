@@ -116,6 +116,7 @@ model Paragraph {
 }
 
 model ChartPoint {
+  xValue?: float64;
   label: string;
   value: float64;
   displayValue?: string;
@@ -124,7 +125,8 @@ model ChartPoint {
 }
 
 model Chart {
-  kind: "distribution" | "bar" | "metric" | "line" | "pie";
+  xAxisLabel?: string;
+  kind: "distribution" | "bar" | "metric" | "line" | "pie" | "scatter" | "gauge" | "funnel" | "radar";
   title: string;
   headline?: string;
   subtitle?: string;
@@ -204,6 +206,7 @@ model AnalysisRequest {
 
 /** What a generated page will cover: decided by analysis, sent back unchanged to start generation. */
 model PagePlan {
+  chartPreference?: "pie" | "bar" | "line" | "scatter" | "gauge" | "funnel" | "radar";
   @minLength(1) @maxLength(120) title: string;
   @minLength(1) @maxLength(300) question: string;
   @maxLength(120) aspect?: string;

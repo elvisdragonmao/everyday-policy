@@ -92,6 +92,17 @@ function Chart({ data, references, section }: { data: Models["Chart"]; reference
 	const isPie = data.kind === "pie" || data.kind === "distribution";
 	const table = (
 		<table aria-label={data.title}>
+			{data.kind === "scatter" && (
+				<thead>
+					<tr>
+						<th>對象</th>
+						<th>{data.xAxisLabel}</th>
+						<th>
+							{data.title}（{data.unit}）
+						</th>
+					</tr>
+				</thead>
+			)}
 			<tbody>
 				{data.points.map((point, index) => (
 					<tr key={point.label}>
@@ -99,6 +110,7 @@ function Chart({ data, references, section }: { data: Models["Chart"]; reference
 							{isPie && <span className="chart-swatch" style={{ backgroundColor: chartColors[index % chartColors.length] }} aria-hidden="true" />}
 							{point.label}
 						</th>
+						{data.kind === "scatter" && <td>{point.xValue?.toLocaleString("zh-TW")}</td>}
 						<td>{point.displayValue ?? point.value.toLocaleString("zh-TW")}</td>
 						{isPie && <td>{point.displayShare}</td>}
 					</tr>

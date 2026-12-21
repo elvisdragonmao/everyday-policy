@@ -1,13 +1,30 @@
-import { BarChart, LineChart, PieChart, type BarSeriesOption, type LineSeriesOption, type PieSeriesOption } from "echarts/charts";
+import {
+	BarChart,
+	FunnelChart,
+	GaugeChart,
+	LineChart,
+	PieChart,
+	RadarChart,
+	ScatterChart,
+	type BarSeriesOption,
+	type FunnelSeriesOption,
+	type GaugeSeriesOption,
+	type LineSeriesOption,
+	type PieSeriesOption,
+	type RadarSeriesOption,
+	type ScatterSeriesOption
+} from "echarts/charts";
 import { GridComponent, TooltipComponent, type GridComponentOption, type TooltipComponentOption } from "echarts/components";
 import { init, use, type ComposeOption } from "echarts/core";
 import { SVGRenderer } from "echarts/renderers";
 import { useEffect, useRef } from "react";
 import type { Models } from "./api";
 
-use([BarChart, LineChart, PieChart, GridComponent, TooltipComponent, SVGRenderer]);
+use([GaugeChart, FunnelChart, RadarChart, ScatterChart, BarChart, LineChart, PieChart, GridComponent, TooltipComponent, SVGRenderer]);
 
-type DiagramOption = ComposeOption<BarSeriesOption | LineSeriesOption | PieSeriesOption | GridComponentOption | TooltipComponentOption>;
+type DiagramOption = ComposeOption<
+	GaugeSeriesOption | FunnelSeriesOption | RadarSeriesOption | ScatterSeriesOption | BarSeriesOption | LineSeriesOption | PieSeriesOption | GridComponentOption | TooltipComponentOption
+>;
 const number = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 2 });
 
 function options(data: Models["Chart"], colors: string[], { ink, rule, text, paper }: { ink: string; rule: string; text: string; paper: string }): DiagramOption {
@@ -26,10 +43,67 @@ function options(data: Models["Chart"], colors: string[], { ink, rule, text, pap
 			formatter: input => {
 				const item = Array.isArray(input) ? input[0] : input;
 				const point = item ? data.points[item.dataIndex] : undefined;
+				if (data.kind === "radar") return data.points.map(p => p.label + " " + number.format(p.value) + "%").join("\n");
+				if (point && data.kind === "scatter")
+					return point.label + "\n" + data.xAxisLabel + " " + number.format(point.xValue!) + "\n" + data.title + " " + number.format(point.value) + (data.unit ?? "");
 				return point ? `${point.label}  ${point.displayValue ?? number.format(point.value)}${point.displayShare ? `（${point.displayShare}）` : ""}` : "";
 			}
 		}
 	};
+	if (data.kind === "scatter")
+		return {
+			...common,
+			grid: { left: 52, right: 24, top: 16, bottom: 54 },
+			xAxis: { type: "value", name: data.xAxisLabel, nameLocation: "middle", nameGap: 30, scale: true, axisLabel: { hideOverlap: true } },
+			yAxis: { type: "value", scale: true },
+			series: [{ type: "scatter", symbolSize: 11, data: data.points.map(p => [p.xValue!, p.value]) }]
+		};
+	if (data.kind === "gauge")
+		return {
+			...common,
+			series: [
+				{
+					type: "gauge",
+					min: 0,
+					max: 100,
+					radius: "90%",
+					progress: { show: true, width: 12 },
+					axisLine: { lineStyle: { width: 12, color: [[1, rule]] } },
+					axisTick: { show: false },
+					splitLine: { show: false },
+					axisLabel: { show: false },
+					pointer: { width: 4, length: "58%" },
+					detail: { formatter: "{value}%", fontSize: 22, color: ink, offsetCenter: [0, "60%"] },
+					data: values
+				}
+			]
+		};
+	if (data.kind === "funnel")
+		return {
+			...common,
+			series: [
+				{
+					type: "funnel",
+					sort: "none",
+					left: "3%",
+					width: "55%",
+					top: 8,
+					bottom: 8,
+					min: 0,
+					max: values[0],
+					gap: 3,
+					label: { position: "right", color: ink, width: 84, overflow: "truncate" },
+					labelLine: { length: 6 },
+					data: data.points.map(p => ({ name: p.label, value: p.value }))
+				}
+			]
+		};
+	if (data.kind === "radar")
+		return {
+			...common,
+			radar: { radius: "67%", axisName: { color: ink, width: 64, overflow: "truncate" }, nameGap: 6, indicator: labels.map(name => ({ name, min: 0, max: 100 })) },
+			series: [{ type: "radar", areaStyle: { opacity: 0.18 }, data: [{ value: values }] }]
+		};
 	if (data.kind === "pie" || data.kind === "distribution") {
 		const useShare = data.points.every(point => point.share !== undefined);
 		return {

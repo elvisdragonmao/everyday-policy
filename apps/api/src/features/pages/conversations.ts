@@ -59,7 +59,10 @@ export function wordsFor(turns: Turn[], index: number): Said[] {
 }
 
 export function analysisContext(turns: Turn[]): ApiModels["AnalysisTurn"][] {
-	return turns.slice(-4).flatMap(({ text, standalone, result, digest }) => {
+	// Keep the original request and the first three answers even after free-text follow-ups.
+	const active = turns.slice(turns.findLastIndex(turn => turn.result.state !== "clarify") + 1);
+	const recent = active.length <= 4 ? turns.slice(-4) : active.length <= 8 ? active : [...active.slice(0, 4), ...active.slice(-4)];
+	return recent.flatMap(({ text, standalone, result, digest }) => {
 		const cards = digest?.cards.map(card => `${card.title}：${card.text}`) ?? [];
 		const said =
 			result.question?.prompt ??

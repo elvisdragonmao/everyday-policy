@@ -29,7 +29,8 @@ function codexPolicyTools(server: { command: string; args: string[] }, toolset?:
 
 /** Settings the policy-tools MCP server needs, written to an owner-only file instead of the command line. */
 function toolEnvironment(toolset: Toolset | undefined, toolDir: string | undefined) {
-	const lines = ["PGHOST", "PGPORT", "POSTGRES_PASSWORD", "EMBED_URL", "CHROMIUM_PATH"].flatMap(name => (process.env[name] ? [`${name}=${JSON.stringify(process.env[name])}`] : []));
+	const keys = toolset === "cards" ? ["CHROMIUM_PATH"] : ["PGHOST", "PGPORT", "POSTGRES_PASSWORD", "EMBED_URL", "CHROMIUM_PATH"];
+	const lines = keys.flatMap(name => (process.env[name] ? [`${name}=${JSON.stringify(process.env[name])}`] : []));
 	if (toolset) lines.push(`POLICY_TOOLSET=${toolset}`);
 	if (toolDir) lines.push(`POLICY_TOOL_DIR=${JSON.stringify(toolDir)}`);
 	return lines.join("\n") + "\n";
@@ -76,7 +77,7 @@ function collect(command: string, args: string[], options: { cwd: string; env: N
 /**
  * Run one prompt using the selected CLI login or server API key and return its JSON answer.
  * Built-in tools, web access, user settings and other MCP servers are off; with `tools` the model gets
- * only the read-only policy database tools.
+ * the selected policy or drawing tools.
  */
 export async function runNative(provider: NativeProvider, prompt: string, options: RunOptions = {}): Promise<unknown> {
 	return observeModel(provider, options, observed => runTraced(provider, prompt, observed));
@@ -244,6 +245,7 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 			else readCodexEvent(event);
 		});
 
+		const claudeTools = new Map<string, string>();
 		function readClaudeEvent(event: Record<string, unknown>) {
 			if (event.type === "system" && event.subtype === "init") options.onUsage?.(undefined, undefined, event.model);
 			if (event.type === "user") {
@@ -251,7 +253,12 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 				if (Array.isArray(content))
 					for (const part of content)
 						if (part?.type === "tool_result" && part.is_error)
-							record("tool_failed", "warn", { provider, stage: "mcp", tool: toolset === "cards" ? "check_card" : "policy" }, new Error(typeof part.content === "string" ? part.content : ""));
+							record(
+								"tool_failed",
+								"warn",
+								{ provider, stage: "mcp", tool: claudeTools.get(part.tool_use_id) ?? (toolset === "cards" ? "cards" : "policy") },
+								new Error(typeof part.content === "string" ? part.content : "")
+							);
 			}
 			if (event.type === "rate_limit_event") {
 				const info = event.rate_limit_info as { status?: string; resetsAt?: number; rateLimitType?: string } | undefined;
@@ -260,11 +267,15 @@ async function runOnce(provider: NativeProvider, prompt: string, options: RunOpt
 			if (event.type === "assistant") {
 				if (event.error === "rate_limit") providerError = new NativeRunError("rate_limit", provider, rateLimit);
 				if (event.error === "authentication_failed") providerError = new NativeRunError("not_signed_in", provider);
-				const content = (event.message as { content?: { type: string; name?: string }[] } | undefined)?.content ?? [];
+				const content = (event.message as { content?: { type: string; name?: string; id?: string }[] } | undefined)?.content ?? [];
 				for (const part of content) {
 					if (part.type !== "tool_use" || !part.name) continue;
 					if (part.name === "StructuredOutput") onEvent?.({ kind: "writing" });
-					else onEvent?.({ kind: "tool", name: part.name.replace(/^mcp__policy__/, "") });
+					else {
+						const name = part.name.replace(/^mcp__policy__/, "");
+						if (part.id) claudeTools.set(part.id, trackedTool(name));
+						onEvent?.({ kind: "tool", name });
+					}
 				}
 			} else if (event.type === "result") {
 				options.onUsage?.(event.usage, event.total_cost_usd);

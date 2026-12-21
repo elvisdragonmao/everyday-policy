@@ -108,3 +108,61 @@ describe("decide (prompts/scope-rules.json)", () => {
 		expect(decide(estimate(), { ...context, duplicate: true, forced: true }, rules).decision).toBe("duplicate");
 	});
 });
+
+import type { Pool } from "pg";
+import { vi } from "vitest";
+import * as native from "../ai/native.js";
+import * as settings from "../ai/settings.js";
+import { Catalog } from "../policies/catalog.js";
+import { analysisContext } from "./conversations.js";
+import { analyzeScope, chartPreference, confirmedFocus } from "./scope.js";
+import { questionPublicationKey } from "./store.js";
+
+const inquiry = ["哪些政策數據能畫圓餅圖？", "醫療健康", "心理健康"].map((text, i) => ({
+	text,
+	result: { state: "clarify" as const, policies: [], question: { prompt: ["哪個領域？", "哪個主題？", "想看哪類數據？"][i]!, choices: [] } }
+}));
+const budget = estimate({
+	title: "心理健康政策預算",
+	normalizedIssue: "心理健康的預算與經費分配",
+	aspect: "預算與經費分配",
+	intentConfidence: 0.7,
+	dimensions: { breadth: 1, ambiguity: 1, jurisdiction: 2, audience: 1, mechanism: 1, time: 2 },
+	clusters: [
+		{ name: "心理健康韌性計畫與預算", cost: 2, policyIds: [] },
+		{ name: "衛生經費", cost: 2, policyIds: [] }
+	],
+	category: "醫療健康",
+	clarification: { question: "想了解哪個年度的經費？", options: ["今年", "去年"], expectedReduction: 0.5 }
+});
+
+test("confirmed answers suffice at 70% confidence, with the original chart preference", async () => {
+	const db = { query: async () => ({ rows: [] }) } as unknown as Pool;
+	const input = { description: budget.aspect, input: "text" as const, context: analysisContext(inquiry) };
+	const run = () => analyzeScope(db, new Catalog(db, false), input, new AbortController().signal);
+	vi.spyOn(settings, "choiceFor").mockResolvedValue({ provider: "claude" });
+	const model = vi.spyOn(native, "runNative").mockResolvedValue(budget);
+	try {
+		const result = await run();
+		expect(result).toMatchObject({ state: "generate", scope: { intentConfidence: 0.7, score: 31.3 }, plan: { chartPreference: "pie", aspect: budget.aspect } });
+		expect(questionPublicationKey(result.plan!)).not.toBe(questionPublicationKey({ ...result.plan!, chartPreference: undefined }));
+		model.mockResolvedValue({ ...budget, intent: "unspecified" });
+		expect(await run()).toMatchObject({ state: "clarify", reply: budget.clarification.question });
+		expect((await run()).question).toBeUndefined();
+	} finally {
+		vi.restoreAllMocks();
+	}
+});
+
+test("a suggestion or a vague choice cannot establish a subject", () => {
+	expect(confirmedFocus(budget, ["其他", budget.aspect])).toBe(false);
+	expect(confirmedFocus(budget, ["心理健康", "其他"])).toBe(false);
+	expect(chartPreference(["圓餅圖", "改用折線圖"])).toBe("line");
+	expect(chartPreference(["圓餅圖", "不用圖表"])).toBeUndefined();
+});
+
+test("a long unfinished inquiry retains the original request and selections", () => {
+	const history = analysisContext([...inquiry, ...Array(9).fill({ text: "補充", result: { state: "clarify", policies: [] } })]);
+	expect(history.slice(0, 6)).toEqual(analysisContext(inquiry));
+	expect(history.at(-2)?.text).toBe("補充");
+});

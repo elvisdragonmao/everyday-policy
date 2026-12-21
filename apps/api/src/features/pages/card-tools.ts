@@ -1,8 +1,9 @@
+import { searchIcons } from "./card-icons.js";
 /**
  * check_card: a card-drawing model draws the picture of a card, calls this to render the whole card in a headless
  * browser, and fixes what is reported. Each checked picture is saved in POLICY_TOOL_DIR under the ID it returns, so
  * the model answers with that ID instead of writing the picture out again (see digest.ts). Only runs started with
- * `tools: "cards"` get this tool, and then no other (see ai/native.ts).
+ * `tools: "cards"` get this tool and search_icons (see ai/native.ts).
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -38,6 +39,22 @@ export const checkedPictureFile = (directory: string, id: string) => join(direct
 export function cardToolDefinitions(directory: string | undefined) {
 	let checked = 0;
 	return [
+		{
+			name: "search_icons",
+			description: "從已安裝的 Phosphor 目錄查詢可用圖示與樣式。可用中文政策主題、英文標籤或名稱。空字串搭配 offset 可逐頁瀏覽。",
+			inputSchema: {
+				type: "object",
+				properties: { keyword: { type: "string" }, limit: { type: "integer", minimum: 1, maximum: 25 }, offset: { type: "integer", minimum: 0 } },
+				required: ["keyword"],
+				additionalProperties: false
+			},
+			run: async (_db: unknown, input: Record<string, unknown>) =>
+				searchIcons(
+					String(input.keyword ?? ""),
+					typeof input.limit === "number" && Number.isInteger(input.limit) ? Math.max(1, Math.min(input.limit, 25)) : 10,
+					typeof input.offset === "number" && Number.isSafeInteger(input.offset) ? Math.max(0, input.offset) : 0
+				)
+		},
 		{
 			name: "check_card",
 			description: `把 picture 放進 ${canvasSize}×${canvasSize} 的字卡，實際排版後回報 JSON、Tailwind class、Phosphor icon、ECharts 圖表的錯誤，以及超出範圍、被截掉、字太小或斷行不好的節點。picture 在整張卡裡是節點 ${pictureNode}。每次都會回傳 layoutId；ok 為 true 時，最後答案寫這個 layoutId 就好，不用再寫一次 picture。`,

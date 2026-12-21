@@ -76,13 +76,14 @@ export async function listQuestionPages(db: Pool, query = "", category = "", lim
 	return rows.flatMap(row => storedPage(row)?.policy ?? []);
 }
 
-export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "question" | "aspect" | "intent">) {
+export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "question" | "aspect" | "intent" | "chartPreference">) {
 	const normalize = (text: string) =>
 		text
 			.normalize("NFKC")
 			.toLowerCase()
 			.replace(/[\s\p{P}]+/gu, "");
 	const identity = [normalize(plan.question), normalize(plan.aspect ?? ""), plan.intent];
+	if (plan.chartPreference) identity.push(plan.chartPreference);
 	return "question:" + createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 

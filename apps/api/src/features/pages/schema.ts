@@ -6,8 +6,10 @@ const citation = z.string().regex(/^(?:\d{1,19}|law-\d{1,19})$/);
 const sourceIds = z.array(citation).min(1).max(6);
 const paragraph = z.object({ text: z.string().min(1).max(400), sourceIds });
 
+export const chartKinds = ["bar", "line", "pie", "scatter", "gauge", "funnel", "radar"] as const;
 const chart = z.object({
-	kind: z.enum(["line", "bar", "pie", "distribution", "metric"]),
+	xAxisLabel: z.string().min(1).max(24).optional(),
+	kind: z.enum([...chartKinds, "distribution", "metric"]),
 	title: z.string().min(1).max(60),
 	headline: z.string().max(40).optional(),
 	subtitle: z.string().max(120).optional(),
@@ -15,7 +17,7 @@ const chart = z.object({
 	scope: z.string().max(40).optional(),
 	period: z.string().max(40).optional(),
 	points: z
-		.array(z.object({ label: z.string().min(1).max(30), value: z.number(), displayValue: z.string().max(20).optional() }))
+		.array(z.object({ label: z.string().min(1).max(30), xValue: z.number().optional(), value: z.number(), displayValue: z.string().max(20).optional() }))
 		.min(1)
 		.max(24),
 	sourceIds
@@ -70,6 +72,8 @@ export function digestSchema(cards: number) {
 			.array(
 				z.object({
 					evidence: z.string().max(800),
+					visual: z.enum([...chartKinds, "icon", "pictogram", "steps", "timeline", "comparison", "duration"]).optional(),
+					iconQuery: z.string().max(50).optional(),
 					topic: z.string().min(1).max(cardLength.topic),
 					figure: z.string().min(1).max(cardLength.figure),
 					point: z.string().min(1).max(cardLength.point),

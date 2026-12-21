@@ -1,4 +1,5 @@
 import { record } from "../../diagnostics.js";
+import { searchIcons } from "./card-icons.js";
 /**
  * 懶人包: a few short cards that connect policy to what this user said. The model looks the evidence up with
  * the policy tools; the server keeps only cards that cite an official source (prompts/digest.md).
@@ -38,7 +39,18 @@ export const readDigestRules = () => readPromptJson("digest-rules.json", rulesSc
 const noEvidence = "目前找到的官方資料還沒辦法回應這件事。你可以補充更多狀況，或生成深入分析頁面再查一次。";
 
 /** What a card is drawn from: its words, and the evidence notes behind them. */
-export type CardToDraw = { words: CardWords; evidence: string };
+type Visual = GeneratedDigest["cards"][number]["visual"];
+type CardPlan = { topic: string; visual: Visual; icon?: string };
+export type CardToDraw = {
+	visual?: Visual;
+	iconQuery?: string;
+	iconCandidates?: string[];
+	group?: CardPlan[];
+	index?: number;
+	words: CardWords;
+	evidence: string;
+	chartPreference?: ApiModels["PagePlan"]["chartPreference"];
+};
 
 const ending = /[，。；、]+$/;
 
@@ -47,10 +59,10 @@ export async function assembleDigest(db: Pool, generated: GeneratedDigest, optio
 	const output = punctuateAll(generated);
 	const documents = await citable(db, [...new Set(output.cards.flatMap(card => card.sourceIds))]);
 	const kept = output.cards
-		.flatMap(({ sourceIds: cited, evidence, topic, figure, point, detail }) => {
+		.flatMap(({ sourceIds: cited, evidence, visual, iconQuery, topic, figure, point, detail }) => {
 			const sourceIds = [...new Set(cited)].filter(id => documents.has(id));
 			const words = { topic, figure, point: point.replace(ending, ""), detail: detail.replace(ending, "") };
-			return sourceIds.length ? [{ sourceIds, evidence, words }] : [];
+			return sourceIds.length ? [{ sourceIds, evidence, words, visual, iconQuery }] : [];
 		})
 		.slice(0, options.cards);
 	// The same words as text, for screen readers and for later messages in the conversation.
@@ -58,8 +70,23 @@ export async function assembleDigest(db: Pool, generated: GeneratedDigest, optio
 	const cited = [...new Set(cards.flatMap(card => card.sourceIds))];
 	return {
 		digest: { cards, documents: cited.map(id => documents.get(id)!), asOf: options.asOf, ...(cards.length ? {} : { note: output.note.trim() || noEvidence }) },
-		toDraw: kept.map(({ words, evidence }) => ({ words, evidence }))
+		toDraw: kept.map(({ words, evidence, visual, iconQuery }) => ({ words, evidence, visual, iconQuery }))
 	};
+}
+
+/** Plan only cited cards. Pick distinct suggestions before drawing in parallel. */
+export function planCards(cards: CardToDraw[], chartPreference?: CardToDraw["chartPreference"]): CardToDraw[] {
+	const used = new Set<string>();
+	const planned = cards.map((card, index) => {
+		const { topic, figure, point, detail } = card.words;
+		const names = [...new Set([card.iconQuery, topic, point + " " + detail + " " + figure].flatMap(query => (query ? searchIcons(query, 8).icons.map(icon => icon.name) : [])))];
+		const icon = names.find(name => !used.has(name)) ?? names[0];
+		if (icon) used.add(icon);
+		const iconCandidates = icon ? [icon, ...names.filter(name => name !== icon).slice(0, 7)] : [];
+		return { ...card, chartPreference, index: index + 1, iconCandidates, visual: card.visual ?? (index === 0 ? chartPreference : undefined) ?? ("icon" as const) };
+	});
+	const group = planned.map(card => ({ topic: card.words.topic, visual: card.visual, icon: card.iconCandidates[0] }));
+	return planned.map(card => ({ ...card, group }));
 }
 
 /** One drawing attempt: given the card and, after a failed attempt, that picture and its problems, the picture the model checked. */
@@ -123,16 +150,30 @@ async function drawWithModel(choice: Choice, card: CardToDraw, previous: Checked
 	const toolDir = await mkdtemp(join(tmpdir(), "everyday-policy-card-"));
 	try {
 		await writeFile(cardWordsFile(toolDir), JSON.stringify(card.words));
-		const output = await runNative(choice.provider, prompt.text + "\n\n## 這張卡\n" + JSON.stringify({ ...card.words, evidence: card.evidence, ...(previous ? { previous } : {}) }), {
-			model: choice.model,
-			effort: choice.effort,
-			schema: jsonSchema(cardDrawSchema),
-			tools: "cards",
-			toolDir,
-			timeoutMs: 2 * 60_000,
-			signal,
-			trace: "digest-draw"
-		});
+		const output = await runNative(
+			choice.provider,
+			prompt.text +
+				"\n\n## 這張卡\n" +
+				JSON.stringify({
+					...card.words,
+					evidence: card.evidence,
+					chartPreference: card.chartPreference,
+					group: card.group,
+					index: card.index,
+					iconCandidates: card.iconCandidates,
+					...(previous ? { previous } : {})
+				}),
+			{
+				model: choice.model,
+				effort: choice.effort,
+				schema: jsonSchema(cardDrawSchema),
+				tools: "cards",
+				toolDir,
+				timeoutMs: 2 * 60_000,
+				signal,
+				trace: "digest-draw"
+			}
+		);
 		const { layoutId } = cardDrawSchema.parse(output);
 		const saved = await readFile(checkedPictureFile(toolDir, layoutId), "utf8").catch(() => {
 			throw new Error(`The model answered with a layout ID check_card never gave: ${layoutId}`);
@@ -169,6 +210,7 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 				messages: input.messages,
 				issue: plan.question,
 				aspect: plan.aspect ?? "",
+				chartPreference: plan.chartPreference,
 				assumptions: plan.assumptions ?? [],
 				candidatePolicies,
 				startingSources: (input.startingSources ?? []).map(({ id, title }) => ({ id, title }))
@@ -195,7 +237,7 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 	const { digest, toDraw } = await assembleDigest(db, parsed.data, { asOf, cards: rules.cards });
 	if (digest.cards.length < parsed.data.cards.length) record("cards_removed", "warn", { stage: "citations", count: parsed.data.cards.length - digest.cards.length });
 	report({ type: "progress", stage: "checking", percent: 90, message: "畫成圖卡" });
-	const canvases = await drawCards(toDraw, (card, previous) => drawWithModel(drawChoice, card, previous, options.signal), options.signal);
+	const canvases = await drawCards(planCards(toDraw, plan.chartPreference), (card, previous) => drawWithModel(drawChoice, card, previous, options.signal), options.signal);
 	options.signal?.throwIfAborted();
 	record("cards_rendered", "info", { stage: "card_rendering", duration_ms: Date.now() - written, count: digest.cards.length });
 	return { ...digest, cards: digest.cards.map((card, index) => (canvases[index] ? { ...card, canvas: canvases[index] } : card)) };

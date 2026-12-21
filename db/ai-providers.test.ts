@@ -127,7 +127,7 @@ test("card checks run in the current drawing directory and have no policy tools"
 		request.mockResolvedValueOnce(Response.json({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "check", name: "check_card", input: { picture: "malformed" } }] }));
 		request.mockResolvedValueOnce(Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: '{"layoutId":"L1"}' }] }));
 		await runNative("anthropic", "test", { tools: "cards", toolDir });
-		expect(body(0).tools.map((tool: { name: string }) => tool.name)).toEqual(["check_card"]);
+		expect(body(0).tools.map((tool: { name: string }) => tool.name)).toEqual(["search_icons", "check_card"]);
 		expect(JSON.parse(body(1).messages[2].content[0].content)).toMatchObject({ layoutId: "L1", ok: false });
 		expect(JSON.parse(await readFile(checkedPictureFile(toolDir, "L1"), "utf8"))).toMatchObject({ picture: "malformed" });
 	} finally {
@@ -171,4 +171,20 @@ test("the API deadline covers the entire request and rejects incomplete answers"
 	await expect(runNative("openai", "test", { timeoutMs: 20 })).rejects.toMatchObject({ reason: "timeout" });
 	request.mockResolvedValueOnce(Response.json({ stop_reason: "max_tokens", content: [{ type: "text", text: "{}" }] }));
 	await expect(runNative("anthropic", "test")).rejects.toMatchObject({ reason: "api_unavailable" });
+});
+
+test.each(["openai", "anthropic"] as const)("%s drawing can search installed icons without policy tools", async provider => {
+	const args = { keyword: "心理健康", limit: 2 };
+	if (provider === "openai") {
+		request.mockResolvedValueOnce(Response.json({ status: "completed", output: [{ type: "function_call", name: "search_icons", call_id: "find", arguments: JSON.stringify(args) }] }));
+		request.mockResolvedValueOnce(Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: "{}" }] }] }));
+	} else {
+		request.mockResolvedValueOnce(Response.json({ stop_reason: "tool_use", content: [{ type: "tool_use", id: "find", name: "search_icons", input: args }] }));
+		request.mockResolvedValueOnce(Response.json({ stop_reason: "end_turn", content: [{ type: "text", text: "{}" }] }));
+	}
+	await runNative(provider, "test", { tools: "cards", toolDir: home });
+	expect(body(0).tools.map((tool: { name: string }) => tool.name)).toEqual(["search_icons", "check_card"]);
+	const result = JSON.parse(provider === "openai" ? body(1).input.at(-1).output : body(1).messages[2].content[0].content);
+	expect(result.icons[0].name).toBe("brain");
+	expect(result.icons).toHaveLength(2);
 });
