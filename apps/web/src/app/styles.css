@@ -596,6 +596,18 @@ h4 {
 	gap: 9px;
 	margin-top: 12px;
 }
+.location-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	margin-top: 8px;
+}
+.location-chip .icon {
+	flex: none;
+	width: 16px;
+	height: 16px;
+}
 .form-actions .send {
 	margin-left: auto;
 	padding: 0;

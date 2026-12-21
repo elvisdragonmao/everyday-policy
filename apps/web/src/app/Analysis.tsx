@@ -6,6 +6,7 @@ import { api, useAccount, type Models } from "./api";
 import { CardCanvas } from "./CardCanvas";
 import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
+import { CurrentLocation, useCurrentPosition } from "./location";
 import { Link, transitionContent, useNavigate } from "./motion";
 import { cardPath, Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
 
@@ -416,6 +417,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 	const [readingImage, setReadingImage] = useState(false);
 	const [finishing, setFinishing] = useState(false);
 	const [generation, setGeneration] = useState<Generation>();
+	const position = useCurrentPosition();
 	const finalTranscript = useRef("");
 	const keepOnEnd = useRef(false);
 	const recorder = useRef<Recognition | null>(null);
@@ -860,6 +862,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							))}
 						</div>
 					)}
+					<CurrentLocation state={position.state} region={position.region} onRetry={position.retry} />
 					<div className="form-actions">
 						<button className="icon-button" type="button" aria-label="上傳圖片" disabled={busy || readingImage} onClick={() => fileInput.current?.click()}>
 							<Icon name="camera" />
