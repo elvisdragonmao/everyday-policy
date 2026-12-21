@@ -782,6 +782,16 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 								{text && <p>{text}</p>}
 								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
 							</div>
+							{pending && !result && index === messages.length - 1 && (
+								<p className="conversation-answer thinking" role="status">
+									思考中
+									<span className="thinking-dots" aria-hidden="true">
+										<span>.</span>
+										<span>.</span>
+										<span>.</span>
+									</span>
+								</p>
+							)}
 							{result?.reply && <p className="conversation-answer">{result.reply}</p>}
 							{result?.state === "clarify" && result.question && (
 								<section className="conversation-answer">
