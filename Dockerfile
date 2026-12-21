@@ -34,7 +34,7 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates chromium fonts-noto-cjk && rm -rf /var/lib/apt/lists/*
 # `script` (bsdutils) gives `claude setup-token` the terminal it needs for the admin-panel login.
 RUN npm install -g @openai/codex@0.174.0 @anthropic-ai/claude-code@2.1.341 \
-    && install -d -m 700 -o node -g node /app/.codex /app/.claude
+    && install -d -m 700 -o node -g node /app/.codex /app/.claude /home/node/.config/everyday-policy/api-keys
 COPY --chown=node:node --from=build /out/ ./
 COPY --chown=node:node --from=build /workspace/apps/web/dist/ ./public/
 

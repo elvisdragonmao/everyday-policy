@@ -55,7 +55,7 @@ export async function auditCards(db: Pool, options: { ids?: string[]; limit: num
 	for (const row of rows) {
 		try {
 			const input = { card: row.card, law: row.law, history: historyEntries(row.history), citedLaws: await citedLaws(db, row.card) };
-			const { audit, status } = await runAudit(choice, prompt.text, "要查核的卡片", input, "timeline-audit");
+			const { audit, status } = await runAudit(db, choice, prompt.text, "要查核的卡片", input, "timeline-audit");
 			const { rowCount } = await db.query(
 				`UPDATE timeline_card SET audit = $2, audit_status = $3, audit_model = $4, audit_prompt = $5, audited_at = now(), updated_at = now(),
 					status = CASE WHEN $3 = 'rejected' THEN 'rejected' ELSE status END,

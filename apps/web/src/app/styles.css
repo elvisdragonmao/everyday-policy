@@ -2162,6 +2162,46 @@ body:has(.analysis-started) {
 	}
 }
 
+.admin-api-key {
+	display: grid;
+	gap: 12px;
+	min-width: 0;
+}
+
+.admin-api-key .row {
+	display: flex;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.admin-key-heading,
+.admin-key-form {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.admin-key-form .field {
+	flex: 1 1 220px;
+	min-width: 0;
+}
+
+.admin-key-form input {
+	min-width: 0;
+	width: 100%;
+}
+
+@media (max-width: 560px) {
+	.admin-key-form .field {
+		flex-basis: 100%;
+	}
+	.admin-key-form button {
+		flex: 1;
+	}
+}
+
 .admin-task {
 	display: grid;
 	gap: 8px;

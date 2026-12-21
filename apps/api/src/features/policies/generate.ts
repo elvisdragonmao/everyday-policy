@@ -2,6 +2,7 @@ import type { Pool } from "pg";
 import { modelErrors } from "../../validation.js";
 import { runNative, type NativeProvider } from "../ai/native.js";
 import { readPrompt } from "../ai/prompts.js";
+import { selectedModel } from "../ai/providers.js";
 import { isPolicyId, pageFor, type Page } from "./catalog.js";
 import { fingerprint, publish, verifyEvidence } from "./publication.js";
 
@@ -239,7 +240,8 @@ export async function prompt({ evidence, documents }: Pick<Collected, "evidence"
 	return { text: instructions.text + "\n\n" + JSON.stringify({ ...evidence, documents, asOf }), version: instructions.version };
 }
 
-export async function generate(db: Pool, id: string, provider: NativeProvider | "mock", model?: string) {
+export async function generate(db: Pool, id: string, provider: NativeProvider | "mock", requestedModel?: string) {
+	const model = provider === "mock" ? requestedModel : selectedModel(provider, requestedModel);
 	if (!isPolicyId(id)) throw new Error("Usage: policy generate <numeric policy ID>");
 	const { row, documents, evidence } = await collectEvidence(db, id);
 	if (!evidence.sources.some(source => source.type === "own")) throw new Error("No official source text for this policy");

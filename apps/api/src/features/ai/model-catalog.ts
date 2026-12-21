@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import type { ApiModels } from "../../validation.js";
-import { effortSchema, modelSchema, nativeEnvironment, signedIn, type NativeProvider } from "./native.js";
+import { nativeEnvironment, signedIn } from "./native.js";
+import { effortSchema, modelSchema, type CliProvider } from "./providers.js";
 
 const codexList = z.object({
 	id: z.literal(2),
@@ -47,7 +48,7 @@ export function modelOption(models: Model[], requested?: string) {
 }
 
 /** Query only the native model picker. Neither protocol submits a prompt. */
-export async function nativeModels(provider: NativeProvider): Promise<Model[]> {
+export async function nativeModels(provider: CliProvider): Promise<Model[]> {
 	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-catalog-"));
 	try {
 		const env = await nativeEnvironment(provider);

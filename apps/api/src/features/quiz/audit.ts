@@ -27,7 +27,7 @@ export async function auditQuestions(db: Pool, options: { ids?: string[]; limit:
 	const results: AuditResult[] = [];
 	for (const row of rows) {
 		try {
-			const { audit, status } = await runAudit(choice, prompt.text, "要查核的題目", { question: row.question, policy: row.policy }, "quiz-audit");
+			const { audit, status } = await runAudit(db, choice, prompt.text, "要查核的題目", { question: row.question, policy: row.policy }, "quiz-audit");
 			const { rowCount } = await db.query(
 				`UPDATE quiz_question SET audit = $2, audit_status = $3, audit_model = $4, audit_prompt = $5, audited_at = now(), updated_at = now(),
 					status = CASE WHEN $3 = 'rejected' THEN 'rejected' ELSE status END,

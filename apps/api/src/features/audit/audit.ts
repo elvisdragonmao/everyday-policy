@@ -11,6 +11,7 @@
  * The verdict is checked against the findings: "approved" with a failed or uncertain finding becomes
  * pending_review, so a careless verdict can never let content through.
  */
+import type { Pool } from "pg";
 import { z } from "zod";
 import { runNative } from "../ai/native.js";
 import type { AiChoice } from "../ai/settings.js";
@@ -59,12 +60,12 @@ export const flaggedCount = (audit: Audit) => audit.items.filter(item => item.re
 export const modelName = (choice: AiChoice) => (choice.model ? `${choice.provider}:${choice.model}` : choice.provider);
 
 /** One audit call: the prompt, then the content and its sources as JSON. Returns the findings and the settled verdict. */
-export async function runAudit(choice: AiChoice, prompt: string, heading: string, input: unknown, trace: string): Promise<{ audit: Audit; status: AuditStatus }> {
+export async function runAudit(db: Pool, choice: AiChoice, prompt: string, heading: string, input: unknown, trace: string): Promise<{ audit: Audit; status: AuditStatus }> {
 	const output = await runNative(choice.provider, `${prompt}\n\n## ${heading}\n${JSON.stringify(input)}`, {
 		model: choice.model,
 		effort: choice.effort,
 		schema: jsonSchema(auditSchema),
-		tools: true,
+		tools: db,
 		timeoutMs: 8 * 60_000,
 		trace
 	});

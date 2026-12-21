@@ -86,9 +86,9 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		} catch (error) {
 			if (!controller.signal.aborted) request.log.warn({ err: error }, "Policy analysis model unavailable");
 			const reason = error instanceof NativeRunError ? error.reason : "analysis_unavailable";
-			const disconnected = reason === "not_signed_in";
+			const disconnected = reason === "not_signed_in" || reason === "api_key";
 			const errorId = markFailure(reply, reason, "scope");
-			return reply.code(503).send({ code: "analysis_unavailable", errorId, message: disconnected ? "AI 分析尚未連線，請通知管理員連結模型帳號。" : "AI 分析服務暫時無法使用，請稍後再試。" });
+			return reply.code(503).send({ code: "analysis_unavailable", errorId, message: disconnected ? "AI 分析尚未連線，請通知管理員檢查模型授權。" : "AI 分析服務暫時無法使用，請稍後再試。" });
 		} finally {
 			reply.raw.off("close", abort);
 		}

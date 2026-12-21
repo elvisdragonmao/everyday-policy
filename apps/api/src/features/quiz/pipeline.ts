@@ -222,7 +222,7 @@ async function generateOne(db: Pool, candidate: Candidate, shared: Shared): Prom
 			model: choice.model,
 			effort: choice.effort,
 			schema: jsonSchema(quizOutputSchema),
-			tools: true,
+			tools: db,
 			timeoutMs: 8 * 60_000,
 			trace: "quiz-question"
 		});

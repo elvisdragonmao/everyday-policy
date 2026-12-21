@@ -159,7 +159,7 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 			model: choice.model,
 			effort: choice.effort,
 			schema: jsonSchema(schema),
-			tools: true,
+			tools: db,
 			timeoutMs: 4 * 60_000,
 			signal: options.signal,
 			onEvent: event =>

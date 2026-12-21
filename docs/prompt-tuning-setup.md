@@ -11,7 +11,7 @@ There are two ways to get the data:
 
 - **Node.js 24.15.0** and **pnpm**. Run `corepack enable` once; pnpm's version comes from `package.json`.
 - **Docker** (Docker Desktop on macOS or Windows).
-- **A claude.ai account** (Pro or Max) and the Claude Code CLI. The AI steps run through the CLI on your machine. Every question you test uses your account's usage.
+- **One model provider**. Use the Claude Code or Codex CLI with an account login, or provide an Anthropic or OpenAI API key. Every model call uses that account’s quota or API credit.
 - **For 3A:** the database snapshot `everyday-policy.dump` (about 210 MB). Ask the team for the Google Drive link and download it.
   - It contains the crawled data: 448 policies, 2,338 official documents, 11,809 laws with 222,172 articles, 362 statistic series (9,813 data points), the links between them and the search index.
   - It has no user accounts, sessions, chat history or generated question pages.
@@ -24,6 +24,13 @@ git clone https://github.com/elvisdragonmao/everyday-policy.git
 cd everyday-policy
 cp .env.example .env
 pnpm install --frozen-lockfile
+```
+
+For direct API access, configure an admin password of at least 16 characters (`ADMIN_MASTER_PASSWORD`) and continue with database setup. After the migrations, start `pnpm dev`, open `/admin`, paste the OpenAI or Anthropic key under its provider and click 驗證並儲存. Choose the provider for each task and click 儲存. API providers do not require CLI login.
+
+For the local default (`claude`), sign in with Claude Code. For `codex`, set `DEFAULT_AI_PROVIDER=codex` and use `codex login` with ChatGPT.
+
+```sh
 npm install -g @anthropic-ai/claude-code
 claude auth login        # sign in with your claude.ai account in the browser
 ```
@@ -164,13 +171,15 @@ A page takes 30–90 seconds. With the default Sonnet model it costs about $0.20
 - the tuning loop,
 - `AI_TRACE_DIR`, which saves every prompt and model answer to files.
 
-The models default to Claude Haiku for analysis and Claude Sonnet for generation. To use a different model, sign in to `/admin`: set `ADMIN_MASTER_PASSWORD` in `.env` (at least 16 characters) and restart `pnpm dev`.
+To choose models, set `ADMIN_MASTER_PASSWORD` in `.env` (at least 16 characters), restart `pnpm dev` and sign in to `/admin`. Saved task settings take precedence over the CLI defaults, including settings restored from a snapshot. Select a provider and model for each task. Testing a reply uses the selected account without saving changes. Click 儲存 to apply the change to the web app and CLI.
+
+After saving a key in the admin panel, use the same OS account or app container for a single API check. Build the API and run `pnpm policy smoke anthropic` or `pnpm policy smoke openai`. This uses API credit. An optional model ID can follow the provider.
 
 ## When something fails
 
 | Message                                       | Fix                                                                                                          |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `Claude is not signed in`                     | Run `claude auth login` again. Only a claude.ai account login counts; an API key does not.                   |
+| `Claude is not signed in`                     | For `claude`, run `claude auth login`. Select `anthropic` to use an API key.                                 |
 | `connect ECONNREFUSED 127.0.0.1:5432`         | The database from step 2 is not running, or uses another port (check `PGPORT`).                              |
 | `relation "…" already exists` while restoring | The database was not empty, usually because `pnpm db:migrate` ran first. Start over as described in step 3A. |
 | `pnpm policy` runs old code                   | Rebuild with `pnpm --filter @everyday-policy/api build`.                                                     |

@@ -27,7 +27,7 @@ export async function auditCards(db: Pool, options: { ids?: string[]; limit: num
 	for (const row of rows) {
 		try {
 			const { droppedFacts: _, ...screening } = row.screening as { droppedFacts?: unknown };
-			const { audit, status } = await runAudit(choice, prompt.text, "要查核的卡片", { card: row.card, screening, news: row.news }, "crisis-audit");
+			const { audit, status } = await runAudit(db, choice, prompt.text, "要查核的卡片", { card: row.card, screening, news: row.news }, "crisis-audit");
 			const { rowCount } = await db.query(
 				`UPDATE crisis_card SET audit = $2, audit_status = $3, audit_model = $4, audit_prompt = $5, audited_at = now(), updated_at = now(),
 					status = CASE WHEN $3 = 'rejected' THEN 'rejected' ELSE status END,

@@ -35,9 +35,9 @@ const usage = `Usage:
   policy-cli import-photo-covers <directory>
   policy-cli cover-page <analysis ID> "<Commons search>" [search]
       Find and store a distinct photo for a published analysis page.
-  policy-cli generate <policy ID> [mock|codex|claude] [model]
+  policy-cli generate <policy ID> [mock|codex|claude|openai|anthropic] [model]
   policy-cli publish <file.json>
-  policy-cli smoke <codex|claude>
+  policy-cli smoke <codex|claude|openai|anthropic> [model]
   policy-cli analyze "<question>" [--answer "<reply>"]... [--json]       analysis only: scores, rule and decision per turn
   policy-cli digest "<message>" [--answer "<reply>"]... [--force] [--json] analysis, then write the answer cards (not saved)
   policy-cli page "<question>" [--answer "<reply>"]... [--force] [--json] analysis, then generate and save the page
@@ -85,8 +85,11 @@ if (command && pageCommands.has(command)) {
 	process.exitCode = await runTimelineCommand();
 } else if (command === "smoke") {
 	const provider = providerSchema.parse(value);
-	const result = (await runNative(provider, 'Reply only with the exact JSON object {"ok":true}. Do not use any tools.')) as { ok?: boolean } | null;
-	if (result?.ok !== true) throw new Error("The native CLI returned an unexpected smoke-test result");
+	const result = (await runNative(provider, 'Reply only with the exact JSON object {"ok":true}. Do not use any tools.', {
+		model: process.argv[4],
+		schema: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"], additionalProperties: false }
+	})) as { ok?: boolean } | null;
+	if (result?.ok !== true) throw new Error("The AI service returned an unexpected smoke-test result");
 	console.info({ provider, validResponse: true });
 } else {
 	const config = readConfig();

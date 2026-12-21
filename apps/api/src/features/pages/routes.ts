@@ -26,6 +26,8 @@ const maxDigestsPerAccount = 2;
 
 const failureMessages: Record<NativeRunError["reason"], string> = {
 	not_signed_in: "AI 服務尚未登入，請通知管理員。",
+	api_key: "AI 服務授權失效，請通知管理員。",
+	api_unavailable: "AI 服務暫時無法使用，請稍後再試。",
 	timeout: "AI 生成已逾時，請稍後再試。",
 	rate_limit: "生成使用的 AI 服務已達用量上限，請稍後再試。",
 	policy_tools_not_authorized: "AI 未能取得政策資料查詢的授權，請通知管理員。",

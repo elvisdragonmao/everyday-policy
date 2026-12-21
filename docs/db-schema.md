@@ -19,6 +19,10 @@ Where the two differ, this doc follows the plan and flags the change under [Delt
 - **Text stays Traditional Chinese.** Dates are stored as `date` / `timestamptz` after ROC conversion.
 - **Timestamps** default to `now()` and are `timestamptz`.
 
+## AI task settings
+
+`ai_setting` stores one row per task (`analysis` or `generation`). The provider is `claude` or `codex` for a CLI login, or `anthropic` or `openai` for a server-side API key (migration `0035`). The optional `model` and `effort` columns select the model and reasoning effort. The admin panel stores keys outside the database in the app account’s private directory, backed by the `ai_api_keys` volume in Compose. To roll back `0035`, first switch any API tasks to a CLI in the admin panel.
+
 ## ERD
 
 ```mermaid

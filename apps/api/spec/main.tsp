@@ -664,11 +664,15 @@ namespace Timeline {
   @get @route("/{id}") op get(@path id: string): TimelineCard | NotFound | Unavailable;
 }
 
-enum Provider { codex, claude }
+enum Provider { codex, claude, openai, anthropic }
+enum CliProvider { codex, claude }
+enum ApiProvider { openai, anthropic }
+model ProviderKey { @minLength(1) @maxLength(512) key: string; }
 model AdminCredentials { @minLength(1) @maxLength(256) password: string; }
 model ProviderStatus {
   provider: Provider;
-  state: "unavailable" | "ready" | "authorizing" | "connected" | "failed" | "external";
+  /** configured means a server API key is present. Use testModel to verify inference. */
+  state: "unavailable" | "configured" | "ready" | "authorizing" | "connected" | "failed" | "external";
   verificationUrl?: url;
   userCode?: string;
   /** Claude: the sign-in page shows a code that the admin pastes back. */
@@ -706,12 +710,17 @@ namespace Admin {
   @post @route("/session") op unlock(@body credentials: AdminCredentials): NoContentResponse | AccountError | Unavailable;
   @useAuth(AdminSession) @delete @route("/session") op lock(): NoContentResponse;
   @useAuth(AdminSession) @get @route("/providers") op providers(): ProviderStatus[] | Unauthorized;
+  /** Check model access and replace the key. Never return credentials. */
+  @useAuth(AdminSession) @put @route("/providers/{provider}/key")
+  op saveKey(@path provider: ApiProvider, @body input: ProviderKey): NoContentResponse | BadRequest | Unauthorized | Conflict | TooManyRequests | Unavailable;
+  @useAuth(AdminSession) @delete @route("/providers/{provider}/key")
+  op removeKey(@path provider: ApiProvider): NoContentResponse | BadRequest | Unauthorized | Unavailable;
   @useAuth(AdminSession) @post @route("/providers/{provider}/authorize")
-  op authorize(@path provider: Provider): ProviderStatus | Unauthorized | Conflict | Unavailable;
+  op authorize(@path provider: CliProvider): ProviderStatus | Unauthorized | Conflict | Unavailable;
   @useAuth(AdminSession) @post @route("/providers/{provider}/code")
-  op submitCode(@path provider: Provider, @body code: AuthorizationCode): ProviderStatus | BadRequest | Unauthorized | Conflict;
+  op submitCode(@path provider: CliProvider, @body code: AuthorizationCode): ProviderStatus | BadRequest | Unauthorized | Conflict;
   @useAuth(AdminSession) @delete @route("/providers/{provider}/authorize")
-  op signOut(@path provider: Provider): NoContentResponse | Unauthorized;
+  op signOut(@path provider: CliProvider): NoContentResponse | Unauthorized;
   @useAuth(AdminSession) @get @route("/models") op models(): AiTaskSetting[] | Unauthorized;
   @useAuth(AdminSession) @put @route("/models")
   op setModels(@body settings: AiTaskSetting[]): AiTaskSetting[] | BadRequest | Unauthorized | Conflict | Unavailable;

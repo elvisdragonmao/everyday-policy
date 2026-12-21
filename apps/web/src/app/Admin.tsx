@@ -8,19 +8,144 @@ type Setting = Models["AiTaskSetting"];
 
 const states: Record<Models["ProviderStatus"]["state"], string> = {
 	unavailable: "伺服器尚未設定",
+	configured: "已設定金鑰",
 	ready: "可登入",
 	authorizing: "等待授權",
 	connected: "已登入",
 	failed: "授權失敗",
 	external: "請在終端機登入"
 };
-const names: Record<Provider, string> = { codex: "Codex（ChatGPT）", claude: "Claude" };
+const names: Record<Provider, string> = { codex: "Codex（ChatGPT）", claude: "Claude", openai: "OpenAI API", anthropic: "Anthropic API" };
 const tasks: Record<Setting["task"], { label: string; hint: string }> = {
 	analysis: { label: "分析問題", hint: "判斷問題範圍、追問，需要快，例如 claude 的 haiku" },
 	generation: { label: "生成分析頁", hint: "查資料並寫成一頁，例如 claude 的 sonnet" }
 };
 
-function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus"]; onChange: () => void }) {
+function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus"]; onChange: () => Promise<void> }) {
+	const id = provider.provider;
+	if (usesKey(id)) return <ApiKeyCard provider={id} configured={provider.state === "configured"} onChange={onChange} />;
+	return <CliProviderCard provider={{ ...provider, provider: id }} onChange={onChange} />;
+}
+
+function ApiKeyCard({ provider, configured, onChange }: { provider: Models["ApiProvider"]; configured: boolean; onChange: () => Promise<void> }) {
+	const [editing, setEditing] = useState(false);
+	const [pending, setPending] = useState(false);
+	const [error, setError] = useState("");
+	const [notice, setNotice] = useState("");
+	const name = names[provider];
+	// Keep the secret out of React state and the mutation cache. Only the status comes back.
+	async function update(key?: string) {
+		const path = { params: { path: { provider } } };
+		setPending(true);
+		setError("");
+		setNotice("");
+		try {
+			const result = key === undefined ? await api.DELETE("/api/admin/providers/{provider}/key", path) : await api.PUT("/api/admin/providers/{provider}/key", { ...path, body: { key } });
+			if (!result.response.ok) {
+				setError(result.error?.message ?? "無法更新金鑰，請稍後再試。");
+				return;
+			}
+			await onChange();
+			setEditing(false);
+			setNotice(key === undefined ? "已移除金鑰" : "已驗證模型清單並儲存金鑰");
+		} catch {
+			setError("無法確認儲存結果，請重新整理後再試。");
+		} finally {
+			setPending(false);
+		}
+	}
+
+	return (
+		<section className="surface admin-api-key" aria-label={name}>
+			<div className="admin-key-heading">
+				<h2>{name}</h2>
+				<span className="metadata" role="status">
+					{notice || (configured ? states.configured : "尚未設定")}
+				</span>
+			</div>
+			{configured && !editing ? (
+				<div className="row">
+					<button
+						type="button"
+						className="secondary"
+						disabled={pending}
+						onClick={() => {
+							setEditing(true);
+							setError("");
+							setNotice("");
+						}}
+					>
+						更換金鑰
+					</button>
+					<button
+						type="button"
+						className="secondary"
+						disabled={pending}
+						onClick={() => {
+							if (window.confirm(`確定要移除 ${name} 金鑰？使用這個服務的任務會暫停，直到你設定新金鑰或切換服務。`)) void update();
+						}}
+					>
+						移除金鑰
+					</button>
+				</div>
+			) : (
+				<form
+					className="admin-key-form"
+					autoComplete="off"
+					onSubmit={event => {
+						event.preventDefault();
+						const form = event.currentTarget;
+						const key = String(new FormData(form).get("key") ?? "").trim();
+						form.reset();
+						if (!key) {
+							setError("請輸入 API 金鑰。");
+							return;
+						}
+						void update(key);
+					}}
+				>
+					<span className="field">
+						<input
+							name="key"
+							type="password"
+							required
+							disabled={pending}
+							maxLength={512}
+							placeholder={editing ? "貼上新金鑰" : "貼上 API 金鑰"}
+							aria-label={name + " 金鑰"}
+							autoComplete="new-password"
+							spellCheck={false}
+							autoCapitalize="none"
+						/>
+					</span>
+					<button className="primary" disabled={pending}>
+						{pending ? "驗證中⋯" : "驗證並儲存"}
+					</button>
+					{editing && (
+						<button
+							className="secondary"
+							type="button"
+							disabled={pending}
+							onClick={() => {
+								setEditing(false);
+								setError("");
+							}}
+						>
+							取消
+						</button>
+					)}
+				</form>
+			)}
+			{error && (
+				<p className="form-error" role="alert">
+					{error}
+				</p>
+			)}
+		</section>
+	);
+}
+
+function CliProviderCard({ provider, onChange }: { provider: Models["ProviderStatus"] & { provider: Models["CliProvider"] }; onChange: () => void }) {
 	const [code, setCode] = useState("");
 	const path = { params: { path: { provider: provider.provider } } };
 	const connect = useMutation({
@@ -116,7 +241,8 @@ function ProviderCard({ provider, onChange }: { provider: Models["ProviderStatus
 	);
 }
 
-const serviceIds = ["claude", "codex"] as const;
+const serviceIds = ["claude", "codex", "openai", "anthropic"] as const;
+const usesKey = (provider: Provider) => provider === "openai" || provider === "anthropic";
 const effortNames: Record<Models["ThinkingEffort"], string> = {
 	none: "關閉",
 	minimal: "極低",
@@ -129,10 +255,11 @@ const effortNames: Record<Models["ThinkingEffort"], string> = {
 
 function ModelSettings({ providers }: { providers: Models["ProviderStatus"][] }) {
 	const cache = useQueryClient();
-	const connected = providers.filter(item => item.state === "connected").map(item => item.provider);
+	const connected = providers.filter(item => item.state === "connected" || item.state === "configured").map(item => item.provider);
 	const catalogs = useQueries({
 		queries: serviceIds.map(provider => ({
 			queryKey: ["admin", "catalog", provider],
+			retry: false,
 			enabled: connected.includes(provider),
 			staleTime: 30_000,
 			queryFn: async ({ signal }: { signal: AbortSignal }) => {
@@ -171,7 +298,7 @@ function ModelSettings({ providers }: { providers: Models["ProviderStatus"][] })
 		return (
 			connected.includes(setting.provider) &&
 			modelsFor(setting.provider).isSuccess &&
-			(!setting.model || Boolean(choice(setting))) &&
+			((!setting.model && !usesKey(setting.provider)) || Boolean(choice(setting))) &&
 			(!setting.effort || Boolean(choice(setting)?.efforts.includes(setting.effort)))
 		);
 	}
@@ -186,7 +313,7 @@ function ModelSettings({ providers }: { providers: Models["ProviderStatus"][] })
 	return (
 		<section className="surface admin-models">
 			<h2>AI 任務</h2>
-			{!connected.length && <p className="metadata">請先登入上方任一 AI 服務。</p>}
+			{!connected.length && <p className="metadata">請先登入 AI 服務，或在上方儲存 API 金鑰。</p>}
 			{modelQuery.error && (
 				<p className="form-error" role="alert">
 					{modelQuery.error.message}
@@ -221,7 +348,13 @@ function ModelSettings({ providers }: { providers: Models["ProviderStatus"][] })
 								onChange={event => update(setting.task, { model: event.target.value || undefined, effort: undefined })}
 								aria-label={label + "：模型"}
 							>
-								<option value="">使用預設模型{defaultModel ? `（${defaultModel.name}）` : ""}</option>
+								{usesKey(setting.provider) && !defaultModel ? (
+									<option value="" disabled>
+										請選擇模型
+									</option>
+								) : (
+									<option value="">使用預設模型{defaultModel ? `（${defaultModel.name}）` : ""}</option>
+								)}
 								{setting.model && !models.some(model => model.id === setting.model) && (
 									<option value={setting.model} disabled>
 										{setting.model}
@@ -268,7 +401,7 @@ function ModelSettings({ providers }: { providers: Models["ProviderStatus"][] })
 							</p>
 						)}
 						{selected && query.isSuccess && setting.model && !currentModel && <p className="metadata">原設定的模型已不在清單中，請重新選擇。</p>}
-						<ModelTest key={JSON.stringify(setting)} setting={setting} enabled={usable(setting)} />
+						<ModelTest key={JSON.stringify([setting, query.dataUpdatedAt])} setting={setting} enabled={usable(setting)} />
 					</div>
 				);
 			})}
@@ -297,6 +430,7 @@ function ModelTest({ setting, enabled }: { setting: Setting; enabled: boolean })
 			<button type="button" className="secondary" aria-label={tasks[setting.task].label + "：測試回覆"} disabled={!enabled || test.isPending} onClick={() => test.mutate()}>
 				{test.isPending ? "測試中⋯" : "測試回覆"}
 			</button>
+			{usesKey(setting.provider) && !test.data && !test.error && <span className="metadata">測試會使用 API 額度</span>}
 			{test.data && (
 				<p role="status">
 					{test.data.reply}（{(test.data.elapsedMs / 1000).toFixed(1)} 秒）
@@ -324,8 +458,16 @@ export function Admin() {
 		refetchInterval: query => (query.state.data?.some(provider => provider.state === "authorizing") ? 2000 : false)
 	});
 	const refresh = async () => {
+		await cache.cancelQueries({ queryKey: ["admin", "catalog"] });
 		await cache.invalidateQueries({ queryKey: ["admin", "providers"] });
-		await cache.invalidateQueries({ queryKey: ["admin", "catalog"] });
+		const current = cache.getQueryData<Models["ProviderStatus"][] | null>(["admin", "providers"]);
+		await Promise.all(
+			(current ?? []).map(item => {
+				const queryKey = ["admin", "catalog", item.provider];
+				if (item.state === "configured" || item.state === "connected") return cache.invalidateQueries({ queryKey });
+				cache.removeQueries({ queryKey });
+			})
+		);
 	};
 	const unlock = useMutation({
 		mutationFn: async (password: string) => {

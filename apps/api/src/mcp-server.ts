@@ -15,7 +15,7 @@ const db = createPool(readConfig());
 /** Card-drawing runs get only check_card, which needs a browser; other runs never load it. */
 const cards = process.env.POLICY_TOOLSET === "cards" ? await import("./features/pages/card-tools.js") : undefined;
 type Tool = { name: string; description: string; inputSchema: object; run: (db: Pool, input: Record<string, unknown>) => unknown };
-const tools: readonly Tool[] = cards ? cards.cardToolDefinitions : toolDefinitions;
+const tools: readonly Tool[] = cards ? cards.cardToolDefinitions(process.env.POLICY_TOOL_DIR) : toolDefinitions;
 const maxResultChars = 30_000;
 
 function send(message: object) {

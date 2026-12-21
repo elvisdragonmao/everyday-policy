@@ -4,32 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
-import type { ApiModels } from "../../validation.js";
+import { runApi } from "./api-run.js";
 import { claudeToken } from "./claude-login.js";
 import { writeTrace } from "./prompts.js";
+import { automaticPolicyTools, cardTools, effortSchema, isApiProvider, modelSchema, NativeRunError, type CliProvider, type NativeProvider, type RunOptions, type Toolset } from "./providers.js";
 import { codexOutputSchema, decodeCodexOutput } from "./structured-output.js";
 
-export const providerSchema = z.enum(["codex", "claude"]);
-export type NativeProvider = z.infer<typeof providerSchema>;
-/** A model name or alias for the native CLI, e.g. "sonnet" for claude or "gpt-5.5" for codex. */
-export const effortSchema = z.enum(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
-export const modelSchema = z.string().regex(/^[\w.:-]{1,64}$/);
-
-export class NativeRunError extends Error {
-	constructor(
-		readonly reason: "not_signed_in" | "timeout" | "rate_limit" | "policy_tools_not_authorized" | "schema_rejected",
-		readonly provider: NativeProvider,
-		readonly limit?: { resetsAt?: number; rateLimitType?: string }
-	) {
-		super(reason === "not_signed_in" ? `${provider} is not signed in` : `${provider}: ${reason}`);
-	}
-}
-
-// These named tools only query the public policy dataset. Keep new MCP tools out until reviewed.
-const automaticPolicyTools = ["search_policies", "get_policy_evidence", "search_documents", "search_laws", "search_statistics"] as const;
-// check_card renders a card layout in a local headless browser and reports what does not fit (pages/card-tools.ts).
-const cardTools = ["check_card"] as const;
+export { effortSchema, modelSchema, NativeRunError, providerSchema, type NativeEvent, type NativeProvider, type RunOptions, type Toolset } from "./providers.js";
 
 function codexPolicyTools(server: { command: string; args: string[] }, toolset?: Toolset) {
 	const allowed = toolset === "cards" ? cardTools : automaticPolicyTools;
@@ -43,28 +24,6 @@ function codexPolicyTools(server: { command: string; args: string[] }, toolset?:
 		...allowed.flatMap(tool => ["-c", `mcp_servers.policy.tools.${tool}.approval_mode="approve"`])
 	];
 }
-
-/** What the model is doing, for progress reports: a policy-tool call, or writing its final answer. */
-export type NativeEvent = { kind: "tool"; name: string } | { kind: "writing" };
-
-export type Toolset = "cards";
-
-export type RunOptions = {
-	image?: ApiModels["AnalysisImage"];
-	model?: string;
-	effort?: ApiModels["ThinkingEffort"];
-	/** JSON Schema of the answer; the CLI enforces it. */
-	schema?: Record<string, unknown>;
-	/** Give the model the read-only policy database tools (see mcp-server.ts), or with `cards` only check_card, which draws answer cards. */
-	tools?: boolean | Toolset;
-	/** A directory the tools may write to, kept after the run: check_card saves each layout it checked there. */
-	toolDir?: string;
-	timeoutMs?: number;
-	signal?: AbortSignal;
-	onEvent?: (event: NativeEvent) => void;
-	/** Name of the step for AI_TRACE_DIR (see prompts.ts): the prompt and answer are written there. */
-	trace?: string;
-};
 
 /** Settings the policy-tools MCP server needs, written to an owner-only file instead of the command line. */
 function toolEnvironment(toolset: Toolset | undefined, toolDir: string | undefined) {
@@ -82,7 +41,7 @@ function toolServer(envFile: string) {
 	return { command: process.execPath, args };
 }
 
-export async function signedIn(provider: NativeProvider, cwd: string, env: NodeJS.ProcessEnv) {
+export async function signedIn(provider: CliProvider, cwd: string, env: NodeJS.ProcessEnv) {
 	if (provider === "claude" && env.CLAUDE_CODE_OAUTH_TOKEN) return true;
 	const [command, args] = provider === "codex" ? ["codex", ["-c", 'cli_auth_credentials_store="file"', "login", "status"]] : ["claude", ["auth", "status", "--json"]];
 	const { code, stdout, stderr } = await collect(command, args, { cwd, env, timeoutMs: 8000 });
@@ -113,7 +72,7 @@ function collect(command: string, args: string[], options: { cwd: string; env: N
 }
 
 /**
- * Run one prompt through the signed-in native CLI (Claude Code or Codex) and return its JSON answer.
+ * Run one prompt using the selected CLI login or server API key and return its JSON answer.
  * Built-in tools, web access, user settings and other MCP servers are off; with `tools` the model gets
  * only the read-only policy database tools.
  */
@@ -139,7 +98,7 @@ export async function runNative(provider: NativeProvider, prompt: string, option
 	}
 }
 
-export async function nativeEnvironment(provider: NativeProvider): Promise<NodeJS.ProcessEnv> {
+export async function nativeEnvironment(provider: CliProvider): Promise<NodeJS.ProcessEnv> {
 	const token = provider === "claude" ? await claudeToken() : undefined;
 	return {
 		PATH: process.env.PATH,
@@ -154,9 +113,10 @@ export async function nativeEnvironment(provider: NativeProvider): Promise<NodeJ
 }
 
 async function runOnce(provider: NativeProvider, prompt: string, options: RunOptions): Promise<unknown> {
-	const { model, effort, schema, tools = false, timeoutMs = 120_000, signal, onEvent, image } = options;
+	const { model, effort, schema, tools, timeoutMs = 120_000, signal, onEvent, image } = options;
 	if (model !== undefined) modelSchema.parse(model);
 	if (effort !== undefined) effortSchema.parse(effort);
+	if (isApiProvider(provider)) return runApi(provider, prompt, options);
 	const toolset = typeof tools === "string" ? tools : undefined;
 	const cwd = await mkdtemp(join(tmpdir(), "everyday-policy-model-"));
 	const env = await nativeEnvironment(provider);

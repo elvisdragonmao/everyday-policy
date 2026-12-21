@@ -43,7 +43,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-開啟 [localhost:5173](http://localhost:5173)。Vite 會將 `/api` 轉發到 Fastify（連接埠 3000）。要在本機生成分析頁或調整提示，依 [docs/prompt-tuning-setup.md](docs/prompt-tuning-setup.md) 載入資料庫快照並登入 Claude。若 PostgreSQL 的 5432 已被占用，修改 `--publish` 的主機連接埠及 `.env` 的 `PGPORT`。
+開啟 [localhost:5173](http://localhost:5173)。Vite 會將 `/api` 轉發到 Fastify（連接埠 3000）。要在本機生成分析頁或調整提示，依 [docs/prompt-tuning-setup.md](docs/prompt-tuning-setup.md) 載入資料庫快照並設定模型服務。若 PostgreSQL 的 5432 已被占用，修改 `--publish` 的主機連接埠及 `.env` 的 `PGPORT`。
 
 ```sh
 pnpm format:check
@@ -115,16 +115,29 @@ packages/
 
 Claude 也可從後台登入。伺服器在容器中執行 `claude setup-token`，管理頁顯示 Anthropic 的授權連結。管理員授權後把頁面上的授權碼貼回管理頁。取得的長效權杖以 0600 權限存在 `claude_home` volume（`CLAUDE_CONFIG_DIR`）。 [Claude Code 認證說明](https://code.claude.com/docs/en/authentication)
 
-管理頁的「AI 任務」可為「分析問題」及「生成分析頁」各選服務與模型。預設分析用 Claude haiku，生成用 Claude sonnet。所有 AI 任務都使用管理員登入的帳號。
+管理頁的「AI 任務」可為「分析問題」及「生成分析頁」各選服務、模型與支援的 Thinking 程度。兩項任務可以使用不同服務。
+
+| 服務             | 伺服器設定              | 連線方式                                                                                 |
+| ---------------- | ----------------------- | ---------------------------------------------------------------------------------------- |
+| Codex（ChatGPT） | Codex CLI 帳號登入      | Codex CLI                                                                                |
+| Claude           | Claude Code 帳號登入    | Claude Code CLI                                                                          |
+| OpenAI API       | 後台輸入 OpenAI 金鑰    | [Responses API](https://developers.openai.com/api/docs/guides/function-calling)          |
+| Anthropic API    | 後台輸入 Anthropic 金鑰 | [Messages API](https://platform.claude.com/docs/en/build-with-claude/structured-outputs) |
+
+1. 本機先執行 `pnpm db:migrate`，Compose 部署會自動執行。登入 `/admin`，在 OpenAI API 或 Anthropic API 的欄位貼上金鑰，按「驗證並儲存」。
+2. 伺服器會先確認該金鑰能讀取相容的模型清單。驗證失敗時保留舊金鑰。儲存後可在同一處更換或移除，無須重新部署。
+3. 在「AI 任務」為分析和生成分別選好服務與模型。選用 API 且未指定模型時，OpenAI 使用 `gpt-5.4-mini`，Anthropic 使用 `claude-haiku-5-5`。按「測試回覆」會花用一次模型額度。按「儲存」才會切換任務，網站和離線指令共用設定。
+
+金鑰存在執行服務帳號的 `~/.config/everyday-policy/api-keys/`（目錄 0700、檔案 0600）。Compose 透過獨立的 `ai_api_keys` volume 保留金鑰。後台不會回傳金鑰內容，資料庫只記錄任務設定。CLI 要使用同一個帳號及儲存空間，Docker 上請在 app 容器內執行。若移除使用中的金鑰，該服務的任務會暫停，直到補上新金鑰或切換服務。
 
 ### 問題分析、即時生成與離線發布
 
-- 使用者登入後，分析服務把文字、語音轉寫及最近對話交給管理員設定的分析模型，連同資料庫找到的政策與既有分析頁候選。模型依 `page-generation.md` 的範圍估計，判斷要追問、顯示既有頁面，還是生成新頁。模型無法使用時，由資料庫的標題、關鍵詞和 BM25 接手。圖片目前不送給模型。
-- 需要生成時，生成模型透過唯讀的 MCP 工具（`dist/mcp-server.js`）查詢政策、官方文件、法條及統計，寫成一頁分析頁。伺服器檢查每筆引用都是官方來源或現行法條後，才存入 `question_page` 並開放在 `/pages/<id>`。生成時頁面以串流回報進度。社群來源不用於生成。
+- 使用者登入後，分析服務把文字、語音轉寫及最近對話交給管理員設定的分析模型，連同資料庫找到的政策與既有分析頁候選。模型依 `page-generation.md` 的範圍估計，判斷要追問、顯示既有頁面，還是生成新頁。若附上圖片，分析模型也會收到該圖片。
+- 需要生成時，生成模型透過唯讀工具（CLI 由 `dist/mcp-server.js` 提供，API 直接呼叫同一組工具）查詢政策、官方文件、法條及統計，寫成一頁分析頁。伺服器檢查每筆引用都是官方來源或現行法條後，才存入 `question_page` 並開放在 `/pages/<id>`。生成時頁面以串流回報進度。社群來源不用於生成。
 - 可設定 `EMBED_URL` 指向 embed 服務，讓工具在 BM25 之外加入向量搜尋。
 - 使用 `pnpm policy seed`（Docker 為 `docker compose exec app node dist/policy-cli.js seed`）載入可重跑的示範政策。Compose 預設使用正式資料。開發測試需要展示資料時，設 `DEMO_DATA=true`。
-- 操作人員可在自己的終端機執行 `pnpm policy smoke codex` 或 `pnpm policy smoke claude`，確認目前 CLI 登入可以取得模型回應。
-- `pnpm policy generate <政策 ID> codex` 和 `pnpm policy generate <政策 ID> claude` 會使用操作人員登入的原版 CLI，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。
+- `pnpm policy smoke <服務> [模型]` 送出一次簡短的 JSON 測試，不需要資料庫。例如 `pnpm policy smoke anthropic` 或 `pnpm policy smoke openai gpt-5.4-mini`。也可選 `codex` 或 `claude`。
+- `pnpm policy generate <政策 ID> <服務> [模型]` 支援相同的四種服務，讀取資料庫的政策與證據，並驗證及發布結果。命令需在有 PostgreSQL 存取權的環境執行。Docker 中的 Codex 可由管理員在終端機執行 `docker compose exec app node dist/policy-cli.js generate <政策 ID> codex`。
 - `pnpm policy generate <政策 ID> mock` 使用資料庫的來源及統計生成測試頁面。`pnpm policy publish <檔案.json>` 可直接發布 `{ "policyId": "...", "page": { ... } }`。
 - Dokploy 預設使用 `TRUST_PROXY_HOST=dokploy-traefik`。其他反向代理環境應設定可信代理的 DNS 名稱。
 

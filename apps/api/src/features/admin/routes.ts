@@ -3,9 +3,12 @@ import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { Pool } from "pg";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { sessionOptions } from "../accounts/routes.js";
+import { apiModels } from "../ai/api-client.js";
+import { readApiKey, removeApiKey, saveApiKey } from "../ai/api-keys.js";
 import { ClaudeLogin, isClaudeAuthorizationCode } from "../ai/claude-login.js";
 import { modelOption, nativeModels } from "../ai/model-catalog.js";
 import { NativeRunError, providerSchema, runNative } from "../ai/native.js";
+import { isApiProvider, type ApiProvider } from "../ai/providers.js";
 import { readSettings, writeSettings } from "../ai/settings.js";
 import { CodexLogin } from "./codex.js";
 
@@ -28,18 +31,29 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 	const claude = new ClaudeLogin();
 	const catalog = new Map<ApiModels["Provider"], { expires: number; pending: Promise<ApiModels["AiModelOption"][]> }>();
 
+	async function apiStatus(provider: ApiProvider): Promise<ApiModels["ProviderStatus"]> {
+		return { provider, state: (await readApiKey(provider)) ? "configured" : "unavailable" };
+	}
+
 	async function availableModels(provider: ApiModels["Provider"], owner: string) {
-		const status = await (provider === "codex" ? codex : claude).status(owner);
-		if (status.state !== "connected") throw new ModelSelectionError(409, "請先登入選用的 AI 服務。");
+		if (isApiProvider(provider)) {
+			if (!(await readApiKey(provider))) throw new ModelSelectionError(409, "請先在管理頁儲存這個服務的 API 金鑰。");
+		} else {
+			const status = await (provider === "codex" ? codex : claude).status(owner);
+			if (status.state !== "connected") throw new ModelSelectionError(409, "請先登入選用的 AI 服務。");
+		}
 		let cached = catalog.get(provider);
 		if (!cached || cached.expires <= Date.now()) {
-			cached = { expires: Date.now() + 30_000, pending: nativeModels(provider) };
+			cached = { expires: Date.now() + 30_000, pending: isApiProvider(provider) ? apiModels(provider) : nativeModels(provider) };
 			catalog.set(provider, cached);
 		}
 		try {
 			return await cached.pending;
-		} catch {
+		} catch (error) {
 			if (catalog.get(provider) === cached) catalog.delete(provider);
+			if (error instanceof NativeRunError && error.reason === "api_key" && isApiProvider(provider)) {
+				throw new ModelSelectionError(409, "無法取得模型清單，請檢查 API 金鑰和權限。");
+			}
 			throw new ModelSelectionError(503, "暫時無法取得此帳號的模型清單，請重試。");
 		}
 	}
@@ -47,7 +61,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 	async function validateSetting(setting: ApiModels["AiTaskSetting"], owner: string) {
 		const models = await availableModels(setting.provider, owner);
 		const model = modelOption(models, setting.model);
-		if (setting.model && !model) throw new ModelSelectionError(400, "請從目前帳號的模型清單選擇模型。");
+		if ((setting.model || isApiProvider(setting.provider)) && !model) throw new ModelSelectionError(400, "請從目前帳號的模型清單選擇模型。");
 		if (setting.effort && !model?.efforts.includes(setting.effort)) throw new ModelSelectionError(400, "這個模型未提供所選的 Thinking 程度。");
 	}
 
@@ -130,7 +144,46 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 	app.get(prefix + "/providers", async (request, reply) => {
 		const owner = await admin(request);
 		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
-		return reply.send([await codex.status(owner), await claude.status(owner)]);
+		return reply.send([await codex.status(owner), await claude.status(owner), await apiStatus("openai"), await apiStatus("anthropic")]);
+	});
+
+	app.put<{ Params: { provider: string } }>(prefix + "/providers/:provider/key", { bodyLimit: 2048, config: { rateLimit: { max: 6, timeWindow: "1 minute" } } }, async (request, reply) => {
+		const owner = await admin(request);
+		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+		const parsed = providerSchema.safeParse(request.params.provider);
+		if (!parsed.success || !isApiProvider(parsed.data)) return problem(reply, 400, "provider_missing", "這個服務不支援 API 金鑰");
+		const provider = parsed.data;
+		const key = readModel("ProviderKey", request.body)?.key.trim();
+		if (!key || !/^[!-~]+$/.test(key) || (provider === "openai" ? key.startsWith("sk-ant-") : !key.startsWith("sk-ant-"))) {
+			return problem(reply, 400, "invalid_api_key", "請確認金鑰完整，並選擇對應的 API 服務。");
+		}
+		return withOwnerLock("key:" + provider, async () => {
+			let models: ApiModels["AiModelOption"][];
+			try {
+				models = await apiModels(provider, key);
+			} catch (error) {
+				if (error instanceof NativeRunError && error.reason === "api_key") return problem(reply, 409, "api_key_rejected", "金鑰無效或沒有讀取模型清單的權限，原設定已保留。");
+				return problem(reply, 503, "models_unavailable", "未取得可用的模型清單，請稍後再試。原設定已保留。");
+			}
+			if ((await admin(request)) !== owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+			await saveApiKey(provider, key);
+			catalog.set(provider, { expires: Date.now() + 30_000, pending: Promise.resolve(models) });
+			return reply.code(204).send();
+		});
+	});
+
+	app.delete<{ Params: { provider: string } }>(prefix + "/providers/:provider/key", async (request, reply) => {
+		const owner = await admin(request);
+		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+		const parsed = providerSchema.safeParse(request.params.provider);
+		if (!parsed.success || !isApiProvider(parsed.data)) return problem(reply, 400, "provider_missing", "這個服務不支援 API 金鑰");
+		const provider = parsed.data;
+		return withOwnerLock("key:" + provider, async () => {
+			if ((await admin(request)) !== owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
+			await removeApiKey(provider);
+			catalog.delete(provider);
+			return reply.code(204).send();
+		});
 	});
 
 	app.post<{ Params: { provider: string } }>(
@@ -178,6 +231,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 		if (!owner) return problem(reply, 401, "admin_required", "請先登入管理頁");
 		if (request.params.provider === "claude") await claude.signOut();
 		else if (request.params.provider === "codex") await codex.signOut();
+		else return problem(reply, 404, "provider_missing", "這個服務不支援登出");
 		return reply.code(204).send();
 	});
 
@@ -244,6 +298,8 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 			return problem(reply, 503, "model_test_empty", "模型沒有傳回可用的測試回覆。");
 		} catch (error) {
 			if (error instanceof NativeRunError) {
+				if (error.reason === "api_key") return problem(reply, 409, "model_api_key", "請檢查管理頁的 API 金鑰與模型存取權限。");
+				if (error.reason === "api_unavailable") return problem(reply, 503, "model_test_unavailable", "API 未傳回可用的回覆，請確認模型設定或稍後再試。");
 				if (error.reason === "not_signed_in") return problem(reply, 409, "model_not_signed_in", "AI 服務授權已失效，請重新登入。");
 				if (error.reason === "timeout") return problem(reply, 503, "model_test_timeout", "等待模型回覆已逾時，請稍後再試。");
 				if (error.reason === "policy_tools_not_authorized") return problem(reply, 503, "policy_tools_not_authorized", "政策資料查詢尚未取得授權。");
@@ -254,7 +310,7 @@ export function registerAdminRoutes(app: FastifyInstance, db: Pool, config: { se
 					typeof epoch === "number" && Number.isFinite(epoch) && epoch > Date.now() / 1000 && epoch < 1e11
 						? `預計 ${new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(epoch * 1000)} 重置（台灣時間）。`
 						: "";
-				const name = setting.provider === "claude" ? "Claude" : "Codex";
+				const name = { claude: "Claude", codex: "Codex", openai: "OpenAI API", anthropic: "Anthropic API" }[setting.provider];
 				return problem(reply, 429, "model_provider_limit", `${name} ${window}用量已達上限。${reset}`);
 			}
 			return problem(reply, 503, "model_test_unavailable", "AI 服務未傳回可用的測試回覆，請確認模型設定後再試一次。");

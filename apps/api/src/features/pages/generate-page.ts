@@ -78,7 +78,7 @@ export async function generateQuestionPage(
 		model: choice.model,
 		effort: choice.effort,
 		schema: jsonSchema(generatedPageSchema),
-		tools: true,
+		tools: db,
 		timeoutMs: 8 * 60_000,
 		signal,
 		onEvent: progressReporter(report),

@@ -33,6 +33,7 @@ services:
     volumes:
       - codex_home:/app/.codex
       - claude_home:/app/.claude
+      - ai_api_keys:/home/node/.config/everyday-policy/api-keys
       - admin_secret:/run/everyday-policy-admin:ro
       - cover_credentials:/run/cover-storage:ro
     expose:
@@ -143,6 +144,7 @@ volumes:
   postgres_data:
   codex_home:
   claude_home:
+  ai_api_keys:
   admin_secret:
   cover_credentials:
   cover_data:

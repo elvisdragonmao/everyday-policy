@@ -30,24 +30,24 @@ export async function checkPicture(words: CardWords, picture: string): Promise<{
 export type CheckedPicture = { picture: string; problems: string[] };
 export const checkedPictureFile = (directory: string, id: string) => join(directory, `${id.replace(/[^\w-]/g, "")}.json`);
 
-let checked = 0;
-
-export const cardToolDefinitions = [
-	{
-		name: "check_card",
-		description: `把 picture 放進 ${canvasSize}×${canvasSize} 的字卡，實際排版後回報 JSON、Tailwind class、Phosphor icon、ECharts 圖表的錯誤，以及超出範圍、被截掉、字太小或斷行不好的節點。picture 在整張卡裡是節點 ${pictureNode}。每次都會回傳 layoutId；ok 為 true 時，最後答案寫這個 layoutId 就好，不用再寫一次 picture。`,
-		inputSchema: { type: "object", properties: { picture: { type: "string", description: "圖的 JSON 字串" } }, required: ["picture"] },
-		run: async (_db: unknown, input: Record<string, unknown>) => {
-			const directory = process.env.POLICY_TOOL_DIR;
-			if (!directory) throw new Error("check_card needs POLICY_TOOL_DIR");
-			const picture = String(input.picture ?? "");
-			const words = JSON.parse(await readFile(cardWordsFile(directory), "utf8")) as CardWords;
-			const { problems } = await checkPicture(words, picture);
-			const layoutId = `L${++checked}`;
-			await writeFile(checkedPictureFile(directory, layoutId), JSON.stringify({ picture, problems } satisfies CheckedPicture));
-			return problems.length ? { ok: false, layoutId, problems } : { ok: true, layoutId };
+export function cardToolDefinitions(directory: string | undefined) {
+	let checked = 0;
+	return [
+		{
+			name: "check_card",
+			description: `把 picture 放進 ${canvasSize}×${canvasSize} 的字卡，實際排版後回報 JSON、Tailwind class、Phosphor icon、ECharts 圖表的錯誤，以及超出範圍、被截掉、字太小或斷行不好的節點。picture 在整張卡裡是節點 ${pictureNode}。每次都會回傳 layoutId；ok 為 true 時，最後答案寫這個 layoutId 就好，不用再寫一次 picture。`,
+			inputSchema: { type: "object", properties: { picture: { type: "string", description: "圖的 JSON 字串" } }, required: ["picture"] },
+			run: async (_db: unknown, input: Record<string, unknown>) => {
+				if (!directory) throw new Error("check_card needs POLICY_TOOL_DIR");
+				const picture = String(input.picture ?? "");
+				const words = JSON.parse(await readFile(cardWordsFile(directory), "utf8")) as CardWords;
+				const { problems } = await checkPicture(words, picture);
+				const layoutId = `L${++checked}`;
+				await writeFile(checkedPictureFile(directory, layoutId), JSON.stringify({ picture, problems } satisfies CheckedPicture));
+				return problems.length ? { ok: false, layoutId, problems } : { ok: true, layoutId };
+			}
 		}
-	}
-] as const;
+	] as const;
+}
 
 export { closeCardBrowser };

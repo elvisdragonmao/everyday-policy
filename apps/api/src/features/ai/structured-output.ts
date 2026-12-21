@@ -57,3 +57,23 @@ export function decodeCodexOutput(value: unknown, schema: Schema): unknown {
 		})
 	);
 }
+
+/** Claude's JSON grammar omits numeric and length bounds. Keep those instructions visible to
+ * the model, then let the caller validate its answer with the original Zod schema. */
+export function anthropicOutputSchema(schema: Schema): Schema {
+	const result = { ...schema };
+	const bounds: string[] = [];
+	for (const key of ["minimum", "maximum", "minLength", "maxLength", "minItems", "maxItems"]) {
+		if (!(key in result) || (key === "minItems" && result[key] === 1)) continue;
+		bounds.push(`${key}: ${result[key]}`);
+		delete result[key];
+	}
+	if (bounds.length) result.description = [schema.description, ...bounds].filter(Boolean).join(", ");
+	if (schema.properties) {
+		result.additionalProperties = false;
+		result.properties = Object.fromEntries(Object.entries(schema.properties).map(([name, field]) => [name, anthropicOutputSchema(field)]));
+	}
+	if (schema.items) result.items = anthropicOutputSchema(schema.items);
+	if (schema.anyOf) result.anyOf = schema.anyOf.map(anthropicOutputSchema);
+	return result;
+}

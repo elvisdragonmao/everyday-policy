@@ -1,10 +1,14 @@
 import type { FastifyInstance } from "fastify";
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { Pool } from "pg";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
+import { readApiKey } from "../apps/api/src/features/ai/api-keys.js";
 import { attachDigest, attachGeneratedPage, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
@@ -302,6 +306,76 @@ test("a disconnected AI provider cannot be selected, tested or asked for models"
 		expect((await app.inject({ method: "POST", url: "/api/admin/models/test", payload: setting, headers })).statusCode).toBe(409);
 		expect((await app.inject({ url: "/api/admin/models", headers })).json()).toEqual(before.json());
 	} finally {
+		await app.inject({ method: "DELETE", url: "/api/admin/session", headers });
+	}
+});
+
+test("admin API key status, model validation and test replies stay separate from CLI authorization and saved settings", async () => {
+	const unlock = await app.inject({ method: "POST", url: "/api/admin/session", payload: { password: config.ADMIN_MASTER_PASSWORD } });
+	const session = unlock.cookies[0]!;
+	const headers = { cookie: session.name + "=" + session.value };
+	const request = vi.fn<typeof fetch>();
+	vi.stubGlobal("fetch", request);
+	const home = await mkdtemp(join(tmpdir(), "ep-admin-home-"));
+	vi.stubEnv("HOME", home);
+	vi.stubEnv("USERPROFILE", home);
+	const url = "/api/admin/providers/openai/key";
+	const payload = { key: "test-key-for-admin-only" };
+	try {
+		expect(homedir()).toBe(home);
+		const before = await app.inject({ url: "/api/admin/models", headers });
+		expect((await app.inject("/api/admin/providers")).statusCode).toBe(401);
+		expect((await app.inject({ method: "PUT", url, payload })).statusCode).toBe(401);
+		expect((await app.inject({ method: "DELETE", url })).statusCode).toBe(401);
+		expect((await app.inject({ method: "PUT", url, headers, payload: { key: "    " } })).statusCode).toBe(400);
+		expect((await app.inject({ method: "PUT", url: "/api/admin/providers/claude/key", headers, payload })).statusCode).toBe(400);
+		expect(request).not.toHaveBeenCalled();
+		const setting = { task: "analysis", provider: "openai", model: "gpt-5.4-mini" };
+		request.mockResolvedValueOnce(Response.json({ data: [{ id: setting.model }] }));
+		const saved = await app.inject({ method: "PUT", url, headers, payload });
+		expect(saved.statusCode).toBe(204);
+		expect(saved.body).toBe("");
+		expect(await readApiKey("openai")).toBe(payload.key);
+		if (process.platform !== "win32") expect((await stat(join(home, ".config", "everyday-policy", "api-keys", "openai"))).mode & 0o777).toBe(0o600);
+		request.mockResolvedValueOnce(new Response("rejected-key", { status: 401 }));
+		const rejected = await app.inject({ method: "PUT", url, headers, payload: { key: "rejected-key" } });
+		expect(rejected.statusCode).toBe(409);
+		expect(rejected.body).not.toContain("rejected-key");
+		expect(await readApiKey("openai")).toBe(payload.key);
+		const providers = await app.inject({ url: "/api/admin/providers", headers });
+		expect(providers.json()).toEqual(
+			expect.arrayContaining([
+				{ provider: "openai", state: "configured" },
+				{ provider: "anthropic", state: "unavailable" }
+			])
+		);
+		expect(providers.body).not.toContain("test-key-for-admin-only");
+		expect((await app.inject({ url: "/api/admin/providers/anthropic/models", headers })).statusCode).toBe(409);
+		expect((await app.inject({ method: "POST", url: "/api/admin/providers/openai/authorize", headers })).statusCode).toBe(404);
+		expect((await app.inject({ method: "DELETE", url: "/api/admin/providers/openai/authorize", headers })).statusCode).toBe(404);
+		expect(request).toHaveBeenCalledTimes(2);
+		for (const invalid of [{ model: "not-a-model" }, { effort: "max" }]) {
+			expect((await app.inject({ method: "PUT", url: "/api/admin/models", headers, payload: [{ ...setting, ...invalid }] })).statusCode).toBe(400);
+		}
+		request.mockResolvedValueOnce(Response.json({ status: "completed", output: [{ type: "message", content: [{ type: "output_text", text: '{"reply":"AI 連線正常"}' }] }] }));
+		const testReply = await app.inject({ method: "POST", url: "/api/admin/models/test", headers, payload: setting });
+		expect(testReply.json()).toMatchObject({ reply: "AI 連線正常" });
+		request.mockResolvedValueOnce(new Response("invalid test-key-for-admin-only", { status: 401 }));
+		const failure = await app.inject({ method: "POST", url: "/api/admin/models/test", headers, payload: setting });
+		expect(failure.statusCode).toBe(409);
+		expect(failure.body).not.toContain("test-key-for-admin-only");
+		request.mockResolvedValueOnce(Response.json({ data: [{ id: "gpt-4.1" }] }));
+		expect((await app.inject({ method: "PUT", url, headers, payload: { key: "replacement-key" } })).statusCode).toBe(204);
+		expect(await readApiKey("openai")).toBe("replacement-key");
+		expect((await app.inject({ url: "/api/admin/providers/openai/models", headers })).json()).toMatchObject([{ id: "gpt-4.1" }]);
+		expect((await app.inject({ method: "DELETE", url, headers })).statusCode).toBe(204);
+		expect(await readApiKey("openai")).toBeUndefined();
+		expect((await app.inject({ url: "/api/admin/providers/openai/models", headers })).statusCode).toBe(409);
+		expect((await app.inject({ url: "/api/admin/models", headers })).json()).toEqual(before.json());
+	} finally {
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
+		await rm(home, { recursive: true, force: true });
 		await app.inject({ method: "DELETE", url: "/api/admin/session", headers });
 	}
 });
