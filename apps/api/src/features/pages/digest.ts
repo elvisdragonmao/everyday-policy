@@ -50,6 +50,7 @@ export type CardToDraw = {
 	words: CardWords;
 	evidence: string;
 	chartPreference?: ApiModels["PagePlan"]["chartPreference"];
+	chartOptions?: ApiModels["ChartOptions"];
 };
 
 const ending = /[，。；、]+$/;
@@ -75,7 +76,7 @@ export async function assembleDigest(db: Pool, generated: GeneratedDigest, optio
 }
 
 /** Plan only cited cards. Pick distinct suggestions before drawing in parallel. */
-export function planCards(cards: CardToDraw[], chartPreference?: CardToDraw["chartPreference"]): CardToDraw[] {
+export function planCards(cards: CardToDraw[], chartPreference?: CardToDraw["chartPreference"], chartOptions?: CardToDraw["chartOptions"]): CardToDraw[] {
 	const used = new Set<string>();
 	const planned = cards.map((card, index) => {
 		const { topic, figure, point, detail } = card.words;
@@ -83,7 +84,11 @@ export function planCards(cards: CardToDraw[], chartPreference?: CardToDraw["cha
 		const icon = names.find(name => !used.has(name)) ?? names[0];
 		if (icon) used.add(icon);
 		const iconCandidates = icon ? [icon, ...names.filter(name => name !== icon).slice(0, 7)] : [];
-		return { ...card, chartPreference, index: index + 1, iconCandidates, visual: card.visual ?? (index === 0 ? chartPreference : undefined) ?? ("icon" as const) };
+		const preferred = chartOptions?.preferred[index] ?? (index === 0 ? chartPreference : undefined);
+		const proposed = card.visual ?? preferred;
+		const excluded = chartOptions?.excluded.some(kind => kind === proposed);
+		const visual: Visual = excluded || !proposed ? "icon" : proposed;
+		return { ...card, chartPreference, chartOptions, index: index + 1, iconCandidates, visual };
 	});
 	const group = planned.map(card => ({ topic: card.words.topic, visual: card.visual, icon: card.iconCandidates[0] }));
 	return planned.map(card => ({ ...card, group }));
@@ -118,7 +123,7 @@ export async function drawCards(cards: CardToDraw[], draw: Draw, signal?: AbortS
 				if (attempt > 1) record("card_retry", "info", { stage: "card_drawing", attempt });
 				try {
 					const { picture } = await draw(card, previous);
-					const result = await checkPicture(card.words, picture);
+					const result = await checkPicture(card.words, picture, card.chartOptions?.excluded);
 					if (result.canvas && !result.problems.length) return result.canvas;
 					previous = { picture, problems: result.problems };
 					record("card_rejected", "warn", { stage: "card_layout", attempt, count: result.problems.length });
@@ -149,7 +154,7 @@ async function drawWithModel(choice: Choice, card: CardToDraw, previous: Checked
 	const prompt = await readPrompt("card-draw.md", { layout: layoutRules.text });
 	const toolDir = await mkdtemp(join(tmpdir(), "everyday-policy-card-"));
 	try {
-		await writeFile(cardWordsFile(toolDir), JSON.stringify(card.words));
+		await writeFile(cardWordsFile(toolDir), JSON.stringify({ ...card.words, excluded: card.chartOptions?.excluded }));
 		const output = await runNative(
 			choice.provider,
 			prompt.text +
@@ -158,6 +163,7 @@ async function drawWithModel(choice: Choice, card: CardToDraw, previous: Checked
 					...card.words,
 					evidence: card.evidence,
 					chartPreference: card.chartPreference,
+					chartOptions: card.chartOptions,
 					group: card.group,
 					index: card.index,
 					iconCandidates: card.iconCandidates,
@@ -211,6 +217,8 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 				issue: plan.question,
 				aspect: plan.aspect ?? "",
 				chartPreference: plan.chartPreference,
+				chartOptions: plan.chartOptions,
+				intent: plan.intent,
 				assumptions: plan.assumptions ?? [],
 				candidatePolicies,
 				startingSources: (input.startingSources ?? []).map(({ id, title }) => ({ id, title }))
@@ -237,7 +245,7 @@ export async function writeDigest(db: Pool, input: DigestInput, options: { signa
 	const { digest, toDraw } = await assembleDigest(db, parsed.data, { asOf, cards: rules.cards });
 	if (digest.cards.length < parsed.data.cards.length) record("cards_removed", "warn", { stage: "citations", count: parsed.data.cards.length - digest.cards.length });
 	report({ type: "progress", stage: "checking", percent: 90, message: "畫成圖卡" });
-	const canvases = await drawCards(planCards(toDraw, plan.chartPreference), (card, previous) => drawWithModel(drawChoice, card, previous, options.signal), options.signal);
+	const canvases = await drawCards(planCards(toDraw, plan.chartPreference, plan.chartOptions), (card, previous) => drawWithModel(drawChoice, card, previous, options.signal), options.signal);
 	options.signal?.throwIfAborted();
 	record("cards_rendered", "info", { stage: "card_rendering", duration_ms: Date.now() - written, count: digest.cards.length });
 	return { ...digest, cards: digest.cards.map((card, index) => (canvases[index] ? { ...card, canvas: canvases[index] } : card)) };

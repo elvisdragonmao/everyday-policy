@@ -51,7 +51,7 @@ export async function analyzeConversation(db: Pool, question: string, options: O
 		const result = await analyzeScope(
 			db,
 			catalog,
-			{ description: said, input: "text", ...(chosen ? { answers: [chosen] } : {}), context: context.slice(-8) },
+			{ description: said, input: "text", ...(chosen ? { answers: [chosen] } : {}), context: context.length <= 16 ? context : [...context.slice(0, 8), ...context.slice(-8)] },
 			options.signal ?? new AbortController().signal
 		);
 		turns.push({ said, result });
@@ -59,7 +59,7 @@ export async function analyzeConversation(db: Pool, question: string, options: O
 		const answer = answers.shift();
 		if (answer === undefined && !options.force) return turns;
 		const choice = answer === undefined ? result.question.choices.find(item => item.id === generateChoice) : result.question.choices.find(item => sameText(item.label, answer));
-		if (answer === undefined && !choice) return turns;
+		if (answer === undefined && (!choice || chosen === generateChoice)) return turns;
 		context.push({ role: "user", text: said.slice(0, 600) }, { role: "assistant", text: result.question.prompt.slice(0, 600), state: "clarify" });
 		said = choice?.label ?? answer!;
 		chosen = choice?.id;
@@ -146,5 +146,10 @@ export async function analyzeFixed(db: Pool, conversation: string[], signal?: Ab
 		.slice(0, -1)
 		.map((text, index) => ({ role: index % 2 ? "assistant" : "user", state: index % 2 ? "clarify" : undefined, text: text.slice(0, 600) }));
 	const said = conversation.at(-1)!;
-	return analyzeScope(db, new Catalog(db, false), { description: said, input: "text", context: context.slice(-8) }, signal ?? new AbortController().signal);
+	return analyzeScope(
+		db,
+		new Catalog(db, false),
+		{ description: said, input: "text", context: context.length <= 16 ? context : [...context.slice(0, 8), ...context.slice(-8)] },
+		signal ?? new AbortController().signal
+	);
 }

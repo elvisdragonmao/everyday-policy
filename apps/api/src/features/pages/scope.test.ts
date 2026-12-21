@@ -45,7 +45,7 @@ describe("decide (prompts/scope-rules.json)", () => {
 	test("a later question is judged the same way as the first", () => {
 		const vague = estimate({ intentConfidence: 0.5 });
 		for (const turns of [0, 1, 2]) expect(decide(vague, { ...context, turns }, rules).decision).toBe("clarify");
-		expect(decide(vague, { ...context, turns: rules.maxClarifyingTurns }, rules)).toMatchObject({ decision: "clarify", canAsk: false, canSkip: false, report: { rule: "needs_topic" } });
+		expect(decide(vague, { ...context, turns: rules.reviewAfterTurns }, rules)).toMatchObject({ decision: "clarify", canAsk: true, canSkip: false, report: { rule: "needs_topic" } });
 	});
 
 	test("a bare bereavement disclosure receives concrete options even if the model missed the policy connection", () => {
@@ -88,7 +88,7 @@ describe("decide (prompts/scope-rules.json)", () => {
 
 	test("skipping clarification any number of times cannot publish a placeholder", () => {
 		const pending = estimate({ title: "待確認的政策議題", normalizedIssue: "待釐清的政策問題" });
-		for (const turns of [0, 1, rules.maxClarifyingTurns, 8]) {
+		for (const turns of [0, 1, rules.reviewAfterTurns, 8]) {
 			expect(decide(pending, { ...context, turns, forced: true, duplicate: true }, rules)).toMatchObject({ decision: "clarify", canSkip: false, report: { rule: "needs_topic" } });
 		}
 		expect(hasPolicyTopic("待確認的政策議題")).toBe(false);
@@ -147,8 +147,7 @@ test("confirmed answers suffice at 70% confidence, with the original chart prefe
 		expect(result).toMatchObject({ state: "generate", scope: { intentConfidence: 0.7, score: 31.3 }, plan: { chartPreference: "pie", aspect: budget.aspect } });
 		expect(questionPublicationKey(result.plan!)).not.toBe(questionPublicationKey({ ...result.plan!, chartPreference: undefined }));
 		model.mockResolvedValue({ ...budget, intent: "unspecified" });
-		expect(await run()).toMatchObject({ state: "clarify", reply: budget.clarification.question });
-		expect((await run()).question).toBeUndefined();
+		expect(await run()).toMatchObject({ state: "clarify", question: { prompt: budget.clarification.question } });
 	} finally {
 		vi.restoreAllMocks();
 	}
@@ -165,4 +164,92 @@ test("a long unfinished inquiry retains the original request and selections", ()
 	const history = analysisContext([...inquiry, ...Array(9).fill({ text: "補充", result: { state: "clarify", policies: [] } })]);
 	expect(history.slice(0, 6)).toEqual(analysisContext(inquiry));
 	expect(history.at(-2)?.text).toBe("補充");
+});
+
+test("an established subject can be explored with no matching policies and no third narrowing question", async () => {
+	const db = { query: async () => ({ rows: [] }) } as unknown as Pool;
+	const turns = [
+		["福瑞跟哪些政策有關？", "你說的福瑞是哪一種情況？"],
+		["毛毛（獸裝）圈活動", "關於獸裝圈活動，你最想了解哪方面的規定？"],
+		["整體的，都幫我看看，統計用長條圖以外的各種圖表", "獸裝圈活動中，你最想先看哪一類規範？"],
+		["都可以都來點，想了解台灣政策對毛毛社群的友善程度", "你想先看哪一類規定？"],
+		["就都來點", "你比較想先看哪一類規範？"],
+		["都可以", ""]
+	] as const;
+	const run = (index: number, description: string = turns[index]![0], answers: string[] = []) =>
+		analyzeScope(
+			db,
+			new Catalog(db, false),
+			{
+				input: "text",
+				description,
+				answers,
+				context: analysisContext(turns.slice(0, index).map(([text, prompt]) => ({ text, result: { state: "clarify", policies: [], question: { prompt, choices: [] } } })))
+			},
+			new AbortController().signal
+		);
+	vi.spyOn(settings, "choiceFor").mockResolvedValue({ provider: "claude" });
+	const raw = estimate({
+		intent: "unspecified",
+		title: "臺灣獸裝圈活動相關政策",
+		normalizedIssue: "臺灣對毛毛社群及獸裝活動有哪些相關政策",
+		aspect: "",
+		intentConfidence: 0.65,
+		clusters: [],
+		dimensions: { ...budget.dimensions, breadth: 3, ambiguity: 2 },
+		clarification: { question: "獸裝圈活動中，你最想先看哪一類規範？", options: ["公共空間", "活動場地"], expectedReduction: 0.5 }
+	});
+	const model = vi.spyOn(native, "runNative").mockResolvedValue(raw);
+	try {
+		for (const i of [2, 3, 4, 5]) {
+			const result = await run(i);
+			expect(result).toMatchObject({ state: "generate", plan: { intent: "overview", policyIds: [], chartOptions: { excluded: ["bar"], preferred: [], varied: true } }, scope: { rule: "overview" } });
+			expect(result.plan?.chartPreference).toBeUndefined();
+			expect(result.question).toBeUndefined();
+			expect(questionPublicationKey(result.plan!)).not.toBe(questionPublicationKey({ ...result.plan!, chartOptions: undefined }));
+		}
+		expect(await run(0, "都可以")).toMatchObject({ state: "clarify" });
+		expect(await run(0, "直接幫我整理")).toMatchObject({ state: "clarify" });
+		expect(await run(2, "全部都想了解", ["__overview__"])).toMatchObject({ state: "generate", plan: { intent: "overview" } });
+		expect(await run(2, "直接幫我整理", ["__generate__"])).toMatchObject({ state: "generate", scope: { rule: "user_skipped" } });
+		model.mockResolvedValue({
+			...raw,
+			dimensions: { ...raw.dimensions, ambiguity: 4 },
+			title: "待確認的政策議題",
+			normalizedIssue: "",
+			clarification: { question: "你說的福瑞是什麼？", options: ["獸裝活動", "其他意思"], expectedReduction: 0.7 }
+		});
+		expect(await run(1, "全部都想了解")).toMatchObject({ state: "clarify", question: { choices: [{ label: "獸裝活動" }, { label: "其他意思" }] } });
+	} finally {
+		vi.restoreAllMocks();
+	}
+});
+
+test("a useful fourth clarification can offer both shortcuts, a repeat cannot restart the loop", async () => {
+	const db = { query: async () => ({ rows: [] }) } as unknown as Pool;
+	const run = () => analyzeScope(db, new Catalog(db, false), { input: "text", description: "經費", context: analysisContext(inquiry) }, new AbortController().signal);
+	vi.spyOn(settings, "choiceFor").mockResolvedValue({ provider: "codex" });
+	const wide = { ...budget, dimensions: { ...budget.dimensions, breadth: 4, ambiguity: 2 }, clarification: { ...budget.clarification, expectedReduction: 0.7 } };
+	const model = vi.spyOn(native, "runNative").mockResolvedValue(wide);
+	try {
+		expect((await run()).question?.choices.map(choice => choice.label)).toEqual(["今年", "去年", "全部都想了解", "直接幫我整理"]);
+		model.mockResolvedValue({ ...wide, clarification: { ...wide.clarification, repeated: true } });
+		expect(await run()).toMatchObject({ state: "generate" });
+		model.mockResolvedValue({ ...wide, clarification: { ...wide.clarification, expectedReduction: 0.2 } });
+		expect(await run()).toMatchObject({ state: "generate" });
+	} finally {
+		vi.restoreAllMocks();
+	}
+});
+
+test("a request for all aspects cannot resolve an ambiguous subject", () => {
+	const exploratory = { ...context, turns: 3, anchored: true, overview: true };
+	const broad = estimate({ intentConfidence: 0.3, intent: "unspecified", dimensions: { ...budget.dimensions, ambiguity: 3 } });
+	expect(decide({ ...broad, clarification: { ...broad.clarification, focus: "subject" } }, exploratory, rules)).toMatchObject({ decision: "clarify", canAsk: true, canSkip: false });
+	expect(decide({ ...broad, clarification: { ...broad.clarification, focus: "aspect" } }, exploratory, rules)).toMatchObject({ decision: "generate", intent: "overview" });
+	expect(decide({ ...broad, clarification: { ...broad.clarification, focus: "aspect" } }, { ...exploratory, overview: false }, rules)).toMatchObject({
+		decision: "clarify",
+		canAsk: true,
+		canSkip: true
+	});
 });

@@ -195,7 +195,7 @@ model AnalysisRequest {
   image?: AnalysisImage;
   input: "text" | "voice";
   @maxItems(3) answers?: string[];
-  @maxItems(8) context?: AnalysisTurn[];
+  @maxItems(16) context?: AnalysisTurn[];
   conversationId?: string;
   @minValue(1) revision?: int32;
   /** Number of turns to retain from the parent when starting a branch at a clarification. */
@@ -204,9 +204,17 @@ model AnalysisRequest {
   @maxLength(30) focusPageId?: string;
 }
 
+alias ChartFormat = "pie" | "bar" | "line" | "scatter" | "gauge" | "funnel" | "radar";
+model ChartOptions {
+  @maxItems(7) preferred: ChartFormat[];
+  @maxItems(7) excluded: ChartFormat[];
+  varied: boolean;
+}
+
 /** What a generated page will cover: decided by analysis, sent back unchanged to start generation. */
 model PagePlan {
-  chartPreference?: "pie" | "bar" | "line" | "scatter" | "gauge" | "funnel" | "radar";
+  chartPreference?: ChartFormat;
+  chartOptions?: ChartOptions;
   @minLength(1) @maxLength(120) title: string;
   @minLength(1) @maxLength(300) question: string;
   @maxLength(120) aspect?: string;
@@ -409,10 +417,11 @@ namespace Pages {
   op setReaction(@path id: string, @body update: ReactionUpdate): NoContentResponse | BadRequest | Unauthorized | NotFound;
 }
 
-@tag("追蹤")
+@tag("收藏")
 @route("/following")
 @useAuth(Session)
 namespace Following {
+  /** Completed pages in the shared saved collection. */
   @get op list(): PolicyCard[] | Unauthorized;
   @get @route("/{id}") op status(@path id: string): { followed: boolean } | Unauthorized;
   @put @route("/{id}") op add(@path id: string): NoContentResponse | Unauthorized | NotFound;
@@ -430,10 +439,11 @@ model ReadLaterItem {
   conversationId?: string;
 }
 
-@tag("稍後探索")
+@tag("收藏")
 @route("/read-later")
 @useAuth(Session)
 namespace ReadLater {
+  /** All saved items, including unfinished conversation turns. */
   @get op list(): ReadLaterItem[] | Unauthorized;
   /** `id` is a page ("page-12"), a policy ID, or a conversation turn ("chat-<conversation>-<turn>"). */
   @put @route("/{id}") op add(@path id: string): NoContentResponse | Unauthorized | NotFound;

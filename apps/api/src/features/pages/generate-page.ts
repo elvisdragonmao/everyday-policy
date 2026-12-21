@@ -68,6 +68,7 @@ export async function generateQuestionPage(
 		question: plan.question,
 		draftTitle: plan.title,
 		chartPreference: plan.chartPreference,
+		chartOptions: plan.chartOptions,
 		aspect: plan.aspect ?? "",
 		intent: plan.intent,
 		assumptions: plan.assumptions ?? [],
@@ -113,7 +114,7 @@ export async function generateQuestionPage(
 		promptVersion: prompt.version,
 		createdBy: accountId,
 		build: async reserved => {
-			built = await assemblePage(db, reserved, parsed.data, { asOf, state: plan.intent === "overview" ? "議題概覽" : "議題分析" });
+			built = await assemblePage(db, reserved, parsed.data, { asOf, chartOptions: plan.chartOptions, state: plan.intent === "overview" ? "議題概覽" : "議題分析" });
 			return pageWithPhoto(built.page, cover);
 		}
 	});

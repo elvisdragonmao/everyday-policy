@@ -76,7 +76,7 @@ export async function listQuestionPages(db: Pool, query = "", category = "", lim
 	return rows.flatMap(row => storedPage(row)?.policy ?? []);
 }
 
-export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "question" | "aspect" | "intent" | "chartPreference">) {
+export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "question" | "aspect" | "intent" | "chartPreference" | "chartOptions">) {
 	const normalize = (text: string) =>
 		text
 			.normalize("NFKC")
@@ -84,6 +84,8 @@ export function questionPublicationKey(plan: Pick<ApiModels["PagePlan"], "questi
 			.replace(/[\s\p{P}]+/gu, "");
 	const identity = [normalize(plan.question), normalize(plan.aspect ?? ""), plan.intent];
 	if (plan.chartPreference) identity.push(plan.chartPreference);
+	const options = plan.chartOptions;
+	if (options && (options.varied || options.excluded.length || options.preferred.length > 1)) identity.push(JSON.stringify([options.preferred, [...options.excluded].sort(), options.varied]));
 	return "question:" + createHash("sha256").update(JSON.stringify(identity)).digest("hex");
 }
 

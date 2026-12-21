@@ -35,7 +35,7 @@ A message sent after a completed answer goes to `follow-up.md` first, with the `
 
 ## How analysis decides
 
-An explicit subject and aspect from separate user replies can establish a specific intention despite a low confidence score when both appear in the normalized issue and ambiguity is at most 1. At the choice limit, unresolved topics get a contextual text question. Chart preferences travel with the plan and are part of the publication key. The server then decides with these rules, in order (page-generation.md §2, §5 and §7). The first rule that applies wins:
+An explicit subject and aspect from separate user replies can establish a specific intention despite a low confidence score when both appear in the normalized issue and ambiguity is at most 1. After reviewAfterTurns (default 3), a new useful question still gets buttons. For an established subject, an explicit request for all aspects or a delegated choice can start an overview. Repeated questions do not count as useful. Chart preferences travel with the plan and are part of the publication key. The server then decides with these rules, in order (page-generation.md §2, §5 and §7). The first rule that applies wins:
 
 | Rule                 | When                                                                                                                 | Result                    |
 | -------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------- |
@@ -45,7 +45,6 @@ An explicit subject and aspect from separate user replies can establish a specif
 | `user_skipped`       | The topic is clear, and the user chose「直接幫我整理」                                                               | Generate                  |
 | `overview`           | The user explicitly wants an overview                                                                                | Generate an overview page |
 | `clear_and_fits`     | The topic meets the readiness checks above, load ≤ `maxLoadRatio`, coverage ≥ `minCoverage` and score < `broadScore` | Generate                  |
-| `turn_limit`         | The user has already answered `maxClarifyingTurns` questions                                                         | Generate with assumptions |
 | `useful_question`    | Question utility ≥ `minQuestionUtility`                                                                              | Ask the question          |
 | `no_useful_question` | None of the above                                                                                                    | Generate with assumptions |
 
@@ -55,7 +54,7 @@ How the inputs to those rules are computed:
 - **Load:** Σ cluster costs / `pageBudget`. Each cluster costs 1–3. A load above `maxLoadRatio` turns the page into an overview.
 - **Coverage:** min(1, 1 / load).
 - **Confidence:** the model's `intentConfidence`. It counts only when the model's own ambiguity rating agrees (≤ `maxAmbiguity`), so a self-reported confidence isn't trusted by itself.
-- **Question utility:** expected reduction − `questionFriction`. The friction is the same on every turn, so a later question is judged the same way as the first.
+- **Question utility:** expected reduction − `questionFriction`. After the review point the server charges twice the friction. A still-unresolved subject needs clarification even when utility is low.
 
 ## See the result of a change
 
@@ -274,4 +273,4 @@ What the server checks (`src/features/timeline/checks.ts`):
 
 ### Chart preferences
 
-Cards and pages accept pie, bar, line, scatter, gauge, funnel and radar preferences. Preferences yield to evidence. On full pages both scatter coordinates must occur in cited statistics. Gauge and radar require percentages, and funnels require nonincreasing counts. The writer must still verify units, pairing and cohort consistency. See `question-page.md` and `card-layout.md`.
+Cards and pages accept pie, bar, line, scatter, gauge, funnel and radar preferences. The plan retains the first chartPreference for existing consumers. chartOptions carries the ordered preferences, excluded kinds and variety request. Both drawing checks and page assembly reject excluded series. Preferences yield to evidence. On full pages both scatter coordinates must occur in cited statistics. Gauge and radar require percentages, and funnels require nonincreasing counts. The writer must still verify units, pairing and cohort consistency. See `question-page.md` and `card-layout.md`.

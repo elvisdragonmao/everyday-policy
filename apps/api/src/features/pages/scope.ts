@@ -17,11 +17,17 @@ import { searchQuestionPages } from "./store.js";
 import { searchPolicies } from "./tools.js";
 import { hasPolicyTopic, isGenerationCommand } from "./topic.js";
 
+import { chartOptions } from "./chart-options.js";
+export { chartPreference } from "./chart-options.js";
+
 type Input = ApiModels["AnalysisRequest"];
 type Result = ApiModels["AnalysisResult"];
 
 /** Choice that skips additional questions after the topic is established. */
 export const generateChoice = "__generate__";
+export const overviewChoice = "__overview__";
+const overviewLabel = "全部都想了解";
+const generateLabel = "直接幫我整理";
 
 const dimension = z.number().min(0);
 /** The tuning numbers, from prompts/scope-rules.json (explained in prompts/README.md). */
@@ -33,7 +39,7 @@ const rulesSchema = z.object({
 	maxAmbiguity: z.number().min(0).max(4),
 	maxLoadRatio: z.number().positive(),
 	minCoverage: z.number().min(0).max(1),
-	maxClarifyingTurns: z.number().int().min(0),
+	reviewAfterTurns: z.number().int().min(0),
 	minQuestionUtility: z.number(),
 	questionFriction: z.number().min(0)
 });
@@ -48,43 +54,53 @@ export type Rule = ApiModels["ScopeReport"]["rule"];
  * The model only estimates; it never decides by itself. Its self-reported confidence must agree with its own
  * ambiguity rating before a page is generated directly (section 7: do not trust an LLM's confidence alone).
  */
-export function decide(estimate: ScopeEstimate, context: { turns: number; forced: boolean; duplicate: boolean; confirmed?: boolean }, rules: ScopeRules) {
+export function decide(
+	estimate: ScopeEstimate,
+	context: { turns: number; forced: boolean; duplicate: boolean; confirmed?: boolean; anchored?: boolean; overview?: boolean; repeated?: boolean },
+	rules: ScopeRules
+) {
 	const totalWeight = Object.values(rules.weights).reduce((sum, weight) => sum + weight, 0) || 1;
 	const score = (100 / totalWeight) * Object.entries(rules.weights).reduce((sum, [name, weight]) => sum + (weight * estimate.dimensions[name as keyof ScopeRules["weights"]]) / 4, 0);
 	const load = estimate.clusters.reduce((sum, cluster) => sum + cluster.cost, 0) / rules.pageBudget;
 	// Share of the needed clusters' information cost one page can hold, computed rather than taken from the model.
 	const coverage = load > 0 ? Math.min(1, 1 / load) : 1;
 	const options = new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean));
-	const askable = Boolean(estimate.clarification.question.trim()) && options.size >= 2;
-	// U(q) = G(q) - λF(q): one multiple-choice question has the same friction on every turn.
-	const utility = askable ? estimate.clarification.expectedReduction - rules.questionFriction : 0;
-
+	const askable = !context.repeated && Boolean(estimate.clarification.question.trim()) && options.size >= 2;
+	// After the review point only spend another turn on a high-value question.
+	const review = context.turns >= rules.reviewAfterTurns;
+	const utility = askable ? estimate.clarification.expectedReduction - rules.questionFriction * (review ? 2 : 1) : 0;
+	const useful = askable && utility + Number.EPSILON >= rules.minQuestionUtility;
+	const grounded = hasPolicyTopic(estimate.title) && hasPolicyTopic(estimate.normalizedIssue);
+	const clear = estimate.dimensions.ambiguity <= rules.maxAmbiguity;
+	const focus = estimate.clarification.focus;
+	const established = grounded && context.anchored === true && focus !== "subject" && (clear || focus === "aspect");
+	const overview = estimate.intent === "overview" || context.overview === true;
 	const ready =
-		estimate.intent !== "unspecified" &&
-		(estimate.intentConfidence >= rules.minIntentConfidence || (context.confirmed === true && estimate.intent === "specific" && estimate.dimensions.ambiguity <= 1)) &&
-		estimate.dimensions.ambiguity <= rules.maxAmbiguity &&
-		hasPolicyTopic(estimate.title) &&
-		hasPolicyTopic(estimate.normalizedIssue);
+		(grounded &&
+			clear &&
+			focus !== "subject" &&
+			((estimate.intent !== "unspecified" && estimate.intentConfidence >= rules.minIntentConfidence) ||
+				(context.confirmed === true && estimate.intent === "specific" && estimate.dimensions.ambiguity <= 1))) ||
+		(established && (context.forced || overview || context.repeated || (review && !useful)));
 	const checks: [Rule, boolean, Decision][] = [
 		["not_relevant", !estimate.relevant, "no_match"],
 		["needs_topic", !ready, "clarify"],
 		["duplicate", context.duplicate, "duplicate"],
 		["user_skipped", context.forced, "generate"],
-		["overview", estimate.intent === "overview", "generate"],
+		["overview", overview, "generate"],
 		["clear_and_fits", load <= rules.maxLoadRatio && coverage >= rules.minCoverage && score < rules.broadScore, "generate"],
-		["turn_limit", context.turns >= rules.maxClarifyingTurns, "generate"],
-		["useful_question", askable && utility >= rules.minQuestionUtility, "clarify"],
+		["useful_question", useful, "clarify"],
 		["no_useful_question", true, "generate"]
 	];
 	const [rule, , decision] = checks.find(([, applies]) => applies)!;
 	// A broad page that is generated anyway becomes an overview of the sub-issues.
-	const intent: "analysis" | "overview" = estimate.intent === "overview" || load > rules.maxLoadRatio ? "overview" : "analysis";
+	const intent: "analysis" | "overview" = overview || load > rules.maxLoadRatio ? "overview" : "analysis";
 	const round = (value: number, places = 2) => Math.round(value * 10 ** places) / 10 ** places;
 	return {
 		decision,
 		intent,
-		canSkip: ready && estimate.relevant,
-		canAsk: askable && context.turns < rules.maxClarifyingTurns,
+		canSkip: (ready || established) && estimate.relevant,
+		canAsk: askable,
 		report: {
 			score: round(score, 1),
 			loadRatio: round(load),
@@ -104,7 +120,7 @@ export function activeInquiry(history: NonNullable<Input["context"]>) {
 }
 
 type History = NonNullable<Input["context"]>;
-const genericAnswer = /^(其他|不知道|不確定|都可以|都好|對啊?|是的?|好啊?|沒錯|隨便|以上皆是|就是剛才那個)[。！!？?]*$/;
+const genericAnswer = /^(其他|隨便看看|都行|不知道|不確定|都可以|都好|對啊?|是的?|好啊?|沒錯|隨便|以上皆是|就是剛才那個)[。！!？?]*$/;
 const normalize = (text: string) => text.normalize("NFKC").replace(/[\s\p{P}]+/gu, "");
 
 /** Require two distinct pieces of user evidence. An assistant suggestion alone never counts. */
@@ -120,54 +136,46 @@ export function confirmedFocus(estimate: ScopeEstimate, words: string[]) {
 	return answers.slice(0, focus).some(word => word.length >= 2 && !genericAnswer.test(word) && topic.includes(word) && !aspect.includes(word));
 }
 
-const formats: Record<string, NonNullable<ApiModels["PagePlan"]["chartPreference"]>> = {
-	圓餅圖: "pie",
-	餅圖: "pie",
-	環狀圖: "pie",
-	甜甜圈圖: "pie",
-	長條圖: "bar",
-	柱狀圖: "bar",
-	條形圖: "bar",
-	折線圖: "line",
-	趨勢圖: "line",
-	散佈圖: "scatter",
-	散布圖: "scatter",
-	散點圖: "scatter",
-	儀表圖: "gauge",
-	儀表板圖: "gauge",
-	漏斗圖: "funnel",
-	雷達圖: "radar",
-	蜘蛛網圖: "radar"
-};
-const formatPattern = new RegExp(
-	`(不要|不用|不想|取消|無需)?(?:再|用|看|畫|顯示|使用|呈現|幫我|\\s)*(${Object.keys(formats).join("|")}|圖表|\\b(?:pie|bar|line|scatter|gauge|funnel|radar)\\s*(?:chart|plot)\\b)`,
-	"gi"
-);
-export function chartPreference(words: string[]): ApiModels["PagePlan"]["chartPreference"] {
-	let preferred: ApiModels["PagePlan"]["chartPreference"];
-	for (const text of words) {
-		for (const match of text.matchAll(formatPattern)) {
-			const name = match[2]!.toLowerCase();
-			const kind = formats[name] ?? Object.values(formats).find(value => name.startsWith(value));
-			if (match[1]) {
-				if (!kind || kind === preferred) preferred = undefined;
-			} else if (kind) preferred = kind;
-		}
-	}
-	return preferred;
+const allAnswer = /^(?:就|我|我想|想)?(?:都來(?:一)?點|都可以|都行|都好|隨便|以上皆是|都要|全都看看|全部|全部都想了解|全部都要|都想了解|都想看|全都要|都看看|都幫我看看|整體的)$/;
+function requestsOverview(text: string) {
+	return (
+		!/(?:不想|不要|不用)(?:看|了解)?(?:整體|全部|概覽)/.test(text) &&
+		(allAnswer.test(normalize(text)) ||
+			/整體的|整體(?:性|分析|概覽|了解|來看|友善)|整體都|全部都看|全都想看|整體政策|都幫我看|都來點|全部都想|都想了解|各個面向|全面了解|整體看|政策概覽|友善程度/.test(text))
+	);
 }
 
-export function contextualQuestion(estimate: ScopeEstimate, history: History, words: string[]) {
-	const prompt = estimate.clarification.question.trim();
-	const repeated = history.some(turn => turn.role === "assistant" && turn.text.includes(prompt));
-	const topic = words.findLast(word => word.length >= 2 && word.length <= 32 && !genericAnswer.test(word));
-	if (prompt && !repeated) return prompt;
-	if (repeated && topic && history.some(turn => turn.role === "assistant" && turn.text.includes(`關於「${topic}」`))) {
-		const choices = estimate.clarification.options.filter(Boolean).slice(0, 2);
-		if (choices.length === 2) return `你比較在意「${choices[0]}」還是「${choices[1]}」？也可以補充其他方向。`;
-	}
-	if (topic) return `關於「${topic}」，你最想弄清楚哪一點？只要補充這一點就好。`;
-	return "你現在最想解決哪個問題？可以只說一個關鍵字。";
+// Low confidence can only be overridden by a subject in the user's own words.
+// Strip generic instructions and format requests before comparing with the proposed subject.
+function subjectWords(text: string) {
+	return normalize(text).replace(
+		/公共政策|政策|有沒有|我想知道|我想|想要|想了解|我只是|相關|規定|整體|台灣|臺灣|現在|哪些|什麼|幫我|都可以|全部|都來點|看看|數據|統計|各種|圖表|長條圖|圓餅圖|折線圖|友善程度|問題|議題|事情|一些|關於/g,
+		""
+	);
+}
+function userSubject(estimate: ScopeEstimate, words: string[]) {
+	const subject = subjectWords(estimate.title + " " + estimate.normalizedIssue).replaceAll(subjectWords(estimate.aspect), "");
+	return words.some(word => {
+		if (genericAnswer.test(normalize(word)) || allAnswer.test(normalize(word)) || isGenerationCommand(word)) return false;
+		const text = subjectWords(word);
+		for (let i = 0; i + 1 < text.length; i++) if (subject.includes(text.slice(i, i + 2))) return true;
+		return false;
+	});
+}
+function repeatedQuestion(estimate: ScopeEstimate, history: History) {
+	const question = normalize(estimate.clarification.question);
+
+	return (
+		estimate.clarification.repeated === true ||
+		history.some(turn => {
+			if (turn.role !== "assistant") return false;
+			const earlier = normalize(turn.text);
+			if (question === earlier) return true;
+			if (estimate.clarification.focus === "detail" || estimate.clarification.focus === "subject") return false;
+			const scopeQuestion = /(?:想|在意|關心).{0,8}哪(?:一)?(?:種|類|個)?(?:方面|面向|規範|規定|方向|部分)/;
+			return scopeQuestion.test(question) && scopeQuestion.test(earlier);
+		})
+	);
 }
 
 const bereavementTopics = new Map([
@@ -188,7 +196,7 @@ export function guideBereavement(estimate: ScopeEstimate, description: string, h
 		intent: "unspecified",
 		intentConfidence: 0.3,
 		dimensions: { ...estimate.dimensions, ambiguity: 4 },
-		clarification: { ...(topic ?? { question: "你現在比較想先了解哪一件事？", options: [...bereavementTopics.keys()] }), expectedReduction: 0.7 }
+		clarification: { focus: "detail", repeated: false, ...(topic ?? { question: "你現在比較想先了解哪一件事？", options: [...bereavementTopics.keys()] }), expectedReduction: 0.7 }
 	};
 }
 
@@ -203,7 +211,14 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	const description = isControl ? "" : input.description.trim();
 	const forced = isControl || answers.includes(generateChoice);
 	const history = activeInquiry(input.context ?? []).filter(turn => turn.role !== "user" || !isGenerationCommand(turn.text));
-	const query = [description, ...answers.filter(answer => answer !== generateChoice), ...history.filter(turn => turn.role === "user").map(turn => turn.text)].join(" ").trim();
+	const conversation = description ? [...history, { role: "user" as const, text: description }] : history;
+	const words = conversation.filter(turn => turn.role === "user").map(turn => turn.text);
+	const overviewRequested = answers.includes(overviewChoice) || requestsOverview(description);
+	const query = [...new Set([...words, ...answers.filter(answer => answer !== generateChoice && answer !== overviewChoice)])]
+		.filter(word => !allAnswer.test(normalize(word)) && !genericAnswer.test(normalize(word)))
+		.reverse()
+		.join(" ")
+		.trim();
 	const topicPrompt = "你可以先說一件想了解的事，例如遇到什麼狀況，或想查哪項補助、資格或辦理方式。";
 	if (!query && !input.image) return { state: "clarify", reply: topicPrompt, policies: [] };
 
@@ -216,10 +231,10 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	];
 
 	const [choice, prompt, rules] = await Promise.all([choiceFor(db, "analysis"), readPrompt("analysis.md", { categories: policyCategories.join("、") }), readScopeRules()]);
-	const conversation = description ? [...history, { role: "user" as const, text: description }] : history;
-	const words = conversation.filter(turn => turn.role === "user").map(turn => turn.text);
+
 	const turns = history.filter(turn => turn.role === "assistant" && turn.state === "clarify").length;
-	const preferred = chartPreference(words);
+	const charts = chartOptions(words);
+	const preferred = charts?.preferred[0];
 	const raw = await runNative(
 		choice.provider,
 		prompt.text +
@@ -227,7 +242,9 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 			JSON.stringify({
 				conversation,
 				generationRequested: forced,
-				clarificationLimitReached: turns >= rules.maxClarifyingTurns,
+				overviewRequested,
+				chartOptions: charts,
+				reviewClarification: turns >= rules.reviewAfterTurns,
 				chartPreference: preferred,
 				candidatePolicies: policies.map(({ id, name, summary }) => ({ id, name, summary: summary ?? "" })),
 				existingPages: existing
@@ -240,22 +257,46 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 
 	const candidateIds = new Set(policies.map(policy => policy.id));
 	const clusters = estimate.clusters.map(cluster => ({ ...cluster, policyIds: cluster.policyIds.filter(id => candidateIds.has(id)) }));
-	const duplicate = preferred ? undefined : cards.get(estimate.duplicateOf.trim());
+
 	const matching = pickPages(cards, [estimate.duplicateOf, ...estimate.matchingPageIds]);
 	const confirmed = turns > 0 && confirmedFocus(estimate, words);
-	const { decision, intent, canSkip, canAsk, report: scope } = decide({ ...estimate, clusters }, { turns, forced, confirmed, duplicate: Boolean(duplicate) }, rules);
-	await writeTrace("analysis-decision", { promptVersion: prompt.version, rules, conversation, turns, forced, estimate, decision, scope });
+	const anchored = userSubject(estimate, words);
+	const repeated = repeatedQuestion(estimate, history);
+	const delegated = turns > 0 && /^(?:不確定|不知道|你決定|你幫我選)$/.test(normalize(description)) && anchored && estimate.clarification.focus === "aspect";
+	const overview = overviewRequested || delegated || (anchored && repeated && !confirmed && !forced && estimate.intent === "unspecified");
+	const duplicate = charts || overview ? undefined : cards.get(estimate.duplicateOf.trim());
+	const clarification = {
+		...estimate.clarification,
+		options: [
+			...new Set(
+				estimate.clarification.options
+					.map(option => option.trim())
+					.filter(option => option && ![overviewLabel, generateLabel, overviewChoice, generateChoice].includes(option) && !allAnswer.test(normalize(option)))
+			)
+		]
+	};
+	const {
+		decision,
+		intent,
+		canSkip,
+		canAsk,
+		report: scope
+	} = decide({ ...estimate, clusters, clarification }, { turns, forced, confirmed, anchored, overview, repeated, duplicate: Boolean(duplicate) }, rules);
+	await writeTrace("analysis-decision", { promptVersion: prompt.version, rules, conversation, turns, forced, anchored, overview, repeated, estimate, decision, scope });
 
 	if (decision === "no_match") return { state: "no_match", reply: estimate.reply.trim() || undefined, policies: [], scope };
 	if (decision === "clarify") {
-		if (!canAsk) return { state: "clarify", reply: contextualQuestion(estimate, history, words), policies: [], scope };
-		const options = [...new Set(estimate.clarification.options.map(option => option.trim()).filter(Boolean))].slice(0, 5);
-		const choices = options.map(option => ({ id: option, label: option }));
-		if (canSkip) choices.push({ id: generateChoice, label: "直接幫我整理" });
+		if (!canAsk) {
+			const topic = words.findLast(word => !genericAnswer.test(normalize(word)) && !allAnswer.test(normalize(word)) && word.length <= 20);
+			const reply = (!repeated && clarification.question.trim()) || (topic ? `你提到「${topic}」，可以舉一個相關的生活情境嗎？` : topicPrompt);
+			return { state: "clarify", reply, policies: [], scope };
+		}
+		const choices = clarification.options.map(label => ({ id: label, label }));
+		if (canSkip) choices.push({ id: overviewChoice, label: overviewLabel }, { id: generateChoice, label: generateLabel });
 		return {
 			state: "clarify",
 			reply: estimate.reply.trim() || undefined,
-			question: { prompt: estimate.clarification.question.trim(), choices },
+			question: { prompt: clarification.question.trim(), choices },
 			policies: [],
 			scope
 		};
@@ -264,10 +305,16 @@ export async function analyzeScope(db: Pool, catalog: Catalog, input: Input, sig
 	const policyIds = [...new Set(clustered.length ? clustered : policies.slice(0, 5).map(policy => policy.id))].slice(0, 12);
 	return {
 		state: decision === "duplicate" ? "results" : "generate",
-		reply: confirmed && estimate.intentConfidence < rules.minIntentConfidence ? `我會先整理「${estimate.title.trim()}」的相關資料。` : reply,
+		reply:
+			intent === "overview"
+				? "我會從幾個相關面向整理，並說明官方資料能回答到哪裡。"
+				: forced || estimate.intentConfidence < rules.minIntentConfidence || repeated
+					? `我會先整理「${estimate.title.trim()}」的相關資料。`
+					: reply,
 		policies: matching,
 		plan: {
 			...(preferred ? { chartPreference: preferred } : {}),
+			...(charts ? { chartOptions: charts } : {}),
 			title: estimate.title.trim().slice(0, 120),
 			question: estimate.normalizedIssue.trim().slice(0, 300),
 			...(estimate.aspect.trim() ? { aspect: estimate.aspect.trim() } : {}),

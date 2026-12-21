@@ -62,3 +62,53 @@ test("reject misleading chart shapes before publication", () => {
 	expect(validChartShape(scatter)).toBe(false);
 	expect(validChartShape({ ...scatter, xAxisLabel: "年齡", points: scatter.points.map((p, i) => ({ ...p, xValue: i + 25 })) })).toBe(true);
 });
+
+import { checkPicture } from "./card-tools.js";
+import { chartOptions } from "./chart-options.js";
+
+test("multiple formats, exclusions and reversals survive clarification", async () => {
+	expect(chartOptions(["長條圖以外的各種圖表", "都可以"])).toEqual({ preferred: [], excluded: ["bar"], varied: true });
+	expect(chartOptions(["不要長條圖和雷達圖，優先使用圓餅圖和折線圖"])).toEqual({ preferred: ["pie", "line"], excluded: ["bar", "radar"], varied: false });
+	expect(chartOptions(["除了長條圖，其他都可以", "改用長條圖"])).toEqual({ preferred: ["bar"], excluded: [], varied: false });
+	expect(chartOptions(["不同類型的圖表"])).toMatchObject({ varied: true });
+	const words = { topic: "預算", figure: "支出", point: "比較", detail: "" };
+	const options = chartOptions(["長條圖以外的各種圖表"])!;
+	expect(planCards([{ words, evidence: "", visual: "bar" }], undefined, options)[0]?.visual).not.toBe("bar");
+	const picture = JSON.stringify({ type: "chart", width: 300, height: 140, option: { series: [{ type: "bar", data: [2, 1] }] } });
+	const result = await checkPicture(words, picture, options.excluded);
+	expect(result.problems.join()).toContain("排除 bar");
+});
+
+import type { Pool } from "pg";
+import { assemblePage } from "./assemble.js";
+test("page assembly drops an excluded chart even when the source contains its numbers", async () => {
+	const db = { query: async (sql: string) => ({ rows: sql.includes("FROM statistic") ? [{ number: "50" }] : [{ id: "1", title: "統計", url: "https://example.gov.tw" }] }) } as unknown as Pool;
+	const chart = {
+		title: "測試",
+		sourceIds: ["1"],
+		unit: "%",
+		points: [
+			{ label: "甲", value: 50 },
+			{ label: "乙", value: 50 }
+		]
+	};
+	const { page, removed } = await assemblePage(
+		db,
+		"123",
+		{
+			title: "政策預算",
+			category: "醫療健康",
+			summary: [{ text: "測試", sourceIds: ["1"] }],
+			background: [],
+			schemes: [],
+			relatedPolicyIds: [],
+			backgroundCharts: [
+				{ ...chart, kind: "bar" },
+				{ ...chart, kind: "pie", title: "占比" }
+			]
+		},
+		{ asOf: "2026-01-01", state: "議題概覽", chartOptions: chartOptions(["除了長條圖以外的多種圖表"]) }
+	);
+	expect(page.backgroundCharts.map(chart => chart.kind)).toEqual(["pie"]);
+	expect(removed.charts).toEqual(["測試"]);
+});

@@ -19,14 +19,14 @@ export async function checkRenderer() {
 }
 
 /** Build one card around its picture and find everything wrong with it: its JSON, names and classes, then how it renders. */
-export async function checkPicture(words: CardWords, picture: string): Promise<{ canvas?: Canvas; problems: string[] }> {
+export async function checkPicture(words: CardWords, picture: string, excluded?: string[]): Promise<{ canvas?: Canvas; problems: string[] }> {
 	try {
 		JSON.parse(picture);
 	} catch (error) {
 		return { problems: [`picture 不是正確的 JSON：${error instanceof Error ? error.message : String(error)}`] };
 	}
 	const chars = [...Object.values(words).join("")].length;
-	const built = await buildCanvas(cardLayout(words, picture), { maxChars: chars + pictureChars });
+	const built = await buildCanvas(cardLayout(words, picture), { maxChars: chars + pictureChars, excluded });
 	if (!built.ok) return { problems: built.problems };
 	const [rendered] = await checkCanvases([built.canvas]);
 	return { canvas: built.canvas, problems: rendered! };
@@ -62,8 +62,8 @@ export function cardToolDefinitions(directory: string | undefined) {
 			run: async (_db: unknown, input: Record<string, unknown>) => {
 				if (!directory) throw new Error("check_card needs POLICY_TOOL_DIR");
 				const picture = String(input.picture ?? "");
-				const words = JSON.parse(await readFile(cardWordsFile(directory), "utf8")) as CardWords;
-				const { problems } = await checkPicture(words, picture);
+				const { excluded, ...words } = JSON.parse(await readFile(cardWordsFile(directory), "utf8")) as CardWords & { excluded?: string[] };
+				const { problems } = await checkPicture(words, picture, excluded);
 				const layoutId = `L${++checked}`;
 				await writeFile(checkedPictureFile(directory, layoutId), JSON.stringify({ picture, problems } satisfies CheckedPicture));
 				return problems.length ? { ok: false, layoutId, problems } : { ok: true, layoutId };

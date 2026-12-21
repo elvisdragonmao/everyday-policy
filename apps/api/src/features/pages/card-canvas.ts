@@ -92,13 +92,14 @@ async function classCss(classes: string[]) {
 	return { css, unknown };
 }
 
-function chartProblems(option: Record<string, unknown>, where: string) {
+function chartProblems(option: Record<string, unknown>, where: string, excluded: string[] = []) {
 	const problems: string[] = [];
 	for (const key of Object.keys(option)) if (!chartKeys.has(key)) problems.push(`${where}：ECharts 選項 ${key} 不能用，只能用 ${[...chartKeys].join("、")}`);
 	const series = Array.isArray(option.series) ? option.series : option.series ? [option.series] : [];
 	if (!series.length) problems.push(`${where}：ECharts 選項需要 series`);
 	for (const item of series) {
 		const type = (item as { type?: unknown })?.type;
+		if (typeof type === "string" && excluded.includes(type)) problems.push(`${where}：使用者已排除 ${type}，請更換圖表或改用圖示說明。`);
 		if (!chartTypes.includes(type as (typeof chartTypes)[number])) problems.push(`${where}：沒有 ${String(type)} 這種圖表，series.type 只能是 ${chartTypes.join("、")}`);
 	}
 	const text = JSON.stringify(option);
@@ -120,7 +121,7 @@ function drawChart(node: Extract<Node, { type: "chart" }>) {
  * Parse and render one card's layout (a JSON string). Problems are written for the model: what is wrong,
  * where (a node path such as 0.1.2 counts children from the root box), and what is allowed instead.
  */
-export async function buildCanvas(layout: string, options: { maxChars?: number } = {}): Promise<Built> {
+export async function buildCanvas(layout: string, options: { maxChars?: number; excluded?: string[] } = {}): Promise<Built> {
 	const maxChars = options.maxChars ?? Infinity;
 	if (layout.length > limits.layoutChars) return { ok: false, problems: [`版面 JSON 太長（${layout.length} 字元，上限 ${limits.layoutChars}）`] };
 	let json: unknown;
@@ -157,7 +158,7 @@ export async function buildCanvas(layout: string, options: { maxChars?: number }
 					}`
 				);
 		}
-		if (node.type === "chart") problems.push(...chartProblems(node.option, `節點 ${path}`));
+		if (node.type === "chart") problems.push(...chartProblems(node.option, `節點 ${path}`, options.excluded));
 		if (node.type === "box") node.children.forEach((child, index) => visit(child, `${path}.${index}`, depth + 1));
 	};
 	visit(root, "0", 1);

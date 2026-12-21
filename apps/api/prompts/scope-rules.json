@@ -6,7 +6,7 @@
 	"maxAmbiguity": 2,
 	"maxLoadRatio": 1,
 	"minCoverage": 0.8,
-	"maxClarifyingTurns": 3,
+	"reviewAfterTurns": 3,
 	"minQuestionUtility": 0.2,
 	"questionFriction": 0.1
 }
