@@ -6,11 +6,16 @@
  */
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { buildCanvas, canvasSize, cardLayout, pictureChars, pictureNode, type Canvas, type CardWords } from "./card-canvas.js";
+import { buildCanvas, canvasSize, cardLayout, pictureChars, pictureNode, plainPicture, type Canvas, type CardWords } from "./card-canvas.js";
 import { checkCanvases, closeCardBrowser } from "./card-check.js";
 
 /** The words of the card being drawn, for check_card. */
 export const cardWordsFile = (directory: string) => join(directory, "card.json");
+
+export async function checkRenderer() {
+	const result = await checkPicture({ topic: "排版測試", figure: "3", point: "測試字卡", detail: "測試用文字" }, plainPicture);
+	if (!result.canvas || result.problems.length) throw new Error("Renderer probe card failed");
+}
 
 /** Build one card around its picture and find everything wrong with it: its JSON, names and classes, then how it renders. */
 export async function checkPicture(words: CardWords, picture: string): Promise<{ canvas?: Canvas; problems: string[] }> {

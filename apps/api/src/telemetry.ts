@@ -3,17 +3,18 @@ import { randomBytes } from "node:crypto";
 import { createServer } from "node:http";
 import { Counter, Histogram, Registry } from "prom-client";
 import type { readConfig } from "./config.js";
+import { context, diagnose, eventWriter, type Context, type LogEvent } from "./diagnostics.js";
+import { operationalMetrics } from "./operational-metrics.js";
 
-type Failure = { code: string; stage?: string };
-type ErrorEvent = Failure & { error_id: string; method: string; route: string; status: number; duration_ms: number };
+type Failure = { code: string; stage?: string } & Partial<ReturnType<typeof diagnose>>;
 const failures = new WeakMap<FastifyReply, Failure>();
 const outcomes = ["success", "error", "cancelled"] as const;
 const investigationKinds = ["server", "stream"] as const;
 const tracked = (route: string) => /^\/api\/(?!health(?:\/|$)|admin(?:\/|$)|crawler(?:\/|$))[^*]+$/.test(route);
 export const requestId = () => "ep-" + randomBytes(12).toString("hex");
 
-export function markFailure(reply: FastifyReply, code: string, stage?: string) {
-	failures.set(reply, { code, stage });
+export function markFailure(reply: FastifyReply, code: string, stage?: string, error?: unknown) {
+	failures.set(reply, { code, stage, ...(error === undefined ? {} : diagnose(error)) });
 	return reply.request.id;
 }
 
@@ -47,30 +48,22 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 		buckets: [0.025, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60, 120, 300],
 		registers: [registry]
 	});
-	const target = config.OBSERVABILITY_LOKI_URL && new URL("/loki/api/v1/push", config.OBSERVABILITY_LOKI_URL);
-	let queued: [string, string][] = [];
-	let inFlight = false;
-	let timestamp = 0n;
-
-	async function push() {
-		if (!target || inFlight || !queued.length) return;
-		inFlight = true;
-		const batch = queued.splice(0, 100);
-		try {
-			const response = await fetch(target, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ streams: [{ stream: { service: "everyday-policy", level: "error" }, values: batch }] }),
-				signal: AbortSignal.timeout(3000)
-			});
-			if (!response.ok) throw new Error("Loki HTTP " + response.status);
-		} catch {
-			queued = [...batch, ...queued].slice(-500);
-			app.log.warn({ queued: queued.length }, "Error telemetry delivery pending");
-		} finally {
-			inFlight = false;
-		}
-	}
+	const metrics = operationalMetrics(registry);
+	const spool = config.OBSERVABILITY_LOG_DIR
+		? eventWriter(config.OBSERVABILITY_LOG_DIR, () => {
+				metrics.dropped.inc();
+				app.log.warn("Structured event write failed");
+			})
+		: undefined;
+	const write = (row: LogEvent) => {
+		metrics.observe(row);
+		spool?.write(row);
+		if (row.level === "error") app.log.error(row, "Operation failed");
+	};
+	app.addHook("onClose", async () => {
+		await spool?.flush();
+	});
+	app.addHook("onReady", async () => write({ level: "info", event: "service_started" }));
 
 	app.addHook("onRoute", route => {
 		if (!tracked(route.url)) return;
@@ -79,18 +72,20 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 			for (const kind of investigationKinds) investigations.inc({ method, route: route.url, kind }, 0);
 		}
 	});
-	app.addHook("onRequest", async (request, reply) => {
+	app.addHook("onRequest", (request, reply, done) => {
 		reply.header("x-request-id", request.id);
 		const route = request.routeOptions.url ?? "";
-		if (!tracked(route)) return;
+		if (!tracked(route)) return done();
+		const ids: Context = { write, route, method: request.method, request_id: request.id };
+		const core = request.method === "POST" && ["/api/analysis", "/api/digests", "/api/pages"].includes(route);
+		if (core) write({ route, method: request.method, request_id: request.id, event: "http_started", level: "info" });
 		const start = performance.now();
 		let recorded = false;
-		function finish() {
+		function finish(finished: boolean) {
 			if (recorded) return;
 			recorded = true;
 			const status = reply.raw.statusCode;
 			const failure = failures.get(reply);
-			const finished = reply.raw.writableFinished;
 			const outcome = finished ? (status >= 400 || failure ? "error" : "success") : "cancelled";
 			const durationMs = Math.round(performance.now() - start);
 			const labels = { method: request.method, route, outcome };
@@ -101,32 +96,32 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 			}
 			count.inc(labels);
 			duration.observe(labels, durationMs / 1000);
-			if (outcome !== "error") return;
-			const event: ErrorEvent = { error_id: request.id, method: request.method, route, status, duration_ms: durationMs, ...(failure ?? { code: "http_" + status }) };
-			request.log.warn(event, "Public API request failed");
-			if (!target) return;
-			const now = BigInt(Date.now()) * 1_000_000n;
-			timestamp = now > timestamp ? now : timestamp + 1n;
-			if (queued.length === 500) queued.shift();
-			queued.push([timestamp.toString(), JSON.stringify(event)]);
+			if (!core && outcome !== "error") return;
+			const level = outcome !== "error" || status === 401 ? "info" : status >= 400 && status < 500 ? "warn" : "error";
+			write({
+				route,
+				method: request.method,
+				request_id: request.id,
+				job_id: ids.job_id,
+				task: ids.task,
+				event: "http_finished",
+				level,
+				status,
+				outcome,
+				duration_ms: durationMs,
+				...(outcome === "error" ? { error_id: request.id, ...(failure ?? { code: "http_" + status }) } : {})
+			});
 		}
-		reply.raw.once("finish", finish);
-		reply.raw.once("close", finish);
+		reply.raw.once("finish", () => finish(true));
+		reply.raw.once("close", () => finish(reply.raw.writableFinished));
+		context.run(ids, done);
 	});
 	app.addHook("onSend", async (request, reply, body) => {
 		if (reply.statusCode >= 400) reply.header("x-error-id", request.id);
 		return body;
 	});
 
-	if (target) {
-		const interval = setInterval(() => void push(), 2000);
-		interval.unref();
-		app.addHook("onClose", async () => {
-			clearInterval(interval);
-			await push();
-		});
-	}
-	if (!config.OBSERVABILITY_METRICS_PORT) return;
+	if (!config.OBSERVABILITY_METRICS_PORT) return { metrics, write };
 	const port = config.OBSERVABILITY_METRICS_PORT;
 	const server = createServer(async (request, response) => {
 		if (request.method !== "GET" || request.url !== "/metrics") {
@@ -147,4 +142,5 @@ export async function registerTelemetry(app: FastifyInstance, config: ReturnType
 	app.addHook("onClose", async () => {
 		await new Promise<void>(resolve => server.close(() => resolve()));
 	});
+	return { metrics, write };
 }

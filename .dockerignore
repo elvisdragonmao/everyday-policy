@@ -1,4 +1,10 @@
-.git
+.git/**
+!.git/HEAD
+!.git/refs/
+.git/refs/**
+!.git/refs/heads/
+.git/refs/heads/**
+!.git/refs/heads/main
 .env
 .env.*
 **/node_modules

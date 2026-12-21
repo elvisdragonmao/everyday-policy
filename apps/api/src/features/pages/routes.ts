@@ -2,6 +2,7 @@ import type { S3Client } from "@aws-sdk/client-s3";
 import { isPolicyCategory } from "@everyday-policy/contracts";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { Pool } from "pg";
+import { context, observeTask, progress, record } from "../../diagnostics.js";
 import { markFailure } from "../../telemetry.js";
 import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
@@ -49,6 +50,7 @@ async function stream(request: FastifyRequest, reply: FastifyReply, work: (signa
 	reply.raw.writeHead(200, { "content-type": "application/x-ndjson; charset=utf-8", "cache-control": "no-store", "x-accel-buffering": "no", "x-request-id": request.id });
 	let stage: GenerationEvent["stage"] = "policies";
 	const send = (event: GenerationEvent) => {
+		if (event.stage && request.routeOptions.url === "/api/pages") progress(event.stage);
 		stage = event.stage ?? stage;
 		if (!reply.raw.destroyed && !reply.raw.writableEnded) reply.raw.write(JSON.stringify(event) + "\n");
 	};
@@ -64,8 +66,7 @@ async function stream(request: FastifyRequest, reply: FastifyReply, work: (signa
 		send({ type: "done", ...done });
 	} catch (error) {
 		if (!controller.signal.aborted) {
-			request.log.error({ err: error }, "Generation failed");
-			const errorId = markFailure(reply, error instanceof NativeRunError ? error.reason : "generation_failed", stage);
+			const errorId = markFailure(reply, error instanceof NativeRunError ? error.reason : "generation_failed", stage, error);
 			send({ type: "error", errorId, message: error instanceof NativeRunError ? failureMessages[error.reason] : "這次沒有生成成功，請再試一次" });
 		}
 	} finally {
@@ -96,7 +97,15 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean
 		const conversation = await readConversation(db, account.id, submitted.conversationId);
 		if (!conversation) return problem(reply, 404, "conversation_missing", "找不到這段對話");
 		const running = digestJobs.find(account.id, conversation.id, submitted.turn);
-		if (running) return stream(request, reply, (signal, send) => digestJobs.follow(running, signal, send));
+		if (running) {
+			const ids = context.getStore();
+			if (ids) {
+				ids.job_id = running.requestId;
+				ids.task = "digests";
+			}
+			record("task_joined", "info", { task: "digests" });
+			return stream(request, reply, (signal, send) => digestJobs.follow(running, signal, send));
+		}
 		if (conversation.revision !== submitted.revision) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
 		const turn = conversation.turns[submitted.turn];
 		const plan = turn && ["generate", "results"].includes(turn.result.state) ? turn.result.plan : undefined;
@@ -109,14 +118,27 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean
 			account.id,
 			conversation.id,
 			submitted.turn,
-			async (signal, report) => {
-				const exact = turn.result.state === "results" ? turn.result.policies[0] : undefined;
-				const page = exact && (await readPage(db, catalog, exact.id));
-				const digest = await writeDigest(db, { plan, messages: wordsFor(conversation.turns, submitted.turn), startingSources: page?.documents.slice(0, 12) }, { signal, report });
-				const revision = await attachDigest(db, account.id, conversation.id, digest, submitted.turn);
-				return revision ? { digest, revision } : undefined;
-			},
-			error => app.log.error({ err: error }, "Answer cards failed")
+			(signal, report) =>
+				observeTask("digests", signal, async () => {
+					const exact = turn.result.state === "results" ? turn.result.policies[0] : undefined;
+					const page = exact && (await readPage(db, catalog, exact.id));
+					const digest = await writeDigest(
+						db,
+						{ plan, messages: wordsFor(conversation.turns, submitted.turn), startingSources: page?.documents.slice(0, 12) },
+						{
+							signal,
+							report: event => {
+								if (event.stage) progress(event.stage === "checking" ? "card_rendering" : event.stage);
+								report(event);
+							}
+						}
+					);
+					progress("saving");
+					const revision = await attachDigest(db, account.id, conversation.id, digest, submitted.turn);
+					return revision ? { digest, revision } : undefined;
+				}),
+			undefined,
+			request.id
 		);
 		return stream(request, reply, (signal, send) => digestJobs.follow(job, signal, send));
 	});
@@ -142,13 +164,16 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean
 
 		running.add(account.id);
 		try {
-			await stream(request, reply, async (signal, send) => {
-				const id = await generateQuestionPage(db, plan, account.id, { signal, report: send, photoStorage, startingSources: turn?.digest?.documents });
-				const revision = conversation ? await attachGeneratedPage(db, account.id, conversation, pageKey(id), index) : undefined;
-				if (conversation && !revision) return;
-				if (!conversation) await db.query("INSERT INTO app_analysis (account_id, title, input, question_page_id) VALUES ($1, $2, 'text', $3)", [account.id, plan.title, id]);
-				return { pageId: pageKey(id), revision };
-			});
+			await stream(request, reply, (signal, send) =>
+				observeTask("pages", signal, async () => {
+					const id = await generateQuestionPage(db, plan, account.id, { signal, report: send, photoStorage, startingSources: turn?.digest?.documents });
+					progress("saving");
+					const revision = conversation ? await attachGeneratedPage(db, account.id, conversation, pageKey(id), index) : undefined;
+					if (conversation && !revision) return;
+					if (!conversation) await db.query("INSERT INTO app_analysis (account_id, title, input, question_page_id) VALUES ($1, $2, 'text', $3)", [account.id, plan.title, id]);
+					return { pageId: pageKey(id), revision };
+				})
+			);
 		} finally {
 			running.delete(account.id);
 		}

@@ -45,7 +45,7 @@ test("the notes are not shown, and the stored text holds every line of the card"
 const browser = Boolean(process.env.CHROMIUM_PATH) || existsSync("/Applications/Google Chrome.app");
 afterAll(() => closeCardBrowser());
 
-test.skipIf(!browser)("each card is drawn again with its problems, then falls back to a plain icon", async () => {
+test.skipIf(!browser)("each card is drawn again with its problems, then falls back to a plain icon", { timeout: 30000 }, async () => {
 	const broken = { picture: "{oops", problems: [] };
 	const seen: (string[] | undefined)[] = [];
 	const [canvas] = await drawCards([{ words: { topic: "退休後健保費", figure: "自付六成", point: "其他由政府負擔", detail: "" }, evidence: "" }], async (_, previous) => {

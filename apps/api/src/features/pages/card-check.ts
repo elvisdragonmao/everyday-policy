@@ -13,10 +13,14 @@ let browser: Promise<Browser> | undefined;
 
 function launch() {
 	const executablePath = process.env.CHROMIUM_PATH;
-	browser ??= chromium.launch(executablePath ? { executablePath, args: ["--no-sandbox"] } : { channel: "chrome" }).catch(error => {
-		browser = undefined;
-		throw error;
-	});
+	if (!browser) {
+		const opening = chromium.launch(executablePath ? { executablePath, timeout: 10000 } : { channel: "chrome" });
+		browser = opening;
+		const reset = () => {
+			if (browser === opening) browser = undefined;
+		};
+		void opening.then(instance => instance.once("disconnected", reset), reset);
+	}
 	return browser;
 }
 

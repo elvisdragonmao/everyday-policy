@@ -1,0 +1,39 @@
+// Only read the API's sanitized event spool. The container has no Docker socket.
+loki.source.file "policy" {
+  targets = [{ __path__ = "/events/*.jsonl", service = "everyday-policy" }]
+  forward_to = [loki.process.policy.receiver]
+
+  file_match {
+    enabled = true
+    sync_period = "3s"
+  }
+}
+
+loki.process "policy" {
+  stage.json {
+    expressions = { level = "level", time = "time" }
+    drop_malformed = true
+  }
+  stage.labels {
+    values = { level = "" }
+  }
+  stage.match {
+    selector = "{service=\"everyday-policy\",level!~\"info|warn|error\"}"
+    action = "drop"
+  }
+  stage.timestamp {
+    source = "time"
+    format = "RFC3339Nano"
+  }
+  stage.label_drop {
+    values = ["filename"]
+  }
+  forward_to = [loki.write.policy.receiver]
+}
+
+loki.write "policy" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+    max_backoff_retries = 20
+  }
+}

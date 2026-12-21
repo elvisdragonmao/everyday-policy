@@ -1,0 +1,31 @@
+groups:
+  - name: everyday-policy
+    interval: 30s
+    rules:
+      - alert: PolicyTargetDown
+        expr: up{job=~"everyday-policy|alloy|loki"} == 0
+        for: 1m
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.job }} 無法收集指標"
+      - alert: PolicyDependencyDown
+        expr: ep_dependency_up == 0
+        for: 30s
+        labels: { severity: critical }
+        annotations:
+          summary: "{{ $labels.component }} 健康檢查失敗"
+      - alert: PolicyTaskFailed
+        expr: sum by (task) (increase(ep_task_runs_total{outcome="error"}[10m])) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "{{ $labels.task }} 最近十分鐘出現失敗，請依工作編號查閱日誌"
+      - alert: PolicyTextFallback
+        expr: increase(ep_card_events_total{event="card_text_only"}[10m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "懶人包已降級為文字，請檢查圖卡與瀏覽器日誌"
+      - alert: PolicyLogDeliveryFailed
+        expr: increase(ep_log_write_failures_total[10m]) > 0 or increase(loki_write_dropped_entries_total{job="alloy"}[10m]) > 0
+        labels: { severity: critical }
+        annotations:
+          summary: "日誌寫入或傳送失敗，請檢查共用磁碟與 Alloy"
