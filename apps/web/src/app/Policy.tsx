@@ -328,7 +328,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 					</h1>
 				</div>
 				<div className="chips save-actions">
-					<LaterButton id={key} />
+					<LaterButton key={key} id={key} />
 					<button className="chip" type="button" aria-pressed={isFollowed} disabled={toggle.isPending} onClick={() => toggle.mutate()}>
 						<BookmarkSimpleIcon size={17} weight={isFollowed ? "fill" : "regular"} aria-hidden="true" />
 						{isFollowed ? "追蹤中" : "追蹤議題"}

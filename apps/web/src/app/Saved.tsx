@@ -1,5 +1,6 @@
 import { ClockIcon, XIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { Link, useNavigate } from "./motion";
@@ -30,24 +31,41 @@ function useSaveLater(id: string) {
 			const { response } = save ? await api.PUT("/api/read-later/{id}", options) : await api.DELETE("/api/read-later/{id}", options);
 			if (response.status === 401) {
 				navigate("/login", { state: { returnTo: pathname + search } });
-				return;
+				return false;
 			}
 			if (!response.ok) throw new Error("無法更新稍後探索");
+			return save;
 		},
 		onSuccess: () => cache.invalidateQueries({ queryKey: ["read-later"] })
 	});
 }
 
-/** Save a page, or a conversation turn whose page is not finished, to 稍後探索. */
+/**
+ * Save a page, or a conversation turn whose page is not finished, to 稍後探索.
+ * Once saved, the button confirms it and fades out. Removing an item is done in the saved list.
+ */
 export function LaterButton({ id }: { id: string }) {
+	const account = useAccount();
 	const later = useReadLater();
 	const save = useSaveLater(id);
-	const saved = later.data?.some(item => item.key === id) ?? false;
+	const [hidden, setHidden] = useState(false);
+	const added = save.data === true;
+	// Stay hidden when the item changes from the conversation turn to its finished page.
+	if (!hidden && save.isIdle && later.data?.some(item => item.key === id)) setHidden(true);
+	if (hidden || account.isPending || (account.data && later.isPending)) return null;
+	if (added) {
+		return (
+			<span className="chip later-button later-added" role="status" onAnimationEnd={() => setHidden(true)}>
+				<ClockIcon size={17} weight="fill" aria-hidden="true" />
+				已加入稍後探索
+			</span>
+		);
+	}
 	return (
 		<>
-			<button className="chip later-button" type="button" aria-pressed={saved} disabled={save.isPending} onClick={() => save.mutate(!saved)}>
-				<ClockIcon size={17} weight={saved ? "fill" : "regular"} aria-hidden="true" />
-				{saved ? "已加入稍後探索" : "稍後探索"}
+			<button className="chip later-button" type="button" disabled={save.isPending} onClick={() => save.mutate(true)}>
+				<ClockIcon size={17} aria-hidden="true" />
+				稍後探索
 			</button>
 			{save.isError && <p role="alert">{save.error.message}</p>}
 		</>

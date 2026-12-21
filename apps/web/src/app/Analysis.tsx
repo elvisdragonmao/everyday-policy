@@ -1,6 +1,6 @@
 import { MicrophoneIcon, StopIcon } from "@phosphor-icons/react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { CardCanvas } from "./CardCanvas";
@@ -294,7 +294,7 @@ function TurnResult({
 	digest,
 	generatedPageId,
 	generation,
-	laterKey,
+	later,
 	busy,
 	onMake,
 	onOpen
@@ -304,7 +304,7 @@ function TurnResult({
 	generatedPageId?: string;
 	generation?: Generation;
 	/** Saves this turn to 稍後探索, also while its cards or page are being made. */
-	laterKey?: string;
+	later?: ReactNode;
 	busy: boolean;
 	onMake?: (making: Making) => void;
 	onOpen: (pageId: string) => void;
@@ -343,7 +343,7 @@ function TurnResult({
 					</button>
 				)
 			)}
-			{laterKey && <LaterButton id={laterKey} />}
+			{later}
 			{existing.length > 0 && (
 				<section className="conversation-answer page-rows">
 					<h3>{exact ? "這件事已經有完整分析" : "相關的分析頁"}</h3>
@@ -816,7 +816,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									digest={digest}
 									generatedPageId={generatedPageId}
 									generation={generation?.turn === index ? generation : undefined}
-									laterKey={result.plan && active?.revision ? (generatedPageId ?? `chat-${active.id}-${index}`) : undefined}
+									later={result.plan && active?.revision && <LaterButton key={`${active.id}-${index}`} id={generatedPageId ?? `chat-${active.id}-${index}`} />}
 									busy={busy}
 									onOpen={openPage}
 									onMake={result.plan && active?.revision ? making => void make(making, index, result.plan!, { id: active.id, revision: active.revision! }) : undefined}

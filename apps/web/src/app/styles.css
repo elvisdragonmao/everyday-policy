@@ -732,6 +732,14 @@ h4 {
 	gap: 5px;
 	min-height: 44px;
 }
+.later-added {
+	animation: later-added 0.5s 1.5s ease-out forwards;
+}
+@keyframes later-added {
+	to {
+		opacity: 0;
+	}
+}
 .saved-tabs {
 	display: grid;
 	grid-template-columns: 1fr 1fr;
