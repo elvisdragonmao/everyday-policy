@@ -767,45 +767,12 @@ h4 {
 .policy-title span {
 	display: block;
 }
-.save-actions .chip,
-.later-button {
+.save-topic {
 	display: inline-flex;
 	align-items: center;
 	justify-self: start;
 	gap: 5px;
 	min-height: 44px;
-}
-.later-added {
-	animation: later-added 0.5s 1.5s ease-out forwards;
-}
-@keyframes later-added {
-	to {
-		opacity: 0;
-	}
-}
-.saved-tabs {
-	display: grid;
-	grid-template-columns: 1fr 1fr;
-	border-bottom: 1px solid var(--line);
-}
-.saved-tabs a {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	gap: 6px;
-	min-height: 48px;
-	margin-bottom: -1px;
-	border-bottom: 2px solid transparent;
-	color: var(--muted);
-	font-weight: 600;
-}
-.saved-tabs a[aria-current] {
-	border-color: var(--green);
-	color: var(--green);
-}
-.saved-tabs span {
-	font-size: 0.82rem;
-	font-variant-numeric: tabular-nums;
 }
 .later-item {
 	display: grid;

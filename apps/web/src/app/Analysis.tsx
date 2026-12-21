@@ -9,7 +9,7 @@ import wordmark from "./icons/wordmark.svg";
 import { CurrentLocation, useCurrentPosition } from "./location";
 import { Link, transitionContent, useNavigate } from "./motion";
 import { cardPath, Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
-import { LaterButton } from "./Saved";
+import { SaveButton } from "./Saved";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
@@ -609,7 +609,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			);
 			setGeneration(undefined);
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
-			void cache.invalidateQueries({ queryKey: ["read-later"] });
+			void cache.invalidateQueries({ queryKey: ["following"] });
 		} catch (error) {
 			if (!request.signal.aborted) fail({ message: error instanceof Error ? error.message : "暫時無法生成" });
 		} finally {
@@ -829,7 +829,12 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									digest={digest}
 									generatedPageId={generatedPageId}
 									generation={generation?.turn === index ? generation : undefined}
-									later={result.plan && active?.revision && <LaterButton key={`${active.id}-${index}`} id={generatedPageId ?? `chat-${active.id}-${index}`} />}
+									later={
+										result.plan &&
+										active?.revision && (
+											<SaveButton key={`${active.id}-${index}`} id={generatedPageId ?? (result.state === "results" ? result.policies[0]?.id : undefined) ?? `chat-${active.id}-${index}`} />
+										)
+									}
 									busy={busy}
 									onOpen={openPage}
 									onMake={result.plan && active?.revision ? making => void make(making, index, result.plan!, { id: active.id, revision: active.revision! }) : undefined}

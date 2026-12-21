@@ -1,12 +1,12 @@
 import { isPolicyCategory, pageSections, sectionAnchor } from "@everyday-policy/contracts";
-import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, BookmarkSimpleIcon, CaretRightIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowRightIcon, ArrowUpIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation, useParams } from "react-router-dom";
-import { api, useAccount, type Models } from "./api";
+import { api, type Models } from "./api";
 import { Link, useNavigate } from "./motion";
 import { BackButton, EditorialPolicyCard, Icon, SourceLabel, SourceLink, UnsplashCredit } from "./parts";
-import { LaterButton } from "./Saved";
+import { SaveButton } from "./Saved";
 
 type Page = Models["PolicyPage"];
 const PolicyDiagram = lazy(() => import("./PolicyDiagram"));
@@ -242,7 +242,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 	const key = questionPage ? "page-" + id : id;
 	const navigate = useNavigate();
 	const cache = useQueryClient();
-	const account = useAccount();
+
 	const procedure = useRef<HTMLDialogElement>(null);
 	const [activeScheme, setActiveScheme] = useState<Models["Scheme"]>();
 	const policyPath = { params: { path: { id } } };
@@ -254,12 +254,6 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 			return response.data;
 		}
 	});
-	const following = useQuery({
-		queryKey: ["following", key],
-		enabled: Boolean(account.data),
-		queryFn: async ({ signal }) => (await api.GET("/api/following/{id}", { params: { path: { id: key } }, signal })).data?.followed ?? false
-	});
-	const isFollowed = following.data ?? false;
 	const reactionKey = ["policy-reaction", key];
 	const reactionPath = questionPage ? "/api/pages/{id}/reaction" : "/api/policies/{id}/reaction";
 	const reaction = useQuery({
@@ -277,19 +271,6 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 			await cache.invalidateQueries({ queryKey: reactionKey });
 		}
 	});
-	const toggle = useMutation({
-		mutationFn: async () => {
-			const options = { params: { path: { id: key } } };
-			const { response } = isFollowed ? await api.DELETE("/api/following/{id}", options) : await api.PUT("/api/following/{id}", options);
-			if (response.status === 401) {
-				navigate("/login", { state: { returnTo: pathname } });
-				return;
-			}
-			if (!response.ok) throw new Error("無法更新追蹤");
-		},
-		onSuccess: () => Promise.all([cache.invalidateQueries({ queryKey: ["following"] }), cache.invalidateQueries({ queryKey: ["read-later"] })])
-	});
-
 	const page = pageQuery.data;
 	const jump = useMemo(() => page && jumpTarget(page, hash, state?.excerpt), [page, hash, state?.excerpt]);
 	useEffect(() => {
@@ -340,11 +321,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 					</h1>
 				</div>
 				<div className="chips save-actions">
-					<LaterButton key={key} id={key} />
-					<button className="chip" type="button" aria-pressed={isFollowed} disabled={toggle.isPending} onClick={() => toggle.mutate()}>
-						<BookmarkSimpleIcon size={17} weight={isFollowed ? "fill" : "regular"} aria-hidden="true" />
-						{isFollowed ? "追蹤中" : "追蹤議題"}
-					</button>
+					<SaveButton key={key} id={key} />
 				</div>
 				<div className="chips metadata policy-meta">
 					{policy.example && <span>示範資料</span>}
@@ -356,7 +333,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 					{page.followerCount !== undefined && <span>{page.followerCount.toLocaleString("zh-TW")} 人追蹤</span>}
 					<span>{page.asOf.replaceAll("-", ".")} 更新</span>
 				</div>
-				{toggle.isError && <p role="alert">{toggle.error.message}</p>}
+
 				{page.cover && (
 					<figure className="policy-photo">
 						<img className="cover" src={page.cover.src} alt={page.cover.alt} />

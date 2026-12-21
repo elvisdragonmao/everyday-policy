@@ -13,7 +13,7 @@ import { analyzeScope } from "../pages/scope.js";
 import { listQuestionPages, questionPage, readPage } from "../pages/store.js";
 import { isGenerationCommand } from "../pages/topic.js";
 import { digestJobs, pageJobs } from "../pages/turn-jobs.js";
-import { Catalog, isPolicyId } from "./catalog.js";
+import { Catalog } from "./catalog.js";
 import { cardWithPhoto, pageWithPhoto } from "./photo-covers.js";
 
 /** Tests can disable model execution without invoking an external provider. */
@@ -177,31 +177,5 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 				return card ? [cardWithPhoto(card)] : [];
 			})
 		);
-	});
-
-	app.get<{ Params: { id: string } }>("/api/following/:id", async (request, reply) => {
-		const account = await currentAccount(db, request);
-		if (!account) return problem(reply, 401, "sign_in", "請先登入");
-		const result = await db.query("SELECT 1 FROM app_follow WHERE account_id = $1 AND policy_key = $2", [account.id, request.params.id]);
-		return reply.send({ followed: Boolean(result.rowCount) });
-	});
-
-	app.put<{ Params: { id: string } }>("/api/following/:id", async (request, reply) => {
-		const account = await currentAccount(db, request);
-		if (!account) return problem(reply, 401, "sign_in", "請先登入");
-		const { id } = request.params;
-		const exists = id.startsWith("page-") ? await questionPage(db, id) : isPolicyId(id) && (await catalog.page(id));
-		if (!exists) return problem(reply, 404, "policy_missing", "找不到這項政策");
-		await db.query("INSERT INTO app_follow (account_id, policy_key) VALUES ($1, $2) ON CONFLICT DO NOTHING", [account.id, id]);
-		// Following is for a topic already read, so it leaves 稍後探索.
-		await db.query("DELETE FROM app_read_later WHERE account_id = $1 AND item_key = $2", [account.id, id]);
-		return reply.code(204).send();
-	});
-
-	app.delete<{ Params: { id: string } }>("/api/following/:id", async (request, reply) => {
-		const account = await currentAccount(db, request);
-		if (!account) return problem(reply, 401, "sign_in", "請先登入");
-		await db.query("DELETE FROM app_follow WHERE account_id = $1 AND policy_key = $2", [account.id, request.params.id]);
-		return reply.code(204).send();
 	});
 }

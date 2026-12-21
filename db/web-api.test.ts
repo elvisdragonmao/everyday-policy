@@ -9,8 +9,8 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
 import { readApiKey } from "../apps/api/src/features/ai/api-keys.js";
-import { attachToTurn, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
-import { savePageInstead, turnKey } from "../apps/api/src/features/pages/read-later.js";
+import { attachToTurn, readConversation, saveTurn, turnKey } from "../apps/api/src/features/pages/conversations.js";
+
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
 const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false, CODEX_HOME: undefined, ADMIN_MASTER_PASSWORD: "local-web-api-test-password" };
@@ -200,6 +200,8 @@ test("follow membership remains available beyond the first hundred rows", async 
 	expect((await app.inject({ url: "/api/following", headers: { cookie } })).json()).toHaveLength(ids.length);
 	const removed = await app.inject({ method: "DELETE", url: `/api/following/${ids[0]}`, headers: { cookie } });
 	expect(removed.statusCode).toBe(204);
+	expect((await app.inject({ url: "/api/read-later", headers: { cookie } })).json()).toHaveLength(ids.length - 1);
+	await db.query("DELETE FROM app_follow WHERE account_id=(SELECT id FROM app_account WHERE email=$1)", [email]);
 });
 
 test("policy reactions persist per account and can be changed or cleared", async () => {
@@ -379,7 +381,7 @@ test("admin API key status, model validation and test replies stay separate from
 	}
 });
 
-test("a topic saved for later follows its turn to the finished page, and leaves the list once followed", async () => {
+test("a topic saved for later follows its turn to the finished page, and both buttons toggle one entry", async () => {
 	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
 	const owner = rows[0]!.id;
 	const headers = { cookie };
@@ -399,10 +401,40 @@ test("a topic saved for later follows its turn to the finished page, and leaves 
 
 	const page = ids[0]!;
 	await attachToTurn(db, owner, saved!.id, 0, { generatedPageId: page });
-	await savePageInstead(db, owner, key, page);
+
 	expect(await list()).toMatchObject([{ key: page, state: "ready", policy: { id: page, title: pickedTitle } }]);
 	expect(await put("/api/read-later/" + key)).toBe(204);
 	expect(await list()).toHaveLength(1);
 	expect(await put("/api/following/" + page)).toBe(204);
+	expect(await list()).toHaveLength(1);
+	const status = async (id: string) => (await app.inject({ url: "/api/following/" + id, headers })).json().followed;
+	const remove = async (path: string) => (await app.inject({ method: "DELETE", url: path, headers })).statusCode;
+	expect(await status(page)).toBe(true);
+	expect(await status(key)).toBe(true);
+	expect(await remove("/api/following/" + page)).toBe(204);
 	expect(await list()).toEqual([]);
+	expect(await put("/api/following/" + page)).toBe(204);
+	expect(await remove("/api/read-later/" + key)).toBe(204);
+	expect(await status(page)).toBe(false);
+	const exact = await saveTurn(db, owner, undefined, [], { text: "找到現有頁面", result: { state: "results", policies: [{ id: page, title: pickedTitle, tags: [] }], plan } }, false, "text");
+	expect(await put("/api/following/" + turnKey(exact!.id, 0))).toBe(204);
+	expect(await list()).toMatchObject([{ key: page, state: "ready" }]);
+	expect(await remove("/api/read-later/" + page)).toBe(204);
+	expect(await list()).toEqual([]);
+});
+
+test("saving while a page completes preserves one membership and cancellation through either key", async () => {
+	const { rows } = await db.query<{ id: string }>("SELECT id FROM app_account WHERE email=$1", [email]);
+	const owner = rows[0]!.id;
+	const plan = { title: "通勤", question: "通勤方式", category: "居住交通", intent: "analysis" as const, policyIds: [] };
+	const saved = await saveTurn(db, owner, undefined, [], { text: "通勤", result: { state: "generate", plan, policies: [] } }, false, "text");
+	const key = turnKey(saved!.id, 0);
+	const page = ids[0]!;
+	const headers = { cookie };
+	const [response] = await Promise.all([app.inject({ method: "PUT", url: "/api/read-later/" + key, headers }), attachToTurn(db, owner, saved!.id, 0, { generatedPageId: page })]);
+	expect(response.statusCode).toBe(204);
+	const entries = async () => (await db.query("SELECT policy_key FROM app_follow WHERE account_id=$1 AND policy_key=ANY($2::text[])", [owner, [page, key]])).rows;
+	expect(await entries()).toEqual([{ policy_key: page }]);
+	expect((await app.inject({ method: "DELETE", url: "/api/following/" + key, headers })).statusCode).toBe(204);
+	expect(await entries()).toEqual([]);
 });

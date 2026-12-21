@@ -13,7 +13,7 @@ import { attachToTurn, readConversation, wordsFor } from "./conversations.js";
 import { writeDigest } from "./digest.js";
 import { generateQuestionPage } from "./generate-page.js";
 import { registerReactions } from "./reactions.js";
-import { registerReadLater, savePageInstead, turnKey } from "./read-later.js";
+import { registerReadLater } from "./read-later.js";
 import { pageKey, questionPage, readPage } from "./store.js";
 import { hasPolicyTopic } from "./topic.js";
 import { digestJobs, pageJobs } from "./turn-jobs.js";
@@ -193,7 +193,6 @@ export function registerPageRoutes(app: FastifyInstance, db: Pool, demo: boolean
 						progress("saving");
 						const revision = await attachToTurn(db, account.id, conversation.id, index, { generatedPageId: id });
 						if (!revision) return;
-						await savePageInstead(db, account.id, turnKey(conversation.id, index), id);
 						return { pageId: id, revision };
 					}),
 				undefined,

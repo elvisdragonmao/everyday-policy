@@ -19,6 +19,10 @@ Where the two differ, this doc follows the plan and flags the change under [Delt
 - **Text stays Traditional Chinese.** Dates are stored as `date` / `timestamptz` after ROC conversion.
 - **Timestamps** default to `now()` and are `timestamptz`.
 
+## Saved topics
+
+Migration `0037` merges the former read-later list into `app_follow`, keeping the earliest save time for each account and topic. The primary key is `(account_id, policy_key)`. A pending topic uses `chat-<conversation UUID>-<turn index>`. Completing the page replaces that key with `page-<id>` in the same transaction. Existing policy pages use a numeric policy ID. The two save buttons and both API routes update this same membership. Rolling back moves pending turns to `app_read_later` and keeps completed pages in `app_follow`.
+
 ## AI task settings
 
 `ai_setting` stores one row per task (`analysis` or `generation`). The provider is `claude` or `codex` for a CLI login, or `anthropic` or `openai` for a server-side API key (migration `0035`). The optional `model` and `effort` columns select the model and reasoning effort. The admin panel stores keys outside the database in the app account’s private directory, backed by the `ai_api_keys` volume in Compose. To roll back `0035`, first switch any API tasks to a CLI in the admin panel.

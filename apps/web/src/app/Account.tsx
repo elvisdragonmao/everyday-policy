@@ -36,7 +36,6 @@ export function Login({ register = false }: { register?: boolean }) {
 							cache.setQueryData(["account"], result.data);
 							await Promise.all([
 								cache.invalidateQueries({ queryKey: ["following"] }),
-								cache.invalidateQueries({ queryKey: ["read-later"] }),
 								cache.invalidateQueries({ queryKey: ["account", "history"] }),
 								cache.invalidateQueries({ queryKey: ["policy-reaction"] })
 							]);
@@ -134,9 +133,8 @@ export function Profile() {
 							await cache.cancelQueries({ queryKey: ["account"] });
 							cache.setQueryData(["account"], null);
 							cache.setQueryData(["account", "history"], []);
-							await Promise.all([cache.cancelQueries({ queryKey: ["following"] }), cache.cancelQueries({ queryKey: ["read-later"] }), cache.cancelQueries({ queryKey: ["policy-reaction"] })]);
+							await Promise.all([cache.cancelQueries({ queryKey: ["following"] }), cache.cancelQueries({ queryKey: ["policy-reaction"] })]);
 							cache.removeQueries({ queryKey: ["following"] });
-							cache.removeQueries({ queryKey: ["read-later"] });
 							cache.removeQueries({ queryKey: ["policy-reaction"] });
 							navigate("/login");
 						} catch {

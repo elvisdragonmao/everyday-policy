@@ -1,4 +1,4 @@
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { ApiModels } from "../../validation.js";
 import type { Said } from "./digest.js";
 
@@ -7,9 +7,9 @@ type Row = { id: string; parent_id: string | null; title: string; turns: Turn[];
 
 const conversationIdPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-export async function readConversation(db: Pool, accountId: string, id: string) {
+export async function readConversation(db: Pool | PoolClient, accountId: string, id: string, lock = false) {
 	if (!conversationIdPattern.test(id)) return;
-	const { rows } = await db.query<Row>("SELECT id, parent_id, title, turns, revision FROM app_conversation WHERE id=$1 AND account_id=$2", [id, accountId]);
+	const { rows } = await db.query<Row>("SELECT id, parent_id, title, turns, revision FROM app_conversation WHERE id=$1 AND account_id=$2" + (lock ? " FOR UPDATE" : ""), [id, accountId]);
 	return rows[0];
 }
 
@@ -34,19 +34,51 @@ export async function saveTurn(db: Pool, accountId: string, previous: Row | unde
 	return rows[0];
 }
 
+export function turnKey(conversationId: string, turn: number) {
+	return `chat-${conversationId}-${turn}`;
+}
+
+export async function withTransaction<T>(db: Pool, run: (client: PoolClient) => Promise<T>) {
+	const client = await db.connect();
+	try {
+		await client.query("BEGIN");
+		const result = await run(client);
+		await client.query("COMMIT");
+		return result;
+	} catch (error) {
+		await client.query("ROLLBACK");
+		throw error;
+	} finally {
+		client.release();
+	}
+}
+
 /**
  * Store the cards or the page made for one turn. They are made in the background, so the conversation may have gained
  * turns since; turns are only ever added, so the result still belongs to this one.
  */
 export async function attachToTurn(db: Pool, accountId: string, conversationId: string, turn: number, made: Pick<Turn, "digest"> | Pick<Turn, "generatedPageId">) {
-	const { rows } = await db.query<{ revision: number }>(
-		`UPDATE app_conversation
+	return withTransaction(db, async client => {
+		const { rows } = await client.query<{ revision: number }>(
+			`UPDATE app_conversation
 		SET turns=jsonb_set(turns, ARRAY[($4::int)::text], (turns->$4::int) || $1::jsonb),
 		revision=revision+1, updated_at=now()
 		WHERE id=$2 AND account_id=$3 AND jsonb_array_length(turns) > $4::int RETURNING revision`,
-		[JSON.stringify(made), conversationId, accountId, turn]
-	);
-	return rows[0]?.revision;
+			[JSON.stringify(made), conversationId, accountId, turn]
+		);
+		// The UPDATE holds the same conversation lock as saving/removing an unfinished turn.
+		if (rows.length && "generatedPageId" in made && made.generatedPageId) {
+			await client.query(
+				`WITH saved AS (
+					DELETE FROM app_follow WHERE account_id=$1 AND policy_key=$2 RETURNING created_at
+				)
+				INSERT INTO app_follow(account_id,policy_key,created_at) SELECT $1,$3,created_at FROM saved
+				ON CONFLICT(account_id,policy_key) DO UPDATE SET created_at=least(app_follow.created_at,excluded.created_at)`,
+				[accountId, turnKey(conversationId, turn), made.generatedPageId]
+			);
+		}
+		return rows[0]?.revision;
+	});
 }
 
 /** The user's own words behind one turn: its message, and the clarifying exchange that led to it. */
