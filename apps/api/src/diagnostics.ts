@@ -164,7 +164,7 @@ export async function observeTask<T>(task: "analysis" | "digests" | "pages", sig
 	if (store) {
 		store.task = task;
 		store.stage = task === "analysis" ? "scope" : "policies";
-		if (task === "digests") store.job_id = store.request_id;
+		if (task !== "analysis") store.job_id = store.request_id;
 	}
 	record("task_started", "info", { task });
 	const elapsed = () => Math.round(performance.now() - started);

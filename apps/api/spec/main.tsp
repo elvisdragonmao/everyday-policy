@@ -321,6 +321,8 @@ model Conversation {
   branched?: boolean;
   /** Index of the turn whose answer cards are being written in the background. */
   @minValue(0) digestTurn?: int32;
+  /** Index of the turn whose analysis page is being generated in the background. */
+  @minValue(0) pageTurn?: int32;
   turns: ConversationTurn[];
   legacyResult?: PolicyCard;
 }
@@ -410,6 +412,27 @@ namespace Pages {
 namespace Following {
   @get op list(): PolicyCard[] | Unauthorized;
   @get @route("/{id}") op status(@path id: string): { followed: boolean } | Unauthorized;
+  @put @route("/{id}") op add(@path id: string): NoContentResponse | Unauthorized | NotFound;
+  @delete @route("/{id}") op remove(@path id: string): NoContentResponse | Unauthorized;
+}
+
+/** A topic saved to explore later: a page, or a conversation turn whose page does not exist yet. */
+model ReadLaterItem {
+  key: string;
+  title: string;
+  /** `ready`: `policy` can be opened. Otherwise open the conversation: `generating` now, only its `cards` are done, or `unfinished`. */
+  state: "ready" | "generating" | "cards" | "unfinished";
+  @minValue(0) @maxValue(100) percent?: int32;
+  policy?: PolicyCard;
+  conversationId?: string;
+}
+
+@tag("稍後探索")
+@route("/read-later")
+@useAuth(Session)
+namespace ReadLater {
+  @get op list(): ReadLaterItem[] | Unauthorized;
+  /** `id` is a page ("page-12"), a policy ID, or a conversation turn ("chat-<conversation>-<turn>"). */
   @put @route("/{id}") op add(@path id: string): NoContentResponse | Unauthorized | NotFound;
   @delete @route("/{id}") op remove(@path id: string): NoContentResponse | Unauthorized;
 }

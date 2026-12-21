@@ -1,13 +1,14 @@
 import { useLayoutEffect, useRef } from "react";
 import { createBrowserRouter, Navigate, Outlet, RouterProvider, useLocation } from "react-router-dom";
-import { Following, Login, Profile } from "./Account";
+import { Login, Profile } from "./Account";
 import { Admin } from "./Admin";
 import { Analysis, Home } from "./Analysis";
 import { Daily } from "./Daily";
 import { Explore } from "./Explore";
-import { Policy } from "./Policy";
 import { fadeIn } from "./motion";
 import { Navigation } from "./parts";
+import { Policy } from "./Policy";
+import { Saved } from "./Saved";
 
 function Screens() {
 	const { pathname } = useLocation();
@@ -43,7 +44,7 @@ const router = createBrowserRouter([
 			{ path: "explore", element: <Explore /> },
 			{ path: "policies/:id", element: <Policy /> },
 			{ path: "pages/:id", element: <Policy questionPage /> },
-			{ path: "following", element: <Following /> },
+			{ path: "following", element: <Saved /> },
 			{ path: "me", element: <Profile /> },
 			{ path: "admin", element: <Admin /> },
 			{ path: "login", element: <Login key="login" /> },

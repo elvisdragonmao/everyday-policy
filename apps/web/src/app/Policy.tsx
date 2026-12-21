@@ -6,6 +6,7 @@ import { useLocation, useParams } from "react-router-dom";
 import { api, useAccount, type Models } from "./api";
 import { Link, useNavigate } from "./motion";
 import { BackButton, EditorialPolicyCard, Icon, SourceLabel, SourceLink, UnsplashCredit } from "./parts";
+import { LaterButton } from "./Saved";
 
 type Page = Models["PolicyPage"];
 const PolicyDiagram = lazy(() => import("./PolicyDiagram"));
@@ -274,7 +275,7 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 			}
 			if (!response.ok) throw new Error("無法更新追蹤");
 		},
-		onSuccess: () => cache.invalidateQueries({ queryKey: ["following"] })
+		onSuccess: () => Promise.all([cache.invalidateQueries({ queryKey: ["following"] }), cache.invalidateQueries({ queryKey: ["read-later"] })])
 	});
 
 	const page = pageQuery.data;
@@ -325,8 +326,12 @@ export function Policy({ questionPage = false }: { questionPage?: boolean }) {
 							<span key={part}>{part}</span>
 						))}
 					</h1>
-					<button className="icon-button flag" type="button" aria-pressed={isFollowed} aria-label="追蹤" disabled={toggle.isPending} onClick={() => toggle.mutate()}>
-						<BookmarkSimpleIcon size={22} weight={isFollowed ? "fill" : "regular"} aria-hidden="true" />
+				</div>
+				<div className="chips save-actions">
+					<LaterButton key={key} id={key} />
+					<button className="chip" type="button" aria-pressed={isFollowed} disabled={toggle.isPending} onClick={() => toggle.mutate()}>
+						<BookmarkSimpleIcon size={17} weight={isFollowed ? "fill" : "regular"} aria-hidden="true" />
+						{isFollowed ? "追蹤中" : "追蹤議題"}
 					</button>
 				</div>
 				<div className="chips metadata policy-meta">
