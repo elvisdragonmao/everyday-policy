@@ -1,9 +1,9 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api, useAccount } from "./api";
 import { Link, useNavigate } from "./motion";
-import { Header, Icon, PolicyLink } from "./parts";
+import { Header, Icon } from "./parts";
 
 export function Login({ register = false }: { register?: boolean }) {
 	const navigate = useNavigate();
@@ -36,6 +36,7 @@ export function Login({ register = false }: { register?: boolean }) {
 							cache.setQueryData(["account"], result.data);
 							await Promise.all([
 								cache.invalidateQueries({ queryKey: ["following"] }),
+								cache.invalidateQueries({ queryKey: ["read-later"] }),
 								cache.invalidateQueries({ queryKey: ["account", "history"] }),
 								cache.invalidateQueries({ queryKey: ["policy-reaction"] })
 							]);
@@ -78,49 +79,6 @@ export function Login({ register = false }: { register?: boolean }) {
 					</p>
 				</form>
 			</section>
-		</>
-	);
-}
-
-export function Following() {
-	const following = useQuery({
-		queryKey: ["following"],
-		queryFn: async () => {
-			const response = await api.GET("/api/following");
-			if (response.response.status === 401) return null;
-			if (!response.data) throw new Error(response.error?.message ?? "暫時無法使用");
-			return response.data;
-		}
-	});
-	return (
-		<>
-			<Header>我的追蹤</Header>
-			{following.isError && <p role="alert">{following.error.message}</p>}
-			{!following.isPending &&
-				!following.isError &&
-				(following.data === null ? (
-					<div className="surface empty">
-						<Icon name="bookmark" />
-						<p>請先登入</p>
-						<Link className="primary" to="/login" state={{ returnTo: "/following" }}>
-							登入
-						</Link>
-					</div>
-				) : following.data?.length ? (
-					<div className="cards">
-						{following.data.map(policy => (
-							<PolicyLink policy={policy} key={policy.id} />
-						))}
-					</div>
-				) : (
-					<div className="surface empty">
-						<Icon name="bookmark" />
-						<p>尚無追蹤政策</p>
-						<Link className="primary" to="/explore">
-							探索政策
-						</Link>
-					</div>
-				))}
 		</>
 	);
 }
@@ -176,8 +134,9 @@ export function Profile() {
 							await cache.cancelQueries({ queryKey: ["account"] });
 							cache.setQueryData(["account"], null);
 							cache.setQueryData(["account", "history"], []);
-							await Promise.all([cache.cancelQueries({ queryKey: ["following"] }), cache.cancelQueries({ queryKey: ["policy-reaction"] })]);
+							await Promise.all([cache.cancelQueries({ queryKey: ["following"] }), cache.cancelQueries({ queryKey: ["read-later"] }), cache.cancelQueries({ queryKey: ["policy-reaction"] })]);
 							cache.removeQueries({ queryKey: ["following"] });
+							cache.removeQueries({ queryKey: ["read-later"] });
 							cache.removeQueries({ queryKey: ["policy-reaction"] });
 							navigate("/login");
 						} catch {

@@ -6,12 +6,12 @@ import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
 import { NativeRunError } from "../ai/native.js";
 import { analysisContext, readConversation, saveTurn } from "../pages/conversations.js";
-import { digestJobs } from "../pages/digest-jobs.js";
 import { focusPage, followUp } from "../pages/follow-up.js";
 import { registerReactions } from "../pages/reactions.js";
 import { analyzeScope } from "../pages/scope.js";
 import { listQuestionPages, questionPage, readPage } from "../pages/store.js";
 import { isGenerationCommand } from "../pages/topic.js";
+import { digestJobs, pageJobs } from "../pages/turn-jobs.js";
 import { Catalog, isPolicyId } from "./catalog.js";
 import { cardWithPhoto, pageWithPhoto } from "./photo-covers.js";
 
@@ -134,10 +134,20 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 			const card = row && (await legacyCard(row));
 			if (row && card) return reply.send({ id, title: row.title || card.title, turns: [], legacyResult: card });
 		} else {
-			// Looked up before the conversation is read: cards finished in between are then in what is read.
+			// Looked up before the conversation is read: work finished in between are then in what is read.
 			const digestTurn = digestJobs.turnOf(account.id, id);
+			const pageTurn = pageJobs.turnOf(account.id, id);
 			const saved = await readConversation(db, account.id, id);
-			if (saved) return reply.send({ id, title: saved.title, turns: saved.turns, revision: saved.revision, branched: Boolean(saved.parent_id), ...(digestTurn === undefined ? {} : { digestTurn }) });
+			if (saved)
+				return reply.send({
+					id,
+					title: saved.title,
+					turns: saved.turns,
+					revision: saved.revision,
+					branched: Boolean(saved.parent_id),
+					...(digestTurn === undefined ? {} : { digestTurn }),
+					...(pageTurn === undefined ? {} : { pageTurn })
+				});
 		}
 		return problem(reply, 404, "conversation_missing", "找不到這段對話");
 	});
@@ -178,6 +188,8 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		const exists = id.startsWith("page-") ? await questionPage(db, id) : isPolicyId(id) && (await catalog.page(id));
 		if (!exists) return problem(reply, 404, "policy_missing", "找不到這項政策");
 		await db.query("INSERT INTO app_follow (account_id, policy_key) VALUES ($1, $2) ON CONFLICT DO NOTHING", [account.id, id]);
+		// Following is for a topic already read, so it leaves 稍後探索.
+		await db.query("DELETE FROM app_read_later WHERE account_id = $1 AND item_key = $2", [account.id, id]);
 		return reply.code(204).send();
 	});
 

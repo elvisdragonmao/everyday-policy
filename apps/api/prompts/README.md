@@ -122,7 +122,7 @@ The drawing model writes the picture as a JSON string: a tree of `box`, `text`, 
 - The drawing model must pass its picture through `check_card`, its only tool. `check_card` saves every picture under an ID, and the model answers with the ID instead of writing the picture again. The server checks the saved picture once more. A card that fails is drawn once more with the problems listed, and after that it gets a plain icon.
 - The web app (`apps/web/src/app/CardCanvas.tsx`) scales the 400×400 canvas to the card's width. It does not lay the card out again, so what was checked is what is shown.
 
-Chromium comes from `CHROMIUM_PATH` (the Docker image installs Debian's `chromium` and `fonts-noto-cjk`). Without it, the installed Google Chrome is used. Each answer logs a `digest_timing` line with the time spent writing and drawing. Cards are written by a background job (`digest-jobs.ts`): it finishes and saves them even if the reader opens another page, and a reader who comes back rejoins it. Jobs live in the API process, so a restart ends them. To look at cards, call `screenshotCanvases` in `card-check.ts` on `digest.cards[].canvas`.
+Chromium comes from `CHROMIUM_PATH` (the Docker image installs Debian's `chromium` and `fonts-noto-cjk`). Without it, the installed Google Chrome is used. Each answer logs a `digest_timing` line with the time spent writing and drawing. Cards and analysis pages are made by background jobs (`turn-jobs.ts`): a job finishes and saves its result even if the reader opens another page, and a reader who comes back rejoins it. Jobs live in the API process, so a restart ends them. To look at cards, call `screenshotCanvases` in `card-check.ts` on `digest.cards[].canvas`.
 
 ## Generating pages from a program
 

@@ -8,6 +8,7 @@ import { DailyEntries, WaitingInsight } from "./Daily";
 import wordmark from "./icons/wordmark.svg";
 import { Link, transitionContent, useNavigate } from "./motion";
 import { cardPath, Header, Icon, PageRow, PolicyLink, SourceLink } from "./parts";
+import { LaterButton } from "./Saved";
 
 const examples = ["長輩健保費", "退休還要繳？", "補助差在哪？"];
 const exampleText = "健保費真的好煩，為什麼有人不用繳，有人還要繳？我爸退休了還是要繳。";
@@ -211,7 +212,7 @@ function GenerationProgress({ state, onRetry }: { state: Generation; onRetry: ()
 	return (
 		<section className="surface generation" aria-live="polite">
 			<h2>{state.error ? "分析頁未生成" : "正在為你整理這個問題"}</h2>
-			{!state.error && <p>我們正蒐集相關政策資料，並為你生成分析。請先留在這一頁，離開會中斷生成。</p>}
+			{!state.error && <p>我們正蒐集相關政策資料，並為你生成分析。可以先離開，完成後會留在這段對話。</p>}
 			<div className="generation-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={state.percent} aria-label="生成進度">
 				<span style={{ width: state.percent + "%" }} />
 			</div>
@@ -293,6 +294,7 @@ function TurnResult({
 	digest,
 	generatedPageId,
 	generation,
+	laterKey,
 	busy,
 	onMake,
 	onOpen
@@ -301,6 +303,8 @@ function TurnResult({
 	digest?: Models["Digest"];
 	generatedPageId?: string;
 	generation?: Generation;
+	/** Saves this turn to 稍後探索, also while its cards or page are being made. */
+	laterKey?: string;
 	busy: boolean;
 	onMake?: (making: Making) => void;
 	onOpen: (pageId: string) => void;
@@ -339,6 +343,7 @@ function TurnResult({
 					</button>
 				)
 			)}
+			{laterKey && <LaterButton id={laterKey} />}
 			{existing.length > 0 && (
 				<section className="conversation-answer page-rows">
 					<h3>{exact ? "這件事已經有完整分析" : "相關的分析頁"}</h3>
@@ -585,7 +590,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 			const { pageId, digest, revision } = completed ?? {};
 			if (!revision || !(pageId || digest)) {
 				if (status === 409) void cache.invalidateQueries({ queryKey: conversationKey(email, ref.id) });
-				cache.setQueryData<Conversation>(conversationKey(email, ref.id), previous => previous && { ...previous, digestTurn: undefined });
+				cache.setQueryData<Conversation>(conversationKey(email, ref.id), previous => previous && { ...previous, digestTurn: undefined, pageTurn: undefined });
 				fail(failure);
 				return;
 			}
@@ -596,11 +601,13 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 						...previous,
 						revision,
 						digestTurn: undefined,
+						pageTurn: undefined,
 						turns: previous.turns.map((item, index) => (index === turn ? { ...item, ...(pageId ? { generatedPageId: pageId } : { digest }) } : item))
 					}
 			);
 			setGeneration(undefined);
 			void cache.invalidateQueries({ queryKey: ["account", "history"] });
+			void cache.invalidateQueries({ queryKey: ["read-later"] });
 		} catch (error) {
 			if (!request.signal.aborted) fail({ message: error instanceof Error ? error.message : "暫時無法生成" });
 		} finally {
@@ -608,13 +615,14 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		}
 	}
 
-	// Back in a conversation whose cards are still being written: follow that job instead of starting another.
+	// Back in a conversation whose cards or page are still being made: follow that job instead of starting another.
 	// The cached conversation may be older than the job, so wait for the server's answer.
-	const unfinished = conversation.isFetching ? undefined : active?.digestTurn;
+	const makingPage = active?.pageTurn !== undefined;
+	const unfinished = conversation.isFetching ? undefined : (active?.pageTurn ?? active?.digestTurn);
 	useEffect(() => {
 		const turn = unfinished === undefined ? undefined : turns[unfinished];
-		if (!active?.revision || !turn?.result?.plan || turn.digest || currentRequest.current) return;
-		void make("digest", unfinished!, turn.result.plan, { id: active.id, revision: active.revision });
+		if (!active?.revision || !turn?.result?.plan || (makingPage ? turn.generatedPageId : turn.digest) || currentRequest.current) return;
+		void make(makingPage ? "page" : "digest", unfinished!, turn.result.plan, { id: active.id, revision: active.revision });
 	}, [active?.id, unfinished]);
 
 	async function submit(choice?: Models["Choice"], forkAt?: number) {
@@ -808,6 +816,7 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 									digest={digest}
 									generatedPageId={generatedPageId}
 									generation={generation?.turn === index ? generation : undefined}
+									laterKey={result.plan && active?.revision ? (generatedPageId ?? `chat-${active.id}-${index}`) : undefined}
 									busy={busy}
 									onOpen={openPage}
 									onMake={result.plan && active?.revision ? making => void make(making, index, result.plan!, { id: active.id, revision: active.revision! }) : undefined}

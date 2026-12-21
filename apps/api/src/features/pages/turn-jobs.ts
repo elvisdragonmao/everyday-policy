@@ -1,5 +1,5 @@
 /**
- * Answer cards are written in the background: a job belongs to a conversation turn, not to the request that started
+ * Answer cards and analysis pages are made in the background: a job belongs to a conversation turn, not to the request that started
  * it, so it finishes when the user leaves the conversation. Requests only follow a job; a later request for the same
  * turn joins it. Jobs live in this process and end with it.
  */
@@ -9,7 +9,7 @@ type Event = ApiModels["GenerationEvent"];
 type Result = Partial<Event> | undefined;
 type Job = { accountId: string; conversationId: string; turn: number; last?: Event; followers: Set<(event: Event) => void>; result: Promise<Result>; controller: AbortController };
 
-export class DigestJobs {
+export class TurnJobs {
 	readonly #jobs = new Map<string, Job>();
 
 	get size() {
@@ -25,7 +25,7 @@ export class DigestJobs {
 		return job?.accountId === accountId ? job : undefined;
 	}
 
-	/** The turn of this conversation whose cards are being written now. */
+	/** The turn of this conversation being worked on now. */
 	turnOf(accountId: string, conversationId: string) {
 		return [...this.#jobs.values()].find(job => job.accountId === accountId && job.conversationId === conversationId)?.turn;
 	}
@@ -68,4 +68,5 @@ export class DigestJobs {
 	}
 }
 
-export const digestJobs = new DigestJobs();
+export const digestJobs = new TurnJobs();
+export const pageJobs = new TurnJobs();

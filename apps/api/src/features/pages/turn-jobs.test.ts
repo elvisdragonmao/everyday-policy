@@ -1,8 +1,8 @@
 import { expect, test } from "vitest";
-import { DigestJobs } from "./digest-jobs.js";
+import { TurnJobs } from "./turn-jobs.js";
 
 test("a job finishes after its reader leaves, and a later reader joins it", async () => {
-	const jobs = new DigestJobs();
+	const jobs = new TurnJobs();
 	let finish = (_: { revision: number }) => {};
 	let stopped = false;
 	const job = jobs.start(
@@ -33,7 +33,7 @@ test("a job finishes after its reader leaves, and a later reader joins it", asyn
 });
 
 test("a failed job is logged even when nobody is reading, and can be started again", async () => {
-	const jobs = new DigestJobs();
+	const jobs = new TurnJobs();
 	const failures: unknown[] = [];
 	const job = jobs.start(
 		"a",

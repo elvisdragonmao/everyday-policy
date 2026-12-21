@@ -35,7 +35,7 @@ const backLabels: Record<string, string> = {
 	"/": "返回首頁",
 	"/explore": "返回探索",
 	"/analysis": "返回對話",
-	"/following": "返回追蹤",
+	"/following": "返回收藏",
 	"/me": "返回我的",
 	"/daily/cards": "返回人生慘局卡",
 	"/daily/quiz": "返回每日一政策",

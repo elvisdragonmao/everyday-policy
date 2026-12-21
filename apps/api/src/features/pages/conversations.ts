@@ -34,29 +34,17 @@ export async function saveTurn(db: Pool, accountId: string, previous: Row | unde
 	return rows[0];
 }
 
-/** Store the page generated for one turn, unless the conversation changed meanwhile. */
-export async function attachGeneratedPage(db: Pool, accountId: string, previous: Row, pageId: string, turn = previous.turns.length - 1) {
-	const { rows } = await db.query<{ revision: number }>(
-		`UPDATE app_conversation
-		SET turns=jsonb_set(turns, ARRAY[($5::int)::text, 'generatedPageId'], $1::jsonb),
-		revision=revision+1, updated_at=now()
-		WHERE id=$2 AND account_id=$3 AND revision=$4 AND jsonb_array_length(turns) > $5::int RETURNING revision`,
-		[JSON.stringify(pageId), previous.id, accountId, previous.revision, turn]
-	);
-	return rows[0]?.revision;
-}
-
 /**
- * Store the cards written for one turn. They are written in the background, so the conversation may have gained turns
- * or a page since; turns are only ever added, so the cards still belong to this one.
+ * Store the cards or the page made for one turn. They are made in the background, so the conversation may have gained
+ * turns since; turns are only ever added, so the result still belongs to this one.
  */
-export async function attachDigest(db: Pool, accountId: string, conversationId: string, digest: ApiModels["Digest"], turn: number) {
+export async function attachToTurn(db: Pool, accountId: string, conversationId: string, turn: number, made: Pick<Turn, "digest"> | Pick<Turn, "generatedPageId">) {
 	const { rows } = await db.query<{ revision: number }>(
 		`UPDATE app_conversation
-		SET turns=jsonb_set(turns, ARRAY[($4::int)::text, 'digest'], $1::jsonb),
+		SET turns=jsonb_set(turns, ARRAY[($4::int)::text], (turns->$4::int) || $1::jsonb),
 		revision=revision+1, updated_at=now()
 		WHERE id=$2 AND account_id=$3 AND jsonb_array_length(turns) > $4::int RETURNING revision`,
-		[JSON.stringify(digest), conversationId, accountId, turn]
+		[JSON.stringify(made), conversationId, accountId, turn]
 	);
 	return rows[0]?.revision;
 }

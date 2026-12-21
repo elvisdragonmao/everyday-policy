@@ -9,7 +9,8 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
 import { readApiKey } from "../apps/api/src/features/ai/api-keys.js";
-import { attachDigest, attachGeneratedPage, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
+import { attachToTurn, readConversation, saveTurn } from "../apps/api/src/features/pages/conversations.js";
+import { savePageInstead, turnKey } from "../apps/api/src/features/pages/read-later.js";
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
 const config = { ...readConfig(), NODE_ENV: "test" as const, DEMO_DATA: false, CODEX_HOME: undefined, ADMIN_MASTER_PASSWORD: "local-web-api-test-password" };
@@ -155,7 +156,7 @@ test("conversation branches keep the original and check ownership and revision",
 	expect(branch!.id).not.toBe(first!.id);
 	const savedBranch = await readConversation(db, owner, branch!.id);
 	expect(savedBranch?.parent_id).toBe(first!.id);
-	expect(await attachGeneratedPage(db, owner, savedBranch!, "page-42")).toBe(2);
+	expect(await attachToTurn(db, owner, branch!.id, 1, { generatedPageId: "page-42" })).toBe(2);
 	const detail = await app.inject({ url: "/api/account/conversations/" + branch!.id, headers: { cookie } });
 	expect(detail.json()).toMatchObject({ branched: true, turns: [{ text: "想查一件生活政策" }, { text: "B", generatedPageId: "page-42" }] });
 	const detailOriginal = await app.inject({ url: "/api/account/conversations/" + first!.id, headers: { cookie } });
@@ -165,7 +166,7 @@ test("conversation branches keep the original and check ownership and revision",
 	expect(history.json()).toEqual(expect.arrayContaining([expect.objectContaining({ id: first!.id, branched: false }), expect.objectContaining({ id: branch!.id, branched: true })]));
 });
 
-test("cards and pages attach to their own turn; cards written in the background survive later changes, pages do not", async () => {
+test("cards and pages made in the background attach to their own turn after later changes", async () => {
 	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
 	const owner = rows[0]!.id;
 	const headers = { cookie };
@@ -174,11 +175,9 @@ test("cards and pages attach to their own turn; cards written in the background 
 	const opened = await readConversation(db, owner, first!.id);
 	await saveTurn(db, owner, opened, opened!.turns, { text: "今天天氣很好", result: { state: "no_match", policies: [] } }, false, "text");
 	const digest = { cards: [], documents: [], asOf: "2026-01-01", note: "查不到資料" };
-	expect(await attachGeneratedPage(db, owner, opened!, "page-42", 0)).toBeUndefined();
-	expect(await attachDigest(db, owner, first!.id, digest, 5)).toBeUndefined();
-	expect(await attachDigest(db, owner, first!.id, digest, 0)).toBe(3);
-	const withDigest = (await readConversation(db, owner, first!.id))!;
-	expect(await attachGeneratedPage(db, owner, withDigest, "page-42", 0)).toBe(4);
+	expect(await attachToTurn(db, owner, first!.id, 5, { digest })).toBeUndefined();
+	expect(await attachToTurn(db, owner, first!.id, 0, { digest })).toBe(3);
+	expect(await attachToTurn(db, owner, first!.id, 0, { generatedPageId: "page-42" })).toBe(4);
 	const saved = (await app.inject({ url: "/api/account/conversations/" + first!.id, headers })).json();
 	expect(saved.turns[0]).toMatchObject({ digest, generatedPageId: "page-42" });
 	expect(saved.turns[1].digest).toBeUndefined();
@@ -378,4 +377,32 @@ test("admin API key status, model validation and test replies stay separate from
 		await rm(home, { recursive: true, force: true });
 		await app.inject({ method: "DELETE", url: "/api/admin/session", headers });
 	}
+});
+
+test("a topic saved for later follows its turn to the finished page, and leaves the list once followed", async () => {
+	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
+	const owner = rows[0]!.id;
+	const headers = { cookie };
+	const list = async () => (await app.inject({ url: "/api/read-later", headers })).json();
+	const put = async (path: string, session: object = headers) => (await app.inject({ method: "PUT", url: path, headers: session })).statusCode;
+	const plan = { title: "加班費：計算方式", question: "加班費怎麼算", intent: "analysis" as const, category: "勞動就業", policyIds: [] };
+	const saved = await saveTurn(db, owner, undefined, [], { text: "一直加班", result: { state: "generate", policies: [], plan } }, false, "text");
+	const key = turnKey(saved!.id, 0);
+	expect(await put("/api/read-later/" + key, {})).toBe(401);
+	expect(await put("/api/read-later/" + turnKey(saved!.id, 3))).toBe(404);
+	expect(await put("/api/read-later/" + turnKey(randomUUID(), 0))).toBe(404);
+	expect(await put("/api/read-later/999999999")).toBe(404);
+	expect(await put("/api/read-later/" + key)).toBe(204);
+	expect(await list()).toEqual([{ key, title: plan.title, state: "unfinished", conversationId: saved!.id }]);
+	await attachToTurn(db, owner, saved!.id, 0, { digest: { cards: [], documents: [], asOf: "2026-01-01" } });
+	expect(await list()).toMatchObject([{ key, state: "cards" }]);
+
+	const page = ids[0]!;
+	await attachToTurn(db, owner, saved!.id, 0, { generatedPageId: page });
+	await savePageInstead(db, owner, key, page);
+	expect(await list()).toMatchObject([{ key: page, state: "ready", policy: { id: page, title: pickedTitle } }]);
+	expect(await put("/api/read-later/" + key)).toBe(204);
+	expect(await list()).toHaveLength(1);
+	expect(await put("/api/following/" + page)).toBe(204);
+	expect(await list()).toEqual([]);
 });

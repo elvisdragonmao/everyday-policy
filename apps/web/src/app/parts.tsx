@@ -64,7 +64,7 @@ export function SourceLink({ source }: { source: Source }) {
 const navigation = [
 	{ path: "/", label: "首頁", icon: "house" },
 	{ path: "/explore", label: "探索", icon: "compass" },
-	{ path: "/following", label: "追蹤", icon: "bookmark" },
+	{ path: "/following", label: "收藏", icon: "bookmark" },
 	{ path: "/me", label: "我的", icon: "user" }
 ];
 
