@@ -35,6 +35,7 @@ export type PolicyHit = { id: string; name: string; summary: string | null; meas
 
 /** Policies whose own documents best match the query (BM25 over their chunks), plus name matches. */
 export async function searchPolicies(db: Pool, query: string, limit = 8): Promise<PolicyHit[]> {
+	if (!query.trim()) return [];
 	const { rows } = await db.query<PolicyHit>(
 		`WITH hits AS (
 			SELECT c.owner_id AS source_id, pdb.score(c.id) AS score FROM chunk c

@@ -643,8 +643,6 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 		followLatest.current = true;
 		setGeneration(undefined);
 		const prefix = active?.turns.slice(0, forkAt) ?? [];
-		const activeTurns = (prefix as Turn[]).slice(prefix.findLastIndex(previous => previous.result.state !== "clarify") + 1);
-		const previousImage = activeTurns.findLast(previous => previous.image)?.image;
 		const request = new AbortController();
 		currentRequest.current = request;
 		setError(undefined);
@@ -661,7 +659,8 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 					description: text,
 					input: choice ? "text" : input,
 					answers: choice ? [choice.id] : undefined,
-					image: attached ?? previousImage,
+					// The server reads an earlier picture back from the conversation.
+					image: attached,
 					conversationId: active?.revision ? active.id : undefined,
 					revision: active?.revision,
 					focusPageId: active?.revision && !forkAt ? openedPage(active.id, turns) : undefined,
@@ -785,11 +784,17 @@ function AnalysisConversation({ home = false }: { home?: boolean }) {
 							<PolicyLink policy={active.legacyResult} conversation />
 						</section>
 					)}
-					{messages.map(({ text, image, result, digest, generatedPageId }, index) => (
+					{messages.map(({ text, image, imageId, result, digest, generatedPageId }, index) => (
 						<div className="conversation-turn" key={index}>
 							<div className="surface conversation-user">
 								{text && <p>{text}</p>}
-								{image && <img className="conversation-image" src={`data:${image.contentType};base64,${image.base64}`} alt="已附上的圖片" />}
+								{(image || imageId) && (
+									<img
+										className="conversation-image"
+										src={image ? `data:${image.contentType};base64,${image.base64}` : `/api/account/conversation-images/${encodeURIComponent(imageId!)}`}
+										alt="已附上的圖片"
+									/>
+								)}
 							</div>
 							{pending && !result && index === messages.length - 1 && (
 								<p className="conversation-answer thinking" role="status">

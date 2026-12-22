@@ -77,6 +77,9 @@ namespace Account {
   @useAuth(Session | NoAuth) @get @route("/session") op session(): { account?: Profile } | Unavailable;
   @useAuth(Session) @get @route("/history") op history(): HistoryItem[] | Unauthorized;
   @useAuth(Session) @get @route("/conversations/{id}") op conversation(@path id: string): Conversation | Unauthorized | NotFound;
+  /** A picture attached to one of the account's conversation turns. */
+  @useAuth(Session) @get @route("/conversation-images/{id}") op conversationImage(@path id: string):
+    { @header contentType: "image/png" | "image/jpeg" | "image/webp"; @body image: bytes; } | Unauthorized | NotFound;
 }
 
 model PolicyCover {
@@ -319,6 +322,8 @@ model AnalysisResult {
 model ConversationTurn {
   text: string;
   result: AnalysisResult;
+  /** The picture attached to this message, served from /api/account/conversation-images/{imageId}. */
+  imageId?: string;
   /** The message rewritten to stand alone, when it only made sense after the earlier turns. */
   standalone?: string;
   digest?: Digest;

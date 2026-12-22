@@ -38,6 +38,35 @@ export function turnKey(conversationId: string, turn: number) {
 	return `chat-${conversationId}-${turn}`;
 }
 
+type Image = ApiModels["AnalysisImage"];
+
+export async function saveImage(db: Pool, accountId: string, image: Image) {
+	const { rows } = await db.query<{ id: string }>("INSERT INTO app_conversation_image (account_id,content_type,data) VALUES ($1,$2,$3) RETURNING id::text", [
+		accountId,
+		image.contentType,
+		Buffer.from(image.base64, "base64")
+	]);
+	return rows[0]!.id;
+}
+
+export async function readImage(db: Pool, accountId: string, id: string) {
+	if (!conversationIdPattern.test(id)) return;
+	const { rows } = await db.query<{ content_type: Image["contentType"]; data: Buffer }>("SELECT content_type, data FROM app_conversation_image WHERE id=$1 AND account_id=$2", [id, accountId]);
+	return rows[0];
+}
+
+export async function forgetImage(db: Pool, accountId: string, id: string) {
+	await db.query("DELETE FROM app_conversation_image WHERE id=$1 AND account_id=$2", [id, accountId]);
+}
+
+/** The picture still under discussion: the latest one since the last completed answer, as the web client used to resend. */
+export async function currentImage(db: Pool, accountId: string, turns: Turn[]): Promise<Image | undefined> {
+	const active = turns.slice(turns.findLastIndex(turn => turn.result.state !== "clarify") + 1);
+	const id = active.findLast(turn => turn.imageId)?.imageId;
+	const stored = id ? await readImage(db, accountId, id) : undefined;
+	return stored && { contentType: stored.content_type, base64: stored.data.toString("base64") };
+}
+
 export async function withTransaction<T>(db: Pool, run: (client: PoolClient) => Promise<T>) {
 	const client = await db.connect();
 	try {
