@@ -9,7 +9,7 @@ import { afterAll, beforeAll, expect, test, vi } from "vitest";
 import { createApp } from "../apps/api/src/app.js";
 import { readConfig } from "../apps/api/src/config.js";
 import { readApiKey } from "../apps/api/src/features/ai/api-keys.js";
-import { attachToTurn, readConversation, saveTurn, turnKey } from "../apps/api/src/features/pages/conversations.js";
+import { attachToTurn, readConversation, saveImage, saveTurn, turnKey } from "../apps/api/src/features/pages/conversations.js";
 
 import { importCover } from "../apps/api/src/features/policies/covers.js";
 
@@ -247,15 +247,25 @@ test("question-page reactions use the same public API behavior and persist indep
 
 const png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+XmeYAAAAASUVORK5CYII=";
 
-test("signed-in image requests require text when there is no model and validate image bytes", async () => {
-	for (const [base64, code] of [
-		[png, "image_description"],
-		["bm90IGltYWdl", "image"]
-	] as const) {
-		const response = await app.inject({ method: "POST", url: "/api/analysis", headers: { cookie }, payload: { input: "text", description: "", image: { contentType: "image/png", base64 } } });
-		expect(response.statusCode).toBe(400);
-		expect(response.json().code).toBe(code);
-	}
+test("signed-in image requests need no text but must carry valid image bytes", async () => {
+	const image = (base64: string) => app.inject({ method: "POST", url: "/api/analysis", headers: { cookie }, payload: { input: "text", description: "", image: { contentType: "image/png", base64 } } });
+	const invalid = await image("bm90IGltYWdl");
+	expect(invalid.statusCode).toBe(400);
+	expect(invalid.json().code).toBe("image");
+	expect((await image(png)).json().code).not.toBe("image_description");
+});
+
+test("conversation images are served only to the account that attached them", async () => {
+	const { rows } = await db.query<{ id: string }>("SELECT id::text FROM app_account WHERE email=$1", [email]);
+	const id = await saveImage(db, rows[0]!.id, { contentType: "image/png", base64: png });
+	const url = `/api/account/conversation-images/${id}`;
+	const own = await app.inject({ url, headers: { cookie } });
+	expect(own.statusCode).toBe(200);
+	expect(own.headers["content-type"]).toBe("image/png");
+	expect(own.rawPayload.toString("base64")).toBe(png);
+	expect((await app.inject({ url })).statusCode).toBe(401);
+	expect((await app.inject({ url: `/api/account/conversation-images/${randomUUID()}`, headers: { cookie } })).statusCode).toBe(404);
+	expect((await app.inject({ url: "/api/account/conversation-images/not-an-id", headers: { cookie } })).statusCode).toBe(404);
 });
 
 test("quiz votes count once per browser, can be changed, and share the question's analysis", async () => {

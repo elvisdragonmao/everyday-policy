@@ -6,7 +6,7 @@ import { problem, readModel, type ApiModels } from "../../validation.js";
 import { currentAccount } from "../accounts/routes.js";
 import { validImage } from "../ai/image.js";
 import { NativeRunError } from "../ai/native.js";
-import { analysisContext, readConversation, saveTurn } from "../pages/conversations.js";
+import { analysisContext, currentImage, forgetImage, readConversation, readImage, saveImage, saveTurn } from "../pages/conversations.js";
 import { focusPage, followUp } from "../pages/follow-up.js";
 import { registerReactions } from "../pages/reactions.js";
 import { analyzeScope } from "../pages/scope.js";
@@ -52,8 +52,6 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 		const body = readModel("AnalysisRequest", request.body);
 		if (!body || (!body.description.trim() && !body.image)) return problem(reply, 400, "description", "請先輸入內容");
 		if (body.image && !validImage(body.image)) return problem(reply, 400, "image", "請上傳 JPG、PNG 或 WebP 圖片");
-		// A description narrows the policy search when someone attaches a picture.
-		if (body.image && !body.description.trim()) return problem(reply, 400, "image_description", "請用文字或語音補充圖片中想了解的內容");
 		if (body.answers?.some(answer => !answer.trim() || answer.length > 160)) return problem(reply, 400, "answer", "聚焦選項有誤");
 		if (!model) return problem(reply, 503, "analysis_unavailable", "AI 分析服務尚未啟用");
 		const previous = body.conversationId ? await readConversation(db, account.id, body.conversationId) : undefined;
@@ -64,7 +62,9 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 			return problem(reply, 400, "branch_invalid", "請從原對話的追問選項開啟分支");
 		}
 		if (prefix.length >= 100) return problem(reply, 409, "conversation_full", "這段對話已達上限，請開始新的對話");
-		const input = { ...body, description: body.description.trim(), context: previous ? analysisContext(prefix) : body.context };
+		// Only a newly attached picture arrives with the request; an earlier one is read back from the conversation.
+		const image = body.image ?? (await currentImage(db, account.id, prefix));
+		const input = { ...body, image, description: body.description.trim(), context: previous ? analysisContext(prefix) : body.context };
 		const controller = new AbortController();
 		const abort = () => controller.abort();
 		reply.raw.once("close", abort);
@@ -77,7 +77,7 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 				const continues = last && last !== "clarify" && !body.answers?.length && !isGenerationCommand(input.description);
 				const focus = continues ? focusPage(prefix, body.focusPageId) : undefined;
 				const next = continues
-					? await followUp(db, { message: input.description, history: input.context ?? [], page: focus ? await readPage(db, catalog, focus) : undefined, image: body.image }, controller.signal)
+					? await followUp(db, { message: input.description, history: input.context ?? [], page: focus ? await readPage(db, catalog, focus) : undefined, image }, controller.signal)
 					: undefined;
 				if (next && "answer" in next) {
 					result = { state: "answer", policies: [], answer: next.answer };
@@ -87,8 +87,16 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 				}
 				progress("saving");
 				const enriched = { ...result, policies: result.policies.map(cardWithPhoto) };
-				const saved = await saveTurn(db, account.id, previous, prefix, { text: input.description, ...(standalone ? { standalone } : {}), result: enriched }, Boolean(body.forkAt), body.input);
-				if (!saved) return;
+				const imageId = body.image ? await saveImage(db, account.id, body.image) : undefined;
+				const turn = { text: input.description, ...(standalone ? { standalone } : {}), ...(imageId ? { imageId } : {}), result: enriched };
+				const saved = await saveTurn(db, account.id, previous, prefix, turn, Boolean(body.forkAt), body.input).catch(async error => {
+					if (imageId) await forgetImage(db, account.id, imageId);
+					throw error;
+				});
+				if (!saved) {
+					if (imageId) await forgetImage(db, account.id, imageId);
+					return;
+				}
 				return { ...enriched, conversationId: saved.id, revision: saved.revision };
 			});
 			if (!completed) return problem(reply, 409, "conversation_changed", "對話已更新，請重新開啟再試");
@@ -155,6 +163,15 @@ export function registerPolicyRoutes(app: FastifyInstance, db: Pool, demo: boole
 				});
 		}
 		return problem(reply, 404, "conversation_missing", "找不到這段對話");
+	});
+
+	app.get<{ Params: { id: string } }>("/api/account/conversation-images/:id", async (request, reply) => {
+		const account = await currentAccount(db, request);
+		if (!account) return problem(reply, 401, "sign_in", "請先登入");
+		const image = await readImage(db, account.id, request.params.id);
+		if (!image) return problem(reply, 404, "image_missing", "找不到這張圖片");
+		// Images never change once saved; keep them out of shared caches since they are private.
+		return reply.header("cache-control", "private, max-age=31536000, immutable").type(image.content_type).send(image.data);
 	});
 
 	app.get("/api/following", async (request, reply) => {
